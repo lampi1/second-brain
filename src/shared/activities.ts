@@ -97,7 +97,12 @@ export interface ActivityCursor {
   at: number;
   /** keys seen at or after `at - 1 day`, to tell new from already seen when times tie; capped by the engine */
   keys: string[];
+  /** false = the activity never took its baseline (first run, or its source or filter changed): the next run only looks, at zero tokens, and starts from what is there */
+  ready?: boolean;
 }
+
+/** An empty cursor: the next run sets the baseline. */
+export const freshCursor = (): ActivityCursor => ({ at: 0, keys: [], ready: false });
 
 /** A reader's answer: the items of the source it can see now (the engine drops the seen ones with the cursor). */
 export interface ActivityReadResult {
@@ -128,6 +133,12 @@ export interface ActivityProposal {
   url?: string;
 }
 
+/** What the Orchestrator is told when a run proposes something (one news per run, the proposals grouped). */
+export interface ActivityNews { runId: string; activityId: string; activityName: string; source: ActivitySource; proposals: ActivityProposal[]; /** the text for the Orchestrator, in Italian */ text: string }
+
+/** Triage passes started today, per activity (kept apart from the history, which is cut to ACTIVITY_HISTORY_MAX runs). */
+export interface TriageCount { day: string; n: number }
+
 /** How a run ended: idle = nothing new passed (0 tokens) · quiet = triage ran, no proposal · proposed = the Orchestrator
  *  got a news · capped = the daily triage cap stopped it · error = the source or the triage failed. */
 export type ActivityRunStatus = 'idle' | 'quiet' | 'proposed' | 'capped' | 'error';
@@ -154,6 +165,8 @@ export interface ActivityRun {
   model: string | null;
   /** short, in the user's words; set when status is error */
   error?: string;
+  /** the run only took the baseline (first run, or after a change of source or filter): nothing was proposed, no model */
+  baseline?: true;
 }
 
 /** The page's row: the activity plus what the app knows about it now. */
@@ -434,13 +447,27 @@ export function passesFilter(item: ActivityItem, f: ActivityFilter): boolean {
 /** What is new (after the cursor) and passes the filter, oldest first, plus the cursor to keep. Items with the same time
  *  as the cursor are told apart by key. The cursor moves over everything READ, not only what was kept: an item the filter
  *  dropped is never looked at again. */
-export function selectNew(items: readonly ActivityItem[], cursor: ActivityCursor, filter: ActivityFilter, keysMax = 200): { kept: ActivityItem[]; cursor: ActivityCursor; newCount: number } {
+export function selectNew(items: readonly ActivityItem[], cursor: ActivityCursor, filter: ActivityFilter, keysMax = 200, max = Infinity): { kept: ActivityItem[]; cursor: ActivityCursor; newCount: number; deferred: number } {
   const seen = new Set(cursor.keys);
   const fresh = items.filter(i => i.at >= cursor.at && !seen.has(i.key));
-  const kept = fresh.filter(i => passesFilter(i, filter)).sort((a, b) => a.at - b.at);
-  const at = fresh.reduce((m, i) => Math.max(m, i.at), cursor.at);
-  const keys = [...new Set([...cursor.keys, ...fresh.map(i => i.key)])].slice(-keysMax);
-  return { kept, cursor: { at, keys }, newCount: fresh.length };
+  const all = fresh.filter(i => passesFilter(i, filter)).sort((a, b) => a.at - b.at);
+  const kept = all.slice(0, max);   // the OLDEST first: what does not fit waits for the next run, the cursor never passes it
+  let done = fresh;
+  if (kept.length < all.length) {
+    const edge = kept.length ? kept[kept.length - 1]!.at : cursor.at;
+    const sent = new Set(kept.map(i => i.key));
+    done = fresh.filter(i => i.at < edge || (i.at === edge && (sent.has(i.key) || !passesFilter(i, filter))));
+  }
+  const at = done.reduce((m, i) => Math.max(m, i.at), cursor.at);
+  const keys = [...new Set([...cursor.keys, ...done.map(i => i.key)])].slice(-keysMax);
+  return { kept, cursor: { at, keys, ready: cursor.ready }, newCount: fresh.length, deferred: all.length - kept.length };
+}
+
+/** The first look at a source (the baseline): everything read counts as seen, nothing is proposed. With nothing read the
+ *  cursor starts at `now`, so what arrives later is new. */
+export function baselineCursor(items: readonly ActivityItem[], now: number, keysMax = 200): ActivityCursor {
+  const at = items.reduce((m, i) => Math.max(m, i.at), 0) || now;
+  return { at, keys: items.map(i => i.key).slice(-keysMax), ready: true };
 }
 
 /** One kept item as the triage reads it: the sender, the title and the text, cut so the whole stays in TRIAGE_ITEM_CHARS. */

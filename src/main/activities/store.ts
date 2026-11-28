@@ -6,7 +6,7 @@
 // Used by service.ts; tests: test/unit/activities-store.test.ts.
 import fs from 'node:fs';
 import path from 'node:path';
-import { ACTIVITY_SOURCES, validateActivityInput, trimHistory, type Activity, type ActivityCursor, type ActivityRun } from '../../shared/activities';
+import { ACTIVITY_SOURCES, validateActivityInput, trimHistory, type Activity, type ActivityCursor, type ActivityNews, type ActivityRun, type TriageCount } from '../../shared/activities';
 import { log, errText } from '../log';
 
 export interface ActivitiesSaved {
@@ -16,16 +16,29 @@ export interface ActivitiesSaved {
   /** the next automatic run (ms); null = none planned */
   nextAt: Record<string, number | null>;
   history: Record<string, ActivityRun[]>;
+  /** triage passes started per activity on a local day: the daily cap counts these, never the (cut) history */
+  triage: Record<string, TriageCount>;
+  /** proposals the Orchestrator has not taken yet (no Orchestrator, events off): sent again at the next tick, kept across a restart */
+  outbox: ActivityNews[];
 }
 
-export const emptySaved = (): ActivitiesSaved => ({ paused: false, activities: [], cursors: {}, nextAt: {}, history: {} });
+export const emptySaved = (): ActivitiesSaved => ({ paused: false, activities: [], cursors: {}, nextAt: {}, history: {}, triage: {}, outbox: [] });
+export const OUTBOX_MAX = 20;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 function cursorOf(v: unknown): ActivityCursor {
   const o = isObj(v) ? v : {};
-  return { at: finite(o.at) ? o.at : 0, keys: Array.isArray(o.keys) ? o.keys.filter((k): k is string => typeof k === 'string') : [] };
+  const at = finite(o.at) ? o.at : 0;
+  return { at, keys: Array.isArray(o.keys) ? o.keys.filter((k): k is string => typeof k === 'string') : [], ready: o.ready === true || (o.ready === undefined && at > 0) };
+}
+
+function newsOf(v: unknown, known: ReadonlySet<string>): ActivityNews | null {
+  if (!isObj(v) || typeof v.runId !== 'string' || typeof v.activityId !== 'string' || !known.has(v.activityId) || typeof v.text !== 'string' || typeof v.activityName !== 'string') return null;
+  if (!(ACTIVITY_SOURCES as readonly string[]).includes(v.source as string)) return null;
+  const proposals = (Array.isArray(v.proposals) ? v.proposals : []).flatMap((p): ActivityNews['proposals'] => (isObj(p) && typeof p.key === 'string' && typeof p.title === 'string' && typeof p.action === 'string' ? [{ key: p.key, title: p.title, action: p.action, ...(typeof p.url === 'string' ? { url: p.url } : {}) }] : []));
+  return { runId: v.runId, activityId: v.activityId, activityName: v.activityName, source: v.source as ActivityNews['source'], proposals, text: v.text };
 }
 
 function runOf(v: unknown, activityId: string): ActivityRun | null {
@@ -37,7 +50,7 @@ function runOf(v: unknown, activityId: string): ActivityRun | null {
   return {
     id: v.id, activityId, at: v.at, durationMs: n(v.durationMs), trigger: v.trigger === 'manual' ? 'manual' : 'timer', status,
     read: n(v.read), kept: n(v.kept), proposals: n(v.proposals), usedModel: v.usedModel === true, tokens: nn(v.tokens), costUsd: nn(v.costUsd),
-    model: typeof v.model === 'string' ? v.model : null, ...(typeof v.error === 'string' ? { error: v.error } : {}),
+    model: typeof v.model === 'string' ? v.model : null, ...(typeof v.error === 'string' ? { error: v.error } : {}), ...(v.baseline === true ? { baseline: true as const } : {}),
   };
 }
 
@@ -57,7 +70,11 @@ export function savedOf(raw: unknown): ActivitiesSaved {
     out.cursors[a.id] = cursorOf(cursors[a.id]);
     out.nextAt[a.id] = finite(next[a.id]) ? next[a.id] as number : null;
     out.history[a.id] = trimHistory((Array.isArray(hist[a.id]) ? hist[a.id] as unknown[] : []).map(r => runOf(r, a.id)).filter((r): r is ActivityRun => r !== null));
+    const t = isObj(raw.triage) && isObj(raw.triage[a.id]) ? raw.triage[a.id] as Record<string, unknown> : null;
+    if (t && typeof t.day === 'string' && finite(t.n) && t.n >= 0) out.triage[a.id] = { day: t.day, n: Math.floor(t.n) };
   }
+  const known = new Set(out.activities.map(a => a.id));
+  out.outbox = (Array.isArray(raw.outbox) ? raw.outbox : []).map(n => newsOf(n, known)).filter((n): n is ActivityNews => n !== null).slice(-OUTBOX_MAX);
   return out;
 }
 

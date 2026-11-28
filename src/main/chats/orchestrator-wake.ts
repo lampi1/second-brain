@@ -189,7 +189,7 @@ export class OrchestratorWake {
     try {
       const saved = readLocal(path.join(d.userData, 'orchestrator-outbox.json')) as { events?: WakeEvent[] } | undefined;
       if (Array.isArray(saved?.events)) for (const event of saved.events) {
-        if (event && typeof event.chatId === 'string' && typeof event.title === 'string' && typeof event.detail === 'string' && typeof event.at === 'number' && ['done','error','question','permission','command','started','user-message','user-closed'].includes(event.kind)) this.buffer.set(slotOf(event), event);
+        if (event && typeof event.chatId === 'string' && typeof event.title === 'string' && typeof event.detail === 'string' && typeof event.at === 'number' && (['done','error','question','permission','command','started','user-message','user-closed'].includes(event.kind) || (event.kind === 'stalled' && event.activity === true && event.chatId.startsWith('activity:')))) this.buffer.set(slotOf(event), event);
       }
     } catch (e) { log.warn('chats', 'news outbox unreadable', { cause: errText(e), hint: 'canonical results remain in the run ledger' }); }
     for (const chat of d.list?.() ?? []) this.remember(chat);
@@ -201,7 +201,7 @@ export class OrchestratorWake {
   private persistRev = 0;
   private persist(): void {
     if (!this.d.userData) return;
-    const body = `${JSON.stringify({ events: this.queued().filter(e => e.kind !== 'stalled') }, null, 2)}\n`;
+    const body = `${JSON.stringify({ events: this.queued().filter(e => e.kind !== 'stalled' || e.activity === true) }, null, 2)}\n`;
     if (body === this.lastPersisted) return;
     this.lastPersisted = body;
     this.pendingBody = body;
@@ -391,11 +391,12 @@ export class OrchestratorWake {
 
   /** A scheduled activity's run proposed something (activities/service.ts, ADR 0374): one grouped news per activity, the
    *  newest wins, like stalledWork. False = not taken (events off, no Orchestrator): the run still lists its proposals. */
-  activityNews(n: { activityId: string; title: string; text: string; at?: number }): boolean {
+  activityNews(n: { id: string; activityId: string; title: string; text: string; at?: number }): boolean {
     if (!this.d.enabled()) return false;
     const id = this.orchestratorId(), o = id ? this.chats.get(id) : undefined;
     if (!id || !o) return false;
-    const e: WakeEvent = { chatId: `activity:${n.activityId}`, title: n.title, harness: o.harness, kind: 'stalled', detail: cut(n.text, 1500), at: n.at ?? this.now(), activity: true };
+    // one slot per RUN (a later run never overwrites proposals not yet delivered); the text is never cut (the service bounds it)
+    const e: WakeEvent = { chatId: `activity:${n.activityId}:${n.id}`, title: n.title.replace(/\s+/g, ' ').trim(), harness: o.harness, kind: 'stalled', detail: n.text, at: n.at ?? this.now(), activity: true };
     this.buffer.set(slotOf(e), e);
     this.reschedule();
     this.changed();
