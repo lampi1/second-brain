@@ -100,10 +100,14 @@ function failureText(source: ActivitySource, e: unknown): string {
   return `lettura non riuscita: ${msg} (${source})`;
 }
 
+/** The only tools this reader may call (like Gmail's READ_ONLY_TOOLS): a config naming any other tool is refused before any call. */
+export const MCP_READ_ONLY_TOOLS = ['outlook_list_emails', 'teams_get_unread'] as const;
+
 export function mcpReader(cfg: McpSourceConfig, deps: McpReaderDeps): ActivitySourceReader {
   return {
     source: cfg.source,
     async read(activity, cursor, now): Promise<ActivityReadResult> {
+      if (!(MCP_READ_ONLY_TOOLS as readonly string[]).includes(cfg.tool)) return { items: [], error: `lo strumento ${cfg.tool} non è di sola lettura: le attività non lo chiamano` };
       const held = deps.held?.(cfg.server);
       if (held) return { items: [], error: held };
       try {

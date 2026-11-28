@@ -929,7 +929,7 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
     denyRead: () => { const root = brain.info().brainRoot; return root ? [path.join(root, 'reviews', 'compare')] : []; },
   });
   // «Attività pianificate» (ADR 0374): its own minute timer starts here, only while the app is open
-  const activities = buildActivities(ctx, brain, headless, mcpServers, wake);
+  const activities = buildActivities(ctx, brain, headless, mcpServers, wake, tasks);
   activities.start();
   const oneShot = new OneShotService({ userData: ctx.userData, profile: id => agents.list().profiles.find(p => p.id === currentRoleId(id)),
     settings: () => brain.settings(), registry: () => brain.modelRegistry(),

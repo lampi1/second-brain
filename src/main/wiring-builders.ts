@@ -24,6 +24,7 @@ import { mcpReader, outlookConfig, teamsConfig } from './activities/sources/mcp'
 import { createGmailReader } from './activities/sources/gmail';
 import { defaultLocate } from './tasks/service';
 import type { ActivitySource, ActivitySourceReader } from '../shared/activities';
+import type { McpServerDef } from '../shared/mcp-servers';
 import type { McpServersService } from './mcp-servers/service';
 import type { OrchestratorWake } from './chats/orchestrator-wake';
 import type { BrainService } from './services';
@@ -114,22 +115,33 @@ export function buildNews(ctx: Ctx, brain: BrainService, headless: HeadlessRunne
   });
 }
 
-/** «Attività pianificate» (ADR 0374): the engine with its readers. DevOps = the Task service's own read (the brain's or the
- *  app's devops-me.mjs, zero tokens); Outlook and Teams = tools/call on the user's connectors through the MCP gateway (zero
- *  tokens, held back while a connector needs its login); Gmail = the connector the user added whose id says «gmail» (none:
- *  a visible error); the triage = one hidden pass on Claude with no tool; the news = one grouped news to the
+export const GMAIL_MCP_HOST = 'gmailmcp.googleapis.com';
+
+/** The Gmail connector: the one whose URL host is Google's Gmail MCP and that the user has switched on (not waiting for
+ *  «Attiva»). The id never decides: anyone can name a server «gmail». */
+export function gmailServerId(servers: readonly Pick<McpServerDef, 'id' | 'url' | 'enabled' | 'awaiting'>[]): string | null {
+  const hostOf = (u?: string): string => { try { return u ? new URL(u).hostname.toLowerCase() : ''; } catch { return ''; } };
+  return servers.find(s => s.enabled && !s.awaiting && hostOf(s.url) === GMAIL_MCP_HOST)?.id ?? null;
+}
+
+/** «Attività pianificate» (ADR 0374): the engine with its readers. DevOps = the app's devops-me.mjs (zero tokens; a good
+ *  read also refreshes the Task data the brief and the chips use); Outlook and Teams = tools/call on the user's connectors
+ *  through the MCP gateway (zero tokens, held back while a connector needs its login); Gmail = Google's Gmail connector
+ *  (by URL host, switched on; none: a visible error); the triage = one hidden pass on Claude with no tool; the news = one grouped news to the
  *  Orchestrator. The timer is the service's own (start()); stop() is called at shutdown. */
-export function buildActivities(ctx: Ctx, brain: BrainService, headless: HeadlessRunner, mcpServers: McpServersService, wake: OrchestratorWake): ActivitiesService {
+export function buildActivities(ctx: Ctx, brain: BrainService, headless: HeadlessRunner, mcpServers: McpServersService, wake: OrchestratorWake, tasks: Pick<TaskService, 'refresh'>): ActivitiesService {
   const claude = () => engineInfos().find(e => e.kind === 'claude' && engineOn(brain.settings(), e.id)) ?? null;
   const node = electronNode();
   const call = (server: string, tool: string, args: Record<string, unknown>) => mcpServers.gateway.callServer(server, tool, args);
   const held = (server: string) => mcpServers.gateway.heldReason(server);
-  const gmailId = (): string | null => mcpServers.state().servers.find(s => /gmail/i.test(s.id))?.id ?? null;
+  const gmailId = (): string | null => gmailServerId(mcpServers.state().servers);
   const readers: Record<ActivitySource, ActivitySourceReader> = {
     devops: devopsReader(async days => {
       const root = brain.info().brainRoot;
       const script = root ? defaultLocate(root) : null;
-      return root && script ? runNode(node, script, ['--json', '--full', '--days', String(days)], root, 180_000) : null;
+      const out = root && script ? await runNode(node, script, ['--json', '--days', String(days)], root, 180_000) : null;
+      if (out) void tasks.refresh().catch(() => undefined);   // one read serves the activity, the brief, the quality gate and the chips
+      return out;
     }),
     outlook: mcpReader(outlookConfig(), { call, held }),
     teams: mcpReader(teamsConfig(), { call, held }),
@@ -148,7 +160,7 @@ export function buildActivities(ctx: Ctx, brain: BrainService, headless: Headles
       const tk = out.tokens;
       return { ok: true, text: out.text, tokens: tk ? tk.input + tk.cacheRead + tk.cacheWrite + tk.output : null, costUsd: out.costUsd, model: out.model };
     },
-    notify: n => { wake.activityNews({ activityId: n.activityId, title: n.activityName, text: n.text }); },
+    notify: n => wake.activityNews({ id: n.runId, activityId: n.activityId, title: n.activityName, text: n.text }),
     emit: st => ctx.emitter.emit('activities:changed', st),
     gmailConnector: () => gmailId() !== null,
   });
