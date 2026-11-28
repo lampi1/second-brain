@@ -197,6 +197,10 @@ export class McpGateway {
   /** The app's own tools/call (the «Attività pianificate» readers, zero tokens): no chat, its own connection key, the same
    *  health rules as a chat's call. A held server throws; a failure counts like a chat's. */
   async callServer(server: string, tool: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<CallResult> {
+    // same rule as a chat's access (access.ts): a server the user switched off, or one that still waits for «Attiva», is never started
+    const def = this.deps.servers().find(s => s.id === server);
+    if (!def) throw new UpstreamError(`MCP server ${server} is gone`);
+    if (!def.enabled || def.awaiting) throw new UpstreamError(`MCP server ${server} is ${def.awaiting ? 'waiting for the user’s «Attiva»' : 'switched off'} (Impostazioni → Connettori)`);
     const key = `${APP_CALLER}|${server}`;
     let probe = false;
     if (!this.conns.has(key)) {

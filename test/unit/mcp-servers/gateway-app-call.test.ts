@@ -12,11 +12,11 @@ import type { McpServerDef } from '../../../src/shared/mcp-servers';
 const gateways: McpGateway[] = [];
 afterEach(() => { for (const g of gateways.splice(0)) g.stop(); vi.restoreAllMocks(); });
 
-function setup(callResult: () => Error | null) {
+function setup(callResult: () => Error | null, defOver: Partial<McpServerDef> = {}) {
   vi.spyOn(log, 'warn').mockImplementation(() => {});
   vi.spyOn(log, 'info').mockImplementation(() => {});
   const mcp = { mount: () => {} } as unknown as McpServer;
-  const def = { id: 'mail', label: 'Mail', transport: 'stdio', command: 'mail', args: [], secrets: [], enabled: true } as unknown as McpServerDef;
+  const def = { id: 'mail', label: 'Mail', transport: 'stdio', command: 'mail', args: [], secrets: [], enabled: true, ...defOver } as unknown as McpServerDef;
   let started = 0;
   const calls: string[] = [];
   const g = new McpGateway({
@@ -44,6 +44,17 @@ describe('McpGateway.callServer', () => {
     await s.g.callServer('mail', 'outlook_get_unread', {});
     expect(s.calls).toEqual(['outlook_get_unread', 'outlook_get_unread']);
     expect(s.started()).toBe(1);
+  });
+
+  it('refuses a server the user switched off or that waits for «Attiva»: nothing is spawned', async () => {
+    const off = setup(() => null, { enabled: false });
+    await expect(off.g.callServer('mail', 't', {})).rejects.toThrow(/switched off/);
+    const awaiting = setup(() => null, { enabled: false, awaiting: { runs: 'npx mail', at: 1 } });
+    await expect(awaiting.g.callServer('mail', 't', {})).rejects.toThrow(/Attiva/);
+    const awaitingOn = setup(() => null, { enabled: true, awaiting: { runs: 'npx mail', at: 1 } });
+    await expect(awaitingOn.g.callServer('mail', 't', {})).rejects.toThrow(/Attiva/);
+    await expect(off.g.callServer('gone', 't', {})).rejects.toThrow(/is gone/);
+    expect(off.started() + awaiting.started() + awaitingOn.started()).toBe(0);
   });
 
   it('failures in a row mark the server held: the next call throws with the reason and opens nothing', async () => {
