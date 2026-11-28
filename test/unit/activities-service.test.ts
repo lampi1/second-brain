@@ -366,14 +366,15 @@ describe('activities engine: review fixes (ADR 0374)', () => {
   it('a filter changed while the model runs: the old answer is dropped and the new filter keeps its own baseline', async () => {
     const r = rig();
     const id = await baselined(r);
-    r.src.result = { items: [item('a', T0 - MIN)] };
+    r.src.result = { items: [item('a', T0 - MIN)], usage: { tokens: 30, costUsd: 0.001, model: 'cheap' } };   // a model-assisted read
     const h = slowTriage(r, ['a']);
     const pending = r.svc.run({ id });
     await vi.waitFor(() => expect(r.ai).toHaveBeenCalledTimes(1));
     const changed = r.svc.save({ id, input: input({ filter: { ...defaultActivity('outlook').filter, unreadOnly: true } }) });
     expect(changed.ok).toBe(true);
     h.release();
-    await pending;
+    const dropped = await pending;
+    expect(dropped.ok && dropped.run).toMatchObject({ status: 'idle', tokens: 80, costUsd: 0.0015 });   // read (30) + triage (50): the read's cost stays
     expect(r.news).toHaveLength(0);
     const next = await r.svc.run({ id });
     expect(next.ok && next.run).toMatchObject({ status: 'idle', baseline: true });   // its first run is still a baseline

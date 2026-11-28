@@ -255,9 +255,9 @@ export class ActivitiesService {
     if (!ai.ok) return this.record(act, t0, trigger, { status: 'error', ...base, usedModel: true, error: `triage non riuscito: ${ai.error}` });
     // the model ran for minutes: the activity may be gone or retargeted meanwhile. Then its answer is dropped: no proposal,
     // no cursor (a new source keeps its own baseline).
-    if (!this.stillSame(act)) return this.record(act, t0, trigger, { status: 'idle', ...base, usedModel: true, tokens: ai.tokens, costUsd: ai.costUsd, model: ai.model ?? null });
     const tokens = sumOrNull(usage?.tokens ?? null, ai.tokens), costUsd = sumOrNull(usage?.costUsd ?? null, ai.costUsd);
     const used2 = { ...base, usedModel: true, tokens, costUsd, model: ai.model ?? usage?.model ?? null };
+    if (!this.stillSame(act)) return this.record(act, t0, trigger, { status: 'idle', ...used2 });   // the read's cost stays on the record
     let proposals: ActivityProposal[];
     try { proposals = parseProposals(ai.text, sel.kept); }
     catch (e) { return this.record(act, t0, trigger, { status: 'error', ...used2, error: `triage non riuscito: ${errText(e)}` }); }
