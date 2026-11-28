@@ -95,6 +95,9 @@ export class TaskService {
   private newsRaw: { days: number; stdout: string } | null = null;
   /** the widest window a caller asked for; the next read covers it */
   private minDays = 0;
+  /** settles when the running read has its news answer (or ends without one) */
+  private newsDone: Promise<void> = Promise.resolve();
+  private signalNews: () => void = () => undefined;
   private readonly now: () => number;
   private readonly dirs = new Map<string, string | null>();
   private readonly readListeners = new Set<(s: TasksState) => void>();
@@ -145,7 +148,8 @@ export class TaskService {
   refresh(): Promise<TasksState> {
     if (this.running) return this.running;
     // the answer is the state AFTER the read (running false, next timer planned), not the one read() saw
-    this.running = this.read().finally(() => { this.running = null; this.d.emit(this.get()); }).then(() => this.get());
+    this.newsDone = new Promise<void>(res => { this.signalNews = res; });
+    this.running = this.read().finally(() => { this.signalNews(); this.running = null; this.d.emit(this.get()); }).then(() => this.get());
     this.d.emit(this.get());
     return this.running;
   }
@@ -155,8 +159,11 @@ export class TaskService {
   async newsRun(days: number): Promise<RunResult> {
     this.minDays = Math.max(this.minDays, Math.min(KEEP_DAYS, days));
     for (let i = 0; i < 2; i++) {
-      await this.refresh();
-      if (this.newsRaw && this.newsRaw.days >= Math.min(KEEP_DAYS, days)) return { stdout: this.newsRaw.stdout, stderr: '', code: 0 };
+      if (i > 0) while (this.running) await this.running;   // the joined read was too short: wait it out, then read again
+      const whole = this.refresh();
+      await Promise.race([this.newsDone, whole]);   // the news answer is ready long before the PRs and the QA are read: do not wait for them
+      if (!this.newsRaw) break;   // the news read itself failed: say why, no second try
+      if (this.newsRaw.days >= Math.min(KEEP_DAYS, days)) return { stdout: this.newsRaw.stdout, stderr: '', code: 0 };
     }
     const e = this.error;
     return { stdout: '', stderr: e ? `${e.message}${e.command ? ` ${e.command}` : ''}` : 'lettura di DevOps non riuscita', code: 1 };
@@ -209,6 +216,7 @@ export class TaskService {
     let parsed;
     try { parsed = parseNewsRun(news.stdout); } catch (e) { return this.fail({ ...news, code: 1, stderr: errText(e) }, 'Lettura delle novità'); }
     this.newsRaw = { days, stdout: news.stdout };
+    this.signalNews();
     const prs = await run(['--prs', '--json', '--full']);
     if (!prs) return this.get();
     if (prs.code !== 0) return this.fail(prs, 'Lettura delle PR');

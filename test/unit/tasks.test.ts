@@ -140,6 +140,7 @@ describe('TaskService', () => {
     const r = await t.svc.newsRun(5);
     expect(r.code).toBe(0);
     expect(JSON.parse(r.stdout).news).toHaveLength(2);
+    await t.svc.refresh();   // joins the same read, which goes on with the PRs and the QA after the news
     expect(t.calls.filter(c => c.includes('--json') && !c.includes('--prs'))).toEqual([['--json', '--full', '--days', '5']]);   // one news read, no second one
     expect(t.svc.get().at).toBe(NOW);                                                                                     // and the Task data is fresh from it
     t.svc.shutdown();
