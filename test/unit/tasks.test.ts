@@ -135,6 +135,24 @@ describe('TaskService', () => {
     t.svc.shutdown(); again.svc.shutdown();
   });
 
+  it('newsRun (the DevOps activity): ONE news read serves the Task data and the activity, at least as wide as asked', async () => {
+    const t = make();
+    const r = await t.svc.newsRun(5);
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.stdout).news).toHaveLength(2);
+    expect(t.calls.filter(c => c.includes('--json') && !c.includes('--prs'))).toEqual([['--json', '--full', '--days', '5']]);   // one news read, no second one
+    expect(t.svc.get().at).toBe(NOW);                                                                                     // and the Task data is fresh from it
+    t.svc.shutdown();
+  });
+
+  it('newsRun with a failed read gives a failure the reader can word, and no old news', async () => {
+    const t = make({ run: async () => ({ stdout: '', stderr: 'boom', code: 1 }) });
+    const r = await t.svc.newsRun(1);
+    expect(r.code).toBe(1);
+    expect(r.stdout).toBe('');
+    t.svc.shutdown();
+  });
+
   it('a devops.json from before the rename to Task (ADR 0079) is moved to tasks.json once, its read kept', async () => {
     const t = make();
     await t.svc.refresh();

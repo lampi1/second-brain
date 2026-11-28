@@ -119,11 +119,11 @@ const BASE: readonly SettingDef[] = [
     description: 'Per ogni motore, la percentuale di piano usata oltre la quale si passa al motore successivo (da 10 a 97). Un motore senza soglia si usa fino al limite.' },
   // the engines' own keys (engineOn.<id>, engines.<id>, orchestratorChats.harness) come from engineDefs below
   { key: 'tasks.enabled', type: 'boolean', default: false, protected: true, label: 'Task: importazione automatica (non più usata)',
-    description: 'Non avvia più nulla: la lettura di Azure DevOps (work item, PR, novità) la fa l’attività DevOps delle Attività pianificate, con gli script del brain (niente IA, zero token).' },
+    description: 'Non avvia più nulla da solo: la lettura di Azure DevOps (work item, PR, novità) la fa l’attività DevOps delle Attività pianificate, con gli script del brain (niente IA, zero token). Senza attività DevOps accesa, i dati si aggiornano all’avvio dell’app e quando si apre il riassunto del mattino (se più vecchi di 30 minuti).' },
   { key: 'tasks.everyMin', type: 'int', min: 5, max: 720, default: 30, protected: false, label: 'Task: ogni quanti minuti',
     description: 'Non più usata: il ritmo della lettura è quello dell’attività DevOps.' },
   { key: 'tasks.sound', type: 'boolean', default: true, protected: true, label: 'Task: suono degli avvisi',
-    description: 'Un suono breve con l’avviso di una menzione o di un cambio sulle tue cose (task, PR). Spento: solo l’avviso a schermo.' },
+    description: 'Il suono dei nuovi avvisi in app (le richieste degli agenti e l’accesso a DevOps scaduto). Le novità di DevOps arrivano come proposte dell’Orchestrator, senza suono proprio. Spento: solo l’avviso a schermo.' },
   { key: 'budget.enabled', type: 'boolean', default: true, protected: true, label: 'Limiti di spesa',
     description: "Interruttore generale degli avvisi di spesa (all'80% e al 100%)." },
   ...budgetDefs('claude'),

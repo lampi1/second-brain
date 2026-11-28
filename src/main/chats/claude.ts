@@ -385,6 +385,9 @@ export class ClaudeSession implements HarnessSession {
       if (op.toolPolicy) a.push(`--tools=${tools.join(',')}`);
       else a.push('--tools', tools.join(','));
       a.push('--strict-mcp-config', '--no-session-persistence');
+      // a bare run: its own short system prompt, and only the `local` setting source (the run's own folder, which has none):
+      // no user memory (CLAUDE.md), output style or plugin hook rides along. --bare is no use: it never reads the OAuth login.
+      if (op.bareSystemPrompt) a.push('--system-prompt', op.bareSystemPrompt, '--setting-sources=local');
     }
     // an agent's tool policy (A2): only its built-in tools exist; without 'mcp' only the app's own servers load
     const agentMcp = !op.readOnly && op.toolPolicy ? claudeMcp(op.toolPolicy) : null;

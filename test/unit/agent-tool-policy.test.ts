@@ -160,6 +160,18 @@ describe('Claude launch with an agent policy', () => {
     expect(settings(a).disableClaudeAiConnectors).toBeUndefined();
   });
 
+  it('a bare read-only run brings its own short system prompt and only the local setting source', () => {
+    const a = new ClaudeSession({ ...base, readOnly: true, toolPolicy: { allow: [] }, bareSystemPrompt: 'Answer JSON only.' }, recSink()).args();
+    expect(a[a.indexOf('--system-prompt') + 1]).toBe('Answer JSON only.');
+    expect(a).toContain('--setting-sources=local');
+    expect(a).toContain('--tools=');
+    const plain = new ClaudeSession({ ...base, readOnly: true, toolPolicy: { allow: [] } }, recSink()).args();
+    expect(plain).not.toContain('--system-prompt');
+    expect(plain.some(x => x.startsWith('--setting-sources'))).toBe(false);
+    const writable = new ClaudeSession({ ...base, bareSystemPrompt: 'x' }, recSink()).args();   // only a read-only run can be bare
+    expect(writable).not.toContain('--system-prompt');
+  });
+
   it('changes nothing without a policy', () => {
     const a = new ClaudeSession(base, recSink()).args();
     expect(a.some(x => x.startsWith('--tools'))).toBe(false);

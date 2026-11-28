@@ -38,6 +38,15 @@ describe('MorningService', () => {
     // a restart keeps the dismissal
     expect((await new MorningService(m.deps).handle({ op: 'presence' })).show).toBe(false);
   });
+  it('opening the brief asks for a refresh of the Task data once (zero tokens); a hidden brief does not', async () => {
+    const refreshTasks = vi.fn();
+    const m = make({ refreshTasks });
+    await m.service.handle({ op: 'presence' });
+    expect(refreshTasks).toHaveBeenCalledTimes(1);
+    await m.service.handle({ op: 'dismiss' });
+    await m.service.handle({ op: 'presence' });   // dismissed: not shown, nothing read
+    expect(refreshTasks).toHaveBeenCalledTimes(1);
+  });
   it('a new user (no run, no work chat) keeps the first-run text', async () => {
     const m = make({ runs: () => [] });
     expect(await m.service.handle({ op: 'presence' })).toEqual({ history: false, show: false, brief: null });

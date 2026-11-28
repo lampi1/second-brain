@@ -17,7 +17,6 @@ import { uiLang } from './locale';
 import { engineInfos } from './engines/registry';
 import { withApiModels } from './engines/sessions';
 import { engineOn } from './engines/policy';
-import { electronNode, runNode } from './brain/node';
 import { ActivitiesService } from './activities/service';
 import { devopsReader } from './activities/sources/devops';
 import { mcpReader, outlookConfig, teamsConfig } from './activities/sources/mcp';
@@ -105,7 +104,7 @@ export function buildNews(ctx: Ctx, brain: BrainService, headless: HeadlessRunne
       if (!e) return { ok: false, error: 'Claude è spento' };
       const cwd = path.join(dir, 'run');
       fs.mkdirSync(cwd, { recursive: true });
-      const out = await headless.run({ engine: e.id, model: 'sonnet', effort: e.caps.effort ? 'low' : null, cwd, prompt, round: 'news-summary', timeoutMs: 6 * 60_000, noTools: true });
+      const out = await headless.run({ engine: e.id, model: 'sonnet', effort: e.caps.effort ? 'low' : null, cwd, prompt, round: 'news-summary', timeoutMs: 6 * 60_000, noTools: true, bareSystemPrompt: 'You summarise the news items you are given, as the prompt asks. You have no tools.' });
       if (!out.ok) return { ok: false, error: out.error };
       const tk = out.tokens;
       return { ok: true, text: out.text, tokens: tk ? tk.input + tk.cacheRead + tk.cacheWrite + tk.output : null, costUsd: out.costUsd };
@@ -115,7 +114,11 @@ export function buildNews(ctx: Ctx, brain: BrainService, headless: HeadlessRunne
   });
 }
 
-export const GMAIL_MCP_HOST = 'gmailmcp.googleapis.com';
+/** The triage pass's whole system prompt (a bare run, ADR 0374): the job and its data are in the user prompt, so Claude Code's
+ *  own prompt, the user's memory and output style add only cost. */
+export const TRIAGE_SYSTEM_PROMPT = 'You select items from a list and answer only with the JSON the prompt asks for. You have no tools.';
+
+export const GMAIL_MCP_HOST ='gmailmcp.googleapis.com';
 
 /** The Gmail connector: the one whose URL host is Google's Gmail MCP and that the user has switched on (not waiting for
  *  «Attiva»). The id never decides: anyone can name a server «gmail». */
@@ -129,19 +132,16 @@ export function gmailServerId(servers: readonly Pick<McpServerDef, 'id' | 'url' 
  *  through the MCP gateway (zero tokens, held back while a connector needs its login); Gmail = Google's Gmail connector
  *  (by URL host, switched on; none: a visible error); the triage = one hidden pass on Claude with no tool; the news = one grouped news to the
  *  Orchestrator. The timer is the service's own (start()); stop() is called at shutdown. */
-export function buildActivities(ctx: Ctx, brain: BrainService, headless: HeadlessRunner, mcpServers: McpServersService, wake: OrchestratorWake, tasks: Pick<TaskService, 'refresh'>): ActivitiesService {
+export function buildActivities(ctx: Ctx, brain: BrainService, headless: HeadlessRunner, mcpServers: McpServersService, wake: OrchestratorWake, tasks: Pick<TaskService, 'newsRun'>): ActivitiesService {
   const claude = () => engineInfos().find(e => e.kind === 'claude' && engineOn(brain.settings(), e.id)) ?? null;
-  const node = electronNode();
   const call = (server: string, tool: string, args: Record<string, unknown>) => mcpServers.gateway.callServer(server, tool, args);
   const held = (server: string) => mcpServers.gateway.heldReason(server);
   const gmailId = (): string | null => gmailServerId(mcpServers.state().servers);
   const readers: Record<ActivitySource, ActivitySourceReader> = {
+    // ONE DevOps read per run: the Task service reads (news, PRs, QA) and the activity takes the news answer of that same read
     devops: devopsReader(async days => {
       const root = brain.info().brainRoot;
-      const script = root ? defaultLocate(root) : null;
-      const out = root && script ? await runNode(node, script, ['--json', '--days', String(days)], root, 180_000) : null;
-      if (out) void tasks.refresh().catch(() => undefined);   // one read serves the activity, the brief, the quality gate and the chips
-      return out;
+      return root && defaultLocate(root) ? tasks.newsRun(days) : null;
     }),
     outlook: mcpReader(outlookConfig(), { call, held }),
     teams: mcpReader(teamsConfig(), { call, held }),
@@ -155,7 +155,7 @@ export function buildActivities(ctx: Ctx, brain: BrainService, headless: Headles
       const e = claude();
       if (!e) return { ok: false, error: 'Claude è spento (Impostazioni → Motori): la selezione ha bisogno di lui' };
       fs.mkdirSync(dir, { recursive: true });
-      const out = await headless.run({ engine: e.id, model: 'haiku', effort: e.caps.effort ? 'low' : null, cwd: dir, prompt, round: 'activity-triage', timeoutMs: 5 * 60_000, noTools: true });
+      const out = await headless.run({ engine: e.id, model: 'haiku', effort: e.caps.effort ? 'low' : null, cwd: dir, prompt, round: 'activity-triage', timeoutMs: 5 * 60_000, noTools: true, bareSystemPrompt: TRIAGE_SYSTEM_PROMPT });
       if (!out.ok) return { ok: false, error: out.error };
       const tk = out.tokens;
       return { ok: true, text: out.text, tokens: tk ? tk.input + tk.cacheRead + tk.cacheWrite + tk.output : null, costUsd: out.costUsd, model: out.model };

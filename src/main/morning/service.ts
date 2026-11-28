@@ -24,6 +24,8 @@ export interface MorningDeps {
   /** entries waiting in "Da approvare" (trials, tier suggestions) */
   approvals(): number;
   tasks(): TasksState | null;
+  /** the brief is being shown: refresh the Task data if it is old (zero tokens, no notification; the brief shows its time) */
+  refreshTasks?(): void;
   changes(): BrainChange[];
   api(path: string): Promise<BrainApiResult>;
   stallMin(): number;
@@ -72,6 +74,7 @@ export class MorningService {
     }
     const show = this.enabled() && history && isOpen(this.st, now, localDay);
     if (!show && op !== 'get') return { history, show: false, brief: null };
+    if (show) { try { this.d.refreshTasks?.(); } catch { /* the brief shows the last data and its time */ } }
     const since = (show ? this.st.openSince : null) ?? this.st.lastPresentAt ?? now - 86_400_000;
     return { history, show, brief: await this.brief(Math.min(since, now), now) };
   }

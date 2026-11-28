@@ -50,6 +50,9 @@ export interface HeadlessRequest {
   timeoutMs?: number;
   maxTokens?: number;
   noTools?: boolean;
+  /** With noTools, Claude only: a short system prompt that replaces Claude Code's own and keeps the user's memory, output
+   *  style and hooks out (a job whose prompt carries everything it needs). Absent = the engine's usual context. */
+  bareSystemPrompt?: string;
   /** Claude only: the run searches and reads the web and never a file (Impara's web research, ADR 0188): its prompt
    *  must hold nothing private, since the web pages it reads are untrusted */
   web?: boolean;
@@ -375,6 +378,7 @@ export class HeadlessRunner {
       session = sessionFor(engine, { chatId, cwd: req.cwd, model: m.model, effort, readOnly: true, ...(req.web ? { webOnly: true } : {}), denyRead: deny, mcpConfig: null,
         ...(req.maxTokens !== undefined ? { maxTokens: req.maxTokens } : {}),
         ...(req.noTools ? { toolPolicy: { allow: [] }, ceiling: 'plan' } : {}),
+        ...(req.noTools && req.bareSystemPrompt ? { bareSystemPrompt: req.bareSystemPrompt } : {}),
       }, sink, {
         userData: this.d.userData, mcpUrl: null, appMcpUrl: null, showReplay: false, acpModelConfig: null,
         key: () => this.d.keyFor(engine.id), ...(override ? { path: override } : {}), ...(this.d.appVersion ? { appVersion: this.d.appVersion } : {}),
@@ -395,7 +399,7 @@ export class HeadlessRunner {
         ? { ok: true, text: out.text, model: c.model ?? m.model, effort, costUsd: out.costUsd, tokens: c.tokens, turns: out.turns, durationMs, ...(denied.size ? { deniedTools: [...denied] } : {}) }
         // the whole refusal line when the session kept it (its exit error is cut at 600 characters)
         : { ok: false, error: shortError(out.error), durationMs, ...acceptedOf(end.refusal ?? out.error) };
-      log.info('compare', 'headless run end', { chat: chatId, data: { ...where, ok: result.ok, durationMs, costUsd: result.ok ? result.costUsd : null, turns: result.ok ? result.turns : null, error: result.ok ? null : result.error, deniedTools: [...denied] } });
+      log.info('compare', 'headless run end', { chat: chatId, data: { ...where, ok: result.ok, durationMs, costUsd: result.ok ? result.costUsd : null, tokens: result.ok ? result.tokens : null, turns: result.ok ? result.turns : null, error: result.ok ? null : result.error, deniedTools: [...denied] } });
       return result;
     } catch (e) {
       log.warn('compare', 'headless run failed', { chat: chatId, data: { ...where, error: errText(e) } });

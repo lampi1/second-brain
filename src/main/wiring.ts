@@ -903,6 +903,14 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
   });
   brain.onSettingChange(c => { if (c.key.startsWith('tasks.') || c.key === 'brainRoot') tasks.schedule(); });
   tasks.schedule();
+  // the Task data (brief, quality gate, chips) must not depend on a DevOps activity being on (ADR 0374): at the app start and when
+  // the morning brief opens it is read again if older than 30 min, at zero tokens and with no notification (no timer of its own)
+  const refreshTasksIfOld = (): void => {
+    if (process.env.SB_TEST === '1') return;
+    const at = tasks.get().at;
+    if (at === null || Date.now() - at > 30 * 60_000) void tasks.refresh().catch(() => undefined);
+  };
+  refreshTasksIfOld();
   // Qualità page's app half (/api/quality): this app's turns, the PRs of the last DevOps read, the brain's bug-reopen.mjs
   // the user's corrections, counted by the app when he sends a message (ADR 0197): the Qualità card's numerator
   const userCorrections = new UserCorrectionStore({ file: path.join(ctx.userData, 'user-corrections.json'), detect: text => hybrid.detectCorrection(text), runs: () => manager.runs.list() });
@@ -1038,7 +1046,7 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
   const morning = new MorningService({ file: path.join(ctx.userData, 'morning.json'), chats: () => manager.list(), runs: () => manager.runs.list(),
     pending: () => manager.pending().length + asks.pending().length,
     approvals: () => agents.list().profiles.filter(p => p.scope === 'role' && p.trial).length + lifecycleApi.read({}).proposals.filter(p => p.kind === 'tier').length,
-    tasks: () => tasks.get(), changes: () => brainModel.changes(), api: p => brain.api(p),
+    tasks: () => tasks.get(), refreshTasks: () => refreshTasksIfOld(), changes: () => brainModel.changes(), api: p => brain.api(p),
     stallMin: () => checkedDelegation(brain.settings().delegation).stallMin, lastEventAt: id => manager.lastEventAt(id) });
 
   return {

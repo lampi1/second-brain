@@ -69,3 +69,19 @@ no scheduled requests, no routines in the app)
   `tasks.everyMin` / `tasks.sound` are no longer read (marked so in the settings).
 - Tests: `test/unit/activities.test.ts` (validation, schedule, filter, cursor, clip); the engine, tool and page parts add
   their own (`docs/tasks/scheduled-activities.md`).
+
+## Addendum: re-review fixes
+
+- **One DevOps read per run.** The DevOps activity does not run its own script: it calls `TaskService.newsRun(days)`, which
+  refreshes the Task data (news, PRs, QA) and hands back the news answer of that same read, at least `days` wide.
+- **Task data without a DevOps activity.** `TaskService` still has no timer, but it is read again (zero tokens, no
+  notification) at the app start and when the morning brief opens, if older than 30 minutes. The brief shows the time of
+  the data on its PR rows.
+- **A result is used only if the activity is still the same after the model call.** Deleted or retargeted while the
+  triage ran: the answer is dropped (no news, no cursor, the new source keeps its own baseline).
+- **Waiting proposals.** At most 20; more drop the oldest, and the run says so (`note`). The Orchestrator's wake file is
+  written synchronously in `activityNews`, before the activity forgets its own copy.
+- **A bare mode for hidden no-tool Claude runs** (`bareSystemPrompt`): `--system-prompt <short text>` replaces Claude Code's
+  default prompt, and `--setting-sources=local` leaves out the user and project memory, output style and plugin hooks. A
+  triage drops from about 9.9k tokens to about 2.4k plus its data. `--bare` is not usable (it never reads the OAuth login).
+  Used by the activities triage and the news summary; other engines ignore it.

@@ -164,6 +164,10 @@ export interface SessionOptions {
   readOnly?: boolean;
   /** with readOnly, Claude only: the run searches and reads the web and never a file (Impara's web research, ADR 0188) */
   webOnly?: boolean;
+  /** with readOnly, Claude only: a bare run (a short job that needs none of the user's context): this system prompt replaces
+   *  Claude Code's default one and no user or project memory, output style or plugin hook is loaded (--system-prompt,
+   *  --setting-sources=local; ADR 0374). About 2.4k tokens a run instead of about 9k. Other engines ignore it. */
+  bareSystemPrompt?: string;
   /** Output cap for HTTP one-shot sessions; CLI adapters may only enforce a soft cap. */
   maxTokens?: number;
   /** with readOnly: absolute folders the run may never read (the comparison's other side and verdicts); each adapter

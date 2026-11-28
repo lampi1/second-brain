@@ -21,7 +21,7 @@ import type { FeedInput } from '../services';
 import type { RunResult } from '../brain/node';
 import { retryTaskRead } from './read-retry';
 import { log, errText } from '../log';
-import { causeOf, detailsOf, errorOf, itemOf, mergeNews, newsOf, parseNewsRun, parsePrsRun, parseQaRun, prOf, qaReportOf, prRefOf, windowDays, MAX_NOTIFIED, type StoredNews } from './model';
+import { causeOf, detailsOf, errorOf, itemOf, mergeNews, newsOf, parseNewsRun, parsePrsRun, parseQaRun, prOf, qaReportOf, prRefOf, windowDays, KEEP_DAYS, MAX_NOTIFIED, type StoredNews } from './model';
 
 export const SCRIPT = 'ops/tools/devops-me.mjs';
 export const QA_SCRIPT = 'ops/tools/qa-status.mjs';
@@ -90,6 +90,11 @@ export class TaskService {
   private stopped = false;
   private readonly retryAbort = new AbortController();
   private retryNoted = false;
+  /** the news answer of the last read (null while it runs or after a failed one) and how many days it covers: the DevOps
+   *  activity takes it from here, so one run reads DevOps once (L2) */
+  private newsRaw: { days: number; stdout: string } | null = null;
+  /** the widest window a caller asked for; the next read covers it */
+  private minDays = 0;
   private readonly now: () => number;
   private readonly dirs = new Map<string, string | null>();
   private readonly readListeners = new Set<(s: TasksState) => void>();
@@ -145,6 +150,18 @@ export class TaskService {
     return this.running;
   }
 
+  /** The DevOps activity's read: refreshes the Task data and gives the news answer of that SAME read, at least `days` wide
+   *  (a joined read that is too short is followed by one that is not). A failure comes back as a RunResult with code 1. */
+  async newsRun(days: number): Promise<RunResult> {
+    this.minDays = Math.max(this.minDays, Math.min(KEEP_DAYS, days));
+    for (let i = 0; i < 2; i++) {
+      await this.refresh();
+      if (this.newsRaw && this.newsRaw.days >= Math.min(KEEP_DAYS, days)) return { stdout: this.newsRaw.stdout, stderr: '', code: 0 };
+    }
+    const e = this.error;
+    return { stdout: '', stderr: e ? `${e.message}${e.command ? ` ${e.command}` : ''}` : 'lettura di DevOps non riuscita', code: 1 };
+  }
+
   markRead(keys?: string[]): TasksState {
     const all = keys ?? this.saved.news.map(n => n.key);
     const read = new Set(this.saved.read);
@@ -178,7 +195,9 @@ export class TaskService {
       return this.get();
     }
     const now = this.now();
-    const days = windowDays(this.saved.lastOk, now);
+    const days = Math.max(windowDays(this.saved.lastOk, now), this.minDays);
+    this.minDays = 0;
+    this.newsRaw = null;
     const t0 = Date.now();
     const run = (args: string[]) => retryTaskRead(() => this.d.run(script, args, root, RUN_TIMEOUT_MS), this.retryAbort.signal, () => this.d.brainRoot() === root, () => {
       if (this.retryNoted) return; this.retryNoted = true;
@@ -189,6 +208,7 @@ export class TaskService {
     if (news.code !== 0) return this.fail(news, 'Lettura delle novità');
     let parsed;
     try { parsed = parseNewsRun(news.stdout); } catch (e) { return this.fail({ ...news, code: 1, stderr: errText(e) }, 'Lettura delle novità'); }
+    this.newsRaw = { days, stdout: news.stdout };
     const prs = await run(['--prs', '--json', '--full']);
     if (!prs) return this.get();
     if (prs.code !== 0) return this.fail(prs, 'Lettura delle PR');
