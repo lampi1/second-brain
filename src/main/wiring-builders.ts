@@ -118,7 +118,7 @@ export function buildNews(ctx: Ctx, brain: BrainService, headless: HeadlessRunne
  *  own prompt, the user's memory and output style add only cost. */
 export const TRIAGE_SYSTEM_PROMPT = 'You select items from a list and answer only with the JSON the prompt asks for. You have no tools.';
 
-export const GMAIL_MCP_HOST ='gmailmcp.googleapis.com';
+export const GMAIL_MCP_HOST = 'gmailmcp.googleapis.com';
 
 /** The Gmail connector: the one whose URL host is Google's Gmail MCP and that the user has switched on (not waiting for
  *  «Attiva»). The id never decides: anyone can name a server «gmail». */
