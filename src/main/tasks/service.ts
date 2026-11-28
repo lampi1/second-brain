@@ -194,6 +194,7 @@ export class TaskService {
 
   private async read(): Promise<TasksState> {
     this.retryNoted = false;
+    this.newsRaw = null;   // first of all: an early return below must never leave the previous read's news standing as fresh
     if (this.stopped) return this.get();
     const root = this.d.brainRoot();
     const script = root ? (this.d.locate ?? defaultLocate)(root) : null;
@@ -204,7 +205,6 @@ export class TaskService {
     const now = this.now();
     const days = Math.max(windowDays(this.saved.lastOk, now), this.minDays);
     this.minDays = 0;
-    this.newsRaw = null;
     const t0 = Date.now();
     const run = (args: string[]) => retryTaskRead(() => this.d.run(script, args, root, RUN_TIMEOUT_MS), this.retryAbort.signal, () => this.d.brainRoot() === root, () => {
       if (this.retryNoted) return; this.retryNoted = true;

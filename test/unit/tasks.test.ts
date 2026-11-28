@@ -146,6 +146,18 @@ describe('TaskService', () => {
     t.svc.shutdown();
   });
 
+  it('newsRun after the script went missing never hands back the previous read as fresh', async () => {
+    let has = true;
+    const t = make({ locate: () => (has ? 'devops-me.mjs' : null) });
+    expect((await t.svc.newsRun(1)).code).toBe(0);
+    await t.svc.refresh();
+    has = false;
+    const r = await t.svc.newsRun(1);
+    expect(r.code).toBe(1);
+    expect(r.stdout).toBe('');
+    t.svc.shutdown();
+  });
+
   it('newsRun with a failed read gives a failure the reader can word, and no old news', async () => {
     const t = make({ run: async () => ({ stdout: '', stderr: 'boom', code: 1 }) });
     const r = await t.svc.newsRun(1);
