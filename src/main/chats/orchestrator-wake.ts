@@ -199,9 +199,18 @@ export class OrchestratorWake {
   private lastPersisted: string | null = null;
   private pendingBody: string | null = null;
   private persistRev = 0;
+  private bodyNow(): string { return `${JSON.stringify({ events: this.queued().filter(e => e.kind !== 'stalled' || e.activity === true) }, null, 2)}\n`; }
+  /** Writes the file now and waits for it (a news the activities service is about to forget must already be on disk). */
+  private persistSync(): void {
+    if (!this.d.userData) return;
+    const body = this.bodyNow();
+    this.persistRev++;   // an older async write in flight no longer counts
+    try { writeLocalText(path.join(this.d.userData, 'orchestrator-outbox.json'), body); this.lastPersisted = body; this.pendingBody = null; }
+    catch (e) { this.lastPersisted = null; this.pendingBody = body; log.warn('chats', 'news outbox not saved', { cause: errText(e), hint: 'the next update retries' }); }
+  }
   private persist(): void {
     if (!this.d.userData) return;
-    const body = `${JSON.stringify({ events: this.queued().filter(e => e.kind !== 'stalled' || e.activity === true) }, null, 2)}\n`;
+    const body = this.bodyNow();
     if (body === this.lastPersisted) return;
     this.lastPersisted = body;
     this.pendingBody = body;
@@ -398,6 +407,7 @@ export class OrchestratorWake {
     // one slot per RUN (a later run never overwrites proposals not yet delivered); the text is never cut (the service bounds it)
     const e: WakeEvent = { chatId: `activity:${n.activityId}:${n.id}`, title: n.title.replace(/\s+/g, ' ').trim(), harness: o.harness, kind: 'stalled', detail: n.text, at: n.at ?? this.now(), activity: true };
     this.buffer.set(slotOf(e), e);
+    this.persistSync();   // the activities service drops its own copy once this returns true: the file is written first
     this.reschedule();
     this.changed();
     return true;

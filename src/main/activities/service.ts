@@ -253,19 +253,22 @@ export class ActivitiesService {
     const fence = (this.d.fence ?? (() => `FENCE-${globalThis.crypto.randomUUID()}`))();
     const ai = await this.d.ai(triagePrompt(act, clip.items, fence));
     if (!ai.ok) return this.record(act, t0, trigger, { status: 'error', ...base, usedModel: true, error: `triage non riuscito: ${ai.error}` });
+    // the model ran for minutes: the activity may be gone or retargeted meanwhile. Then its answer is dropped: no proposal,
+    // no cursor (a new source keeps its own baseline).
+    if (!this.stillSame(act)) return this.record(act, t0, trigger, { status: 'idle', ...base, usedModel: true, tokens: ai.tokens, costUsd: ai.costUsd, model: ai.model ?? null });
     const tokens = sumOrNull(usage?.tokens ?? null, ai.tokens), costUsd = sumOrNull(usage?.costUsd ?? null, ai.costUsd);
     const used2 = { ...base, usedModel: true, tokens, costUsd, model: ai.model ?? usage?.model ?? null };
     let proposals: ActivityProposal[];
     try { proposals = parseProposals(ai.text, sel.kept); }
     catch (e) { return this.record(act, t0, trigger, { status: 'error', ...used2, error: `triage non riuscito: ${errText(e)}` }); }
-    if (same) this.s.cursors[act.id] = sel.cursor;   // the triage looked at these: not looked at again; the deferred ones wait
+    this.s.cursors[act.id] = sel.cursor;   // the triage looked at these: not looked at again; the deferred ones wait
     if (!proposals.length) return this.record(act, t0, trigger, { status: 'quiet', ...used2 });
     const runId = (this.d.newId ?? (() => globalThis.crypto.randomUUID()))();
-    if (same) {
-      this.s.outbox = [...this.s.outbox, { runId, activityId: act.id, activityName: act.name, source: act.source, proposals, text: newsText(act, proposals, trigger, fence) }].slice(-OUTBOX_MAX);
-      this.flushOutbox();
-    }
-    return this.record(act, t0, trigger, { status: 'proposed', ...used2, proposals: proposals.length });
+    const queued = [...this.s.outbox, { runId, activityId: act.id, activityName: act.name, source: act.source, proposals, text: newsText(act, proposals, trigger, fence) }];
+    const dropped = Math.max(0, queued.length - OUTBOX_MAX);
+    this.s.outbox = queued.slice(dropped);
+    this.flushOutbox();
+    return this.record(act, t0, trigger, { status: 'proposed', ...used2, proposals: proposals.length, ...(dropped ? { note: `Più di ${OUTBOX_MAX} proposte in attesa: ${dropped} delle più vecchie sono state scartate.` } : {}) });
   }
 
   /** Gives the Orchestrator every news it has not taken yet; a refusal (false) or a throw keeps it for the next tick. */

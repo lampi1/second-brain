@@ -337,6 +337,64 @@ describe('activities engine: review fixes (ADR 0374)', () => {
     expect(saved.cursors[id]).toBeUndefined();
     expect(saved.history[id]).toBeUndefined();
   });
+
+  /** Holds the model call open: returns what to do while it runs, and a way to let it answer. */
+  const slowTriage = (r: Rig, keys: string[]): { release: () => void } => {
+    const h = { release: () => undefined as void };
+    r.ai.mockImplementationOnce(() => new Promise(res => { h.release = () => res(proposalFor(...keys)); }));
+    return h;
+  };
+
+  it('an activity deleted while the model runs: no news, no cursor, no history', async () => {
+    const file = tmpFile();
+    const r = rig(file);
+    const id = await baselined(r);
+    r.src.result = { items: [item('a', T0 - MIN)] };
+    const h = slowTriage(r, ['a']);
+    const pending = r.svc.run({ id });
+    await vi.waitFor(() => expect(r.ai).toHaveBeenCalledTimes(1));
+    r.svc.remove({ id });
+    h.release();
+    await pending;
+    expect(r.news).toHaveLength(0);
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as { cursors: Record<string, unknown>; outbox: unknown[]; history: Record<string, unknown> };
+    expect(saved.cursors[id]).toBeUndefined();
+    expect(saved.outbox).toEqual([]);
+    expect(saved.history[id]).toBeUndefined();
+  });
+
+  it('a filter changed while the model runs: the old answer is dropped and the new filter keeps its own baseline', async () => {
+    const r = rig();
+    const id = await baselined(r);
+    r.src.result = { items: [item('a', T0 - MIN)] };
+    const h = slowTriage(r, ['a']);
+    const pending = r.svc.run({ id });
+    await vi.waitFor(() => expect(r.ai).toHaveBeenCalledTimes(1));
+    const changed = r.svc.save({ id, input: input({ filter: { ...defaultActivity('outlook').filter, unreadOnly: true } }) });
+    expect(changed.ok).toBe(true);
+    h.release();
+    await pending;
+    expect(r.news).toHaveLength(0);
+    const next = await r.svc.run({ id });
+    expect(next.ok && next.run).toMatchObject({ status: 'idle', baseline: true });   // its first run is still a baseline
+  });
+
+  it('more than 20 waiting proposals drop the oldest, and the run says so', async () => {
+    const r = rig();
+    r.take = false;
+    const id = await baselined(r, input({ dailyCap: 40, schedule: { everyMin: 5, days: [], window: null } }));
+    let last: Awaited<ReturnType<typeof r.svc.run>> | null = null;
+    for (let n = 0; n < 21; n++) {
+      r.clock.t += 6 * MIN;
+      r.ai.mockResolvedValueOnce(proposalFor(`k${n}`));
+      r.src.result = { items: [item(`k${n}`, r.clock.t - MIN)] };
+      last = await r.svc.run({ id });
+    }
+    expect(last && last.ok && last.run).toMatchObject({ status: 'proposed', note: expect.stringContaining('1 delle più vecchie') });
+    r.take = true;
+    await r.svc.tick();
+    expect(r.news).toHaveLength(20);
+  });
 });
 
 describe('triage prompt and answer', () => {

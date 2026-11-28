@@ -33,7 +33,7 @@ function RunRow({ run }: { run: ActivityRun }) {
     <li className="ac-run" data-testid="ac-run">
       <Pill tone={STATUS_TONE[run.status]}>{t(`activities.status.${run.status}` as TextKey)}</Pill>
       <span className="when" title={fmt.when(run.at)}>{fmt.when(run.at)}</span>
-      <span className="ac-run-line">{run.status === 'error' && run.error ? run.error : runLine(run)}</span>
+      <span className="ac-run-line">{run.status === 'error' && run.error ? run.error : runLine(run)}{run.note ? ` · ${run.note}` : ''}</span>
       <span className="who">{t(`activities.trigger.${run.trigger}` as TextKey)}{run.usedModel ? ` · ${t('activities.usedModel')}${run.model ? ` (${run.model})` : ''}` : ''}</span>
     </li>
   );

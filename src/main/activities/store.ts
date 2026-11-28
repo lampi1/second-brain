@@ -50,7 +50,7 @@ function runOf(v: unknown, activityId: string): ActivityRun | null {
   return {
     id: v.id, activityId, at: v.at, durationMs: n(v.durationMs), trigger: v.trigger === 'manual' ? 'manual' : 'timer', status,
     read: n(v.read), kept: n(v.kept), proposals: n(v.proposals), usedModel: v.usedModel === true, tokens: nn(v.tokens), costUsd: nn(v.costUsd),
-    model: typeof v.model === 'string' ? v.model : null, ...(typeof v.error === 'string' ? { error: v.error } : {}), ...(v.baseline === true ? { baseline: true as const } : {}),
+    model: typeof v.model === 'string' ? v.model : null, ...(typeof v.error === 'string' ? { error: v.error } : {}), ...(typeof v.note === 'string' ? { note: v.note } : {}), ...(v.baseline === true ? { baseline: true as const } : {}),
   };
 }
 

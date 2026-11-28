@@ -165,6 +165,8 @@ export interface ActivityRun {
   model: string | null;
   /** short, in the user's words; set when status is error */
   error?: string;
+  /** a visible remark on a run that worked (e.g. old waiting proposals dropped because the queue was full) */
+  note?: string;
   /** the run only took the baseline (first run, or after a change of source or filter): nothing was proposed, no model */
   baseline?: true;
 }
