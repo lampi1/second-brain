@@ -152,7 +152,7 @@ export class Quality {
     const dv = this.d.tasks();
     const cache = this.cached();
     this.maybeRefresh(cache, fresh);
-    const reopen: Reopen = { ...EMPTY_REOPEN, ...(cache ?? {}), error: this.lastError ?? (dv.enabled || cache ? null : 'lettura DevOps spenta: accendila nella pagina Task'), refreshing: !!this.running };
+    const reopen: Reopen = { ...EMPTY_REOPEN, ...(cache ?? {}), error: this.lastError ?? (dv.enabled || cache ? null : 'lettura DevOps spenta: accendi l’attività DevOps nella pagina Attività'), refreshing: !!this.running };
     return {
       turns: this.turns(),
       prs: { at: dv.at, total: dv.prs.length, blocked: prBlocks(dv.prs, dv.details), error: dv.error?.message ?? null },

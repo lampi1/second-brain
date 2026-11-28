@@ -2,12 +2,9 @@
 // connected tools, Azure DevOps today: runs the brain's own read-only script ops/tools/devops-me.mjs (news for the
 // user since the last read, open work items, old reviews, then --prs for the live PRs; both with --full: the details of
 // each work item, i.e. description, last comments and test cases, so the page shows them without opening DevOps) as a Node child with Electron's
-// binary, never an AI chat, so a read costs no tokens. On its own timer only when the user turns it on (setting
-// tasks.enabled, off by default: his rule is "nothing on fixed intervals unless he wants it"; tasks.everyMin), else
-// only on "Aggiorna ora". New unread news go to the feed (the Orchestrator's "Novità") once; the ones about the user's own
-// things (a mention, his items and PRs, a state/assignee change on a followed ticket) also as a task-alert, which the
-// renderer shows as a toast with a short sound: never twice for the same change (keys kept in tasks.json), nothing on
-// the very first read (baseline), zero tokens (ADR 0029). The repos of the PRs on the page are matched to local clones
+// binary, never an AI chat, so a read costs no tokens. No timer, feed or alert of its own any more (ADR 0374): the
+// DevOps scheduled activity (activities/service.ts) runs on its schedule, tells the Orchestrator what changed, and
+// calls refresh() so this data (brief, quality gate, chat chips) comes from the same read. The repos of the PRs on the page are matched to local clones
 // (repoDirs: "Discuti" tells the Orchestrator the folder of a PR's work). State and read marks are kept in
 // userData/tasks.json so the page opens with the last read. Then, when the brain has it, ops/tools/qa-status.mjs
 // --mine --json: the "Test e QA" section (my PRs' test plans); a failure there keeps the last QA and never fails the read. Read-only by construction: the app never writes to DevOps.
@@ -15,8 +12,6 @@
 // (source: devops-me.mjs beside this file), so the page works without any file in the brain (issue #95); onRead tells
 // the Azure DevOps connector each good read (index.ts), so Settings shows it verified without a manual check.
 // Used by wiring.ts (tasks:* channels); logic in model.ts.
-import { timersFor } from '../timers';
-const { setTimeout, clearTimeout } = timersFor('tasks/service');
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
@@ -26,14 +21,13 @@ import type { FeedInput } from '../services';
 import type { RunResult } from '../brain/node';
 import { retryTaskRead } from './read-retry';
 import { log, errText } from '../log';
-import { alertEvents, alertsFor, causeOf, detailsOf, errorOf, feedFor, itemOf, mergeNews, newsOf, parseNewsRun, parsePrsRun, parseQaRun, prOf, qaReportOf, prRefOf, windowDays, MAX_NOTIFIED, type StoredNews } from './model';
+import { causeOf, detailsOf, errorOf, itemOf, mergeNews, newsOf, parseNewsRun, parsePrsRun, parseQaRun, prOf, qaReportOf, prRefOf, windowDays, MAX_NOTIFIED, type StoredNews } from './model';
 
 export const SCRIPT = 'ops/tools/devops-me.mjs';
 export const QA_SCRIPT = 'ops/tools/qa-status.mjs';
 /** the state file's name before ADR 0079 (the section was called DevOps) */
 const LEGACY_FILE = 'devops.json';
 const RUN_TIMEOUT_MS = 180_000;
-const FIRST_DELAY_MS = 5_000;          // turned on (or app start) with an old read: read again soon, not at once
 const MAX_READ_KEYS = 2000;
 
 interface Saved {
@@ -92,7 +86,6 @@ export class TaskService {
   private running: Promise<TasksState> | null = null;
   private error: TasksState['error'] = null;
   private qaError: string | null = null;
-  private timer: NodeJS.Timeout | null = null;
   private nextAt: number | null = null;
   private stopped = false;
   private readonly retryAbort = new AbortController();
@@ -147,7 +140,7 @@ export class TaskService {
   refresh(): Promise<TasksState> {
     if (this.running) return this.running;
     // the answer is the state AFTER the read (running false, next timer planned), not the one read() saw
-    this.running = this.read().finally(() => { this.running = null; this.schedule(); }).then(() => this.get());
+    this.running = this.read().finally(() => { this.running = null; this.d.emit(this.get()); }).then(() => this.get());
     this.d.emit(this.get());
     return this.running;
   }
@@ -163,27 +156,16 @@ export class TaskService {
     return s;
   }
 
-  /** Settings changed (or app start): (re)plan the automatic read. */
+  /** Settings changed (or app start): the page shows the state. No timer of its own any more (ADR 0374): the DevOps
+   *  activity's run reads and calls refresh(), so nothing here starts a read by itself or notifies. */
   schedule(): void {
-    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     this.nextAt = null;
-    const s = this.d.settings();
-    if (this.stopped || !s.enabled) { this.d.emit(this.get()); return; }
-    const every = s.everyMin * 60_000;
-    const now = this.now();
-    const due = this.saved.lastOk === null ? now + FIRST_DELAY_MS : Math.max(now + FIRST_DELAY_MS, this.saved.lastOk + every);
-    // after a failure, try again one interval later (not in a loop)
-    this.nextAt = this.error ? now + every : due;
-    this.timer = setTimeout(() => { this.timer = null; void this.refresh(); }, this.nextAt - now);
-    this.timer.unref?.();
     this.d.emit(this.get());
   }
 
   shutdown(): void {
     this.stopped = true;
     this.retryAbort.abort();
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
   }
 
   private async read(): Promise<TasksState> {
@@ -192,7 +174,7 @@ export class TaskService {
     const root = this.d.brainRoot();
     const script = root ? (this.d.locate ?? defaultLocate)(root) : null;
     if (!root || !script) {
-      this.error = { kind: 'script', message: root ? `Manca lo script di lettura ${SCRIPT}: non è nella cartella del brain e nemmeno nell'app (reinstalla l'app).` : 'Scegli prima la cartella del brain: la pagina Task usa il suo script devops-me.mjs.' };
+      this.error = { kind: 'script', message: root ? `Manca lo script di lettura ${SCRIPT}: non è nella cartella del brain e nemmeno nell'app (reinstalla l'app).` : 'Scegli prima la cartella del brain: la lettura di DevOps usa il suo script devops-me.mjs.' };
       return this.get();
     }
     const now = this.now();
@@ -213,25 +195,17 @@ export class TaskService {
     let prList;
     try { prList = parsePrsRun(prs.stdout); } catch (e) { return this.fail({ ...prs, code: 1, stderr: errText(e) }, 'Lettura delle PR'); }
 
-    const { all, added } = mergeNews(this.saved.news, parsed.news, now);
-    const firstRead = this.saved.lastOk === null;
-    const { alerts, notified } = alertsFor(parsed.news, this.saved.notified, firstRead);
+    const { all } = mergeNews(this.saved.news, parsed.news, now);
     // details only of what this read listed (an older brain script without --full gives none: the page shows rows only)
     this.saved = { ...this.saved, lastOk: now, news: all, assigned: parsed.assigned, urgent: parsed.urgent, oldReviews: parsed.oldReviews,
-      reviews: [...parsed.news.flatMap(n => (n.kind === 'review' && n.pr ? [n.pr] : [])), ...parsed.oldReviews], prs: prList.prs, details: { ...prList.details, ...parsed.details }, notified };
+      reviews: [...parsed.news.flatMap(n => (n.kind === 'review' && n.pr ? [n.pr] : [])), ...parsed.oldReviews], prs: prList.prs, details: { ...prList.details, ...parsed.details } };
     this.error = null;
     this.save();
-    // what interrupts (an alert) is not said twice: the quiet list gets the other new news only
-    const alerted = new Set(alerts.map(n => n.key));
-    const quiet = added.filter(n => !alerted.has(n.key));
-    const events = feedFor(quiet, new Set(this.saved.read));
-    // a first read sends one line (a summary when there are more), never a flood
-    if (events.length) this.d.feed(firstRead && events.length > 1 ? feedFor(quiet, new Set(this.saved.read), 1) : events);
-    if (alerts.length) this.d.feed(alertEvents(alerts));
+    // no feed and no alert here: telling the user what changed is the DevOps activity's job (activities/service.ts), once
     this.d.emit(this.get());   // the page shows news and PRs now, not after the (slower) QA read
     for (const l of this.readListeners) { try { l(this.get()); } catch (e) { log.warn('task', 'read listener failed', { cause: errText(e), hint: 'the Task page is fine; only the connector status may lag' }); } }
     await this.readQa(root);
-    log.info('task', 'read', { data: { days, news: parsed.news.length, added: added.length, assigned: parsed.assigned.length, prs: prList.prs.length, ms: Date.now() - t0 } });
+    log.info('task', 'read', { data: { days, news: parsed.news.length, assigned: parsed.assigned.length, prs: prList.prs.length, ms: Date.now() - t0 } });
     return this.get();
   }
 
@@ -257,7 +231,7 @@ export class TaskService {
     const was = this.error?.kind;
     this.error = errorOf(r, what);
     // an expired login says so in the feed once (also when the page is closed), not at every automatic read
-    if (this.error.kind === 'login' && was !== 'login') this.d.feed([{ kind: 'task', title: 'DevOps: accesso scaduto', detail: 'Lancia «az login» in un terminale, poi «Aggiorna ora» nella pagina Task' }]);
+    if (this.error.kind === 'login' && was !== 'login') this.d.feed([{ kind: 'task', title: 'DevOps: accesso scaduto', detail: 'Lancia «az login» in un terminale, poi riprova dalla pagina Attività (Esegui ora sull\'attività DevOps)' }]);
     log[offline(r) ? 'info' : 'warn']('task', `${what} failed`, { cause: causeOf(r), hint: this.error.kind === 'login' ? 'run `az login` in a terminal, then Aggiorna ora' : `run node ${SCRIPT} --json in the brain folder to see the error`, data: { code: r.code } });
     return this.get();
   }

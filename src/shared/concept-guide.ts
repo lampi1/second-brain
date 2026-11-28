@@ -606,8 +606,8 @@ export const CONCEPTS: readonly ConceptCard[] = [
       // src/main/activities/sources/devops.ts
       b('Per vederla e filtrarla apri «Attività pianificate» (G O) e accendi un’attività DevOps; i vecchi link a Task, Oggi, Adesso e DevOps aprono quella pagina.',
         'To see and filter it, open "Scheduled activities" (G O) and turn on a DevOps activity; the old links to Task, Today, Now and DevOps open that page.'),
-      b('Le impostazioni tasks.enabled, tasks.everyMin e tasks.sound restano: lettura automatica, ogni quanto e suono di una menzione. Il riassunto del mattino e le notizie usano ancora questi dati.',
-        'The settings tasks.enabled, tasks.everyMin and tasks.sound stay: automatic read, how often and the sound of a mention. The morning brief and the news still use this data.'),
+      b('Le impostazioni tasks.enabled, tasks.everyMin e tasks.sound non avviano più nulla: la lettura è quella dell’attività DevOps, che ogni volta aggiorna anche questi dati (riassunto del mattino, qualità, chip). Un solo avviso, quello dell’attività.',
+        'The settings tasks.enabled, tasks.everyMin and tasks.sound no longer start anything: the read is the DevOps activity\'s, and each run also refreshes this data (morning brief, quality, chips). One notice only, the activity\'s.'),
       // src/main/activities/sources/devops.ts
       b('Ogni attività DevOps fa la sua lettura con lo stesso lettore e tiene solo ciò che è nuovo dall’ultima volta: se non c’è niente, il giro costa zero token.',
         'Each DevOps activity does its own read with the same reader and keeps only what is new since last time: if there is nothing, the run costs zero tokens.'),

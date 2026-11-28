@@ -118,10 +118,10 @@ const BASE: readonly SettingDef[] = [
   { key: 'engineThresholds', type: 'engine-thresholds', default: {}, protected: true, label: 'Soglie dei motori',
     description: 'Per ogni motore, la percentuale di piano usata oltre la quale si passa al motore successivo (da 10 a 97). Un motore senza soglia si usa fino al limite.' },
   // the engines' own keys (engineOn.<id>, engines.<id>, orchestratorChats.harness) come from engineDefs below
-  { key: 'tasks.enabled', type: 'boolean', default: false, protected: true, label: 'Task: importazione automatica',
-    description: 'Rilegge da sola i tuoi task dagli strumenti collegati (oggi Azure DevOps: work item, PR e novità sui ticket che segui), con gli script del brain (niente IA, zero token). Spento: solo con «Aggiorna ora».' },
+  { key: 'tasks.enabled', type: 'boolean', default: false, protected: true, label: 'Task: importazione automatica (non più usata)',
+    description: 'Non avvia più nulla: la lettura di Azure DevOps (work item, PR, novità) la fa l’attività DevOps delle Attività pianificate, con gli script del brain (niente IA, zero token).' },
   { key: 'tasks.everyMin', type: 'int', min: 5, max: 720, default: 30, protected: false, label: 'Task: ogni quanti minuti',
-    description: 'Ogni quanto rileggere i task quando l’aggiornamento automatico è acceso (da 5 a 720 minuti).' },
+    description: 'Non più usata: il ritmo della lettura è quello dell’attività DevOps.' },
   { key: 'tasks.sound', type: 'boolean', default: true, protected: true, label: 'Task: suono degli avvisi',
     description: 'Un suono breve con l’avviso di una menzione o di un cambio sulle tue cose (task, PR). Spento: solo l’avviso a schermo.' },
   { key: 'budget.enabled', type: 'boolean', default: true, protected: true, label: 'Limiti di spesa',

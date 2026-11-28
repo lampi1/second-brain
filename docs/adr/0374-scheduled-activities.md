@@ -14,7 +14,8 @@ no scheduled requests, no routines in the app)
   timer must not bring that cost back: model tokens may be spent only when something has passed a deterministic filter.
 - The app already has the pieces: the Task reader (`src/main/tasks`), its own MCP client for the connectors it manages
   (`src/main/mcp-servers`), and the «Giornale»'s shape (read at zero tokens, one hidden AI pass, cost from the engine's report).
-- Gmail is a claude.ai connector: it lives only inside Claude chats, and the app cannot call it by itself.
+- Gmail is Google's own connector (`gmailmcp.googleapis.com`): when the user has added and switched it on in Impostazioni →
+  Connettori, the app calls it through its MCP client at zero tokens like Outlook and Teams; without it, a visible error.
 
 ## Decision
 
@@ -24,20 +25,26 @@ no scheduled requests, no routines in the app)
    of what to propose), `dailyCap` (triage passes per local day, default 20, at most 100) and `enabled`. The word is
    «activity» everywhere (code, tools, page), never «flow», «schedule» as a thing, «routine» or «task».
 2. **A run** reads the source at zero tokens (DevOps through the Task reader; Outlook and Teams through the app's MCP client
-   `tools/call`), keeps only what is newer than the activity's cursor, and applies the filter. Nothing passes → the run ends,
-   **0 tokens**. The cursor moves over everything read, not only what was kept.
+   `tools/call`, read-only tools only), keeps only what is newer than the activity's cursor, and applies the filter. Nothing
+   passes → the run ends, **0 tokens**. The **first run** of an activity, and the first after its source or filter changes, is a
+   **baseline**: the cursor is set over what is there, no triage, 0 tokens, so a new activity never floods the model with the
+   backlog. The cursor moves only over the items actually sent to triage (at most 15, the oldest first) plus what the filter
+   dropped; the rest waits for the next run. An activity deleted or retargeted during its read writes nothing back.
 3. **Triage.** If something passed: ONE hidden pass on the cheapest model, no tools, at most 15 items of 300 characters
    (`clipForTriage`), data in a fence like the «Giornale» (`src/main/news/summarize.ts`). Tokens and cost come from the
-   engine's report. A pass is refused once the day's `dailyCap` is reached: the run is `capped` and the activity says so.
+   engine's report. A pass is refused once the day's `dailyCap` is reached (a persisted per-day counter, not the 20-run history):
+   the run is `capped` and the activity says so.
 4. **Proposals.** Only if the pass proposes actions, the Orchestrator gets ONE grouped news; it asks the user Sì/No, one at a
    time, and respects the focus (`me.md`). Production, databases and Azure still wait for «Esegui»; sending mail or Teams
-   needs the user's ok. An activity never acts by itself.
+   needs the user's ok. An activity never acts by itself. Proposals are queued in a persisted outbox (one news per run, none
+   overwritten) and retried at every tick until the Orchestrator takes them. The titles and the model's actions come from
+   other people: they sit in a fenced block marked as untrusted data, newlines stripped.
 5. **History.** The last 20 runs per activity (`ActivityRun`): status (`idle` · `quiet` · `proposed` · `capped` · `error`),
    read / kept / proposals, tokens, cost, model, error, who started it (timer or «Esegui ora»).
-6. **Gmail** can't be read by the app yet. Until the app has its own Gmail connector (Google sign-in, like the other
-   connectors; `ActivitiesState.gmailConnector` says which), a Gmail run reads through the model: the cheapest model, the same
-   cap, the same measured cost on the run, `usedModel` true. The reader is a separate module so that the connector replaces it
-   without touching the engine (`ActivitySourceReader`).
+6. **Gmail** is read at zero tokens through Google's Gmail connector, found by its URL host (`gmailServerId`: enabled, not
+   waiting for «Attiva»; never by the server's id), with read-only tools (`ActivitiesState.gmailConnector` says whether it
+   exists). Without it the run is a visible error. If a reader ever has to use the model (`usedModel`), the same cap applies
+   and its measured cost lands on the run (`ActivitySourceReader`).
 7. **The Orchestrator's tool** `app_activity`: `list`, `create`, `update`, `enable`, `disable`, `delete`, `run`, `history`, `pause`
    (`ActivityToolArgs`; `pause` takes `paused: boolean`, the global pause). No approval: the Orchestrator counts as the user (ADR 0275). `create` and `update` go through the same
    `validateActivityInput` as the page: a wrong field is an error, never fixed silently.
@@ -56,8 +63,9 @@ no scheduled requests, no routines in the app)
   only, by the owner's words above; they stay for everything else. A brain change that states this follows the owner's ok.
 - A quiet inbox costs nothing; a busy one costs at most `dailyCap` cheap passes a day per activity, shown on the page.
 - The Task page, its QA tab, its reading settings (`TaskReadSettings`) and the «Discuti» button went with the integration. The DevOps
-  reader (`TaskService`), the `tasks:*` channels, `tasks.enabled` / `tasks.everyMin` / `tasks.sound`, the morning brief and the feed
-  kinds `task` / `task-alert` stay: the DevOps activity runs its own read through the same runner, and the other readers still use
-  this data.
+  reader (`TaskService`), the `tasks:*` channels, the morning brief and the quality gate stay, but `TaskService` has no timer,
+  toast or sound any more: the DevOps activity's good read calls `TaskService.refresh()`, so the brief, the chips and the gate see
+  fresh data, and the activity (with its news to the Orchestrator) is the only thing that tells the user. `tasks.enabled` /
+  `tasks.everyMin` / `tasks.sound` are no longer read (marked so in the settings).
 - Tests: `test/unit/activities.test.ts` (validation, schedule, filter, cursor, clip); the engine, tool and page parts add
   their own (`docs/tasks/scheduled-activities.md`).

@@ -37,8 +37,7 @@ different shape asks; it never edits another part's files).
   (`src/main/index.ts`), mapping `save` ← `activities:save`, `enable` ← `activities:enable`, `remove` ← `activities:remove`, `run` ←
   `activities:run`, `history` ← `activities:history`, `state` ← `activities:state`. No adapter is needed if the service methods keep
   those argument shapes. Until then the tool is simply not offered.
-- The global pause has no action in `ActivityToolArgs`: `list` only reports it. Add `pause` to the contract if the Orchestrator
-  should flip it too.
+- The global pause is an action of `app_activity` (`pause` with `paused: boolean`); `list` also reports it.
 - The page's route is unknown to the tool, so `create` does not open the page (the Giornale's tools do via `emitUi`); add it with the
   page's route once it exists.
 - The `activities` concept card (`src/shared/concept-guide.ts`) describes the page's behaviour in words; the page part should extend
@@ -49,7 +48,7 @@ different shape asks; it never edits another part's files).
 All four parts are merged on `feat/scheduled-activities` and wired in `src/main/wiring-builders.ts` (`buildActivities`): the
 engine's timer starts and stops with the app; readers are DevOps (`devops-me.mjs`, the same runner as `TaskService`), Outlook and
 Teams (`mcpReader` through `McpGateway.callServer`, the app's own caller `#app-activities`) and Gmail (`createGmailReader` over the
-first MCP server whose id contains «gmail»; none = the visible error «connettore Gmail non collegato»). The triage pass is a hidden
+the enabled MCP server whose URL host is `gmailmcp.googleapis.com`, at 0 tokens; none = the visible error «connettore Gmail non collegato»). The triage pass is a hidden
 no-tool `haiku` run; a proposal reaches the Orchestrator as one grouped news (`OrchestratorWake.activityNews`, a «stalled» line
 tagged `activity`). `app_activity` has the global `pause` action. The Task page is removed; old links (task, oggi, adesso, dafare,
 devops) open «Attività pianificate» (`PAGE_ALIAS`).

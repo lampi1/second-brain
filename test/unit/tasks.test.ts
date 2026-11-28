@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { causeOf, errorOf, feedFor, scriptStderr, mergeNews, newsLine, parseNewsRun, parsePrsRun, windowDays, type StoredNews } from '../../src/main/tasks/model';
+import { causeOf, errorOf, scriptStderr, mergeNews, newsLine, parseNewsRun, parsePrsRun, windowDays, type StoredNews } from '../../src/main/tasks/model';
 import { OFFLINE, TaskService, type TaskDeps } from '../../src/main/tasks/service';
 import { demoDevopsRun } from '../../src/main/tasks/demo';
 import type { RunResult } from '../../src/main/brain/node';
@@ -79,14 +79,7 @@ describe('task model', () => {
     expect(mergeNews([], [news('vote', 20 * 24 * 60, 'vote')], NOW).added.map(n => n.key)).toEqual(['vote']);
   });
 
-  it('feed: one event per new unread news up to 3, else one summary; read ones never', () => {
-    expect(feedFor([news('a')], new Set(['a']))).toEqual([]);
-    const two = feedFor([news('a'), news('b', 5, 'build')], new Set());
-    expect(two).toHaveLength(2);
-    expect(two[0]).toMatchObject({ kind: 'task', title: 'Giulia ti menziona: Titolo a' });
-    expect(two[0]!.detail).toContain('https://dev.azure.com/x/a');
-    const many = feedFor(['a', 'b', 'c', 'd'].map(k => news(k)), new Set());
-    expect(many).toEqual([expect.objectContaining({ kind: 'task', title: '4 novità su DevOps' })]);
+  it('newsLine words a news without feed events', () => {
     expect(newsLine({ kind: 'build', who: null })).toBe('Build fallita sulla tua PR');
   });
 
@@ -134,7 +127,7 @@ describe('TaskService', () => {
     expect(t.calls).toEqual([['--json', '--full', '--days', '3'], ['--prs', '--json', '--full']]);
     expect(s).toMatchObject({ unread: 2, error: null, at: NOW, enabled: false, nextAt: null, running: false });
     expect(t.states.at(-1)!.running).toBe(false);
-    expect(t.feed).toEqual([[expect.objectContaining({ title: '2 novità su DevOps' })]]); // a first read: one line, never a flood
+    expect(t.feed).toEqual([]);                            // no feed and no alert from here any more (the DevOps activity tells)
     expect(t.svc.markRead(['a']).unread).toBe(1);
     const again = make({ dir: t.dir });                    // a new start reads tasks.json
     expect(again.svc.get()).toMatchObject({ at: NOW, unread: 1 });
@@ -173,13 +166,13 @@ describe('TaskService', () => {
     t.svc.shutdown();
   });
 
-  it('second read: only the news never seen go to the feed (a mention as an alert, ADR 0029)', async () => {
+  it('a second read with new news tells nothing by itself (no feed, no task-alert)', async () => {
     let n = 0;
     const t = make({ run: async (_s, a) => (a.includes('--prs') ? ok({ prs: [] }) : ok({ news: n++ ? [news('a'), news('c', 1)] : [news('a')], assigned: [] })) });
     await t.svc.refresh();
-    t.feed.length = 0;
     await t.svc.refresh();
-    expect(t.feed).toEqual([[expect.objectContaining({ kind: 'task-alert', title: 'Giulia ti menziona: Titolo c' })]]);
+    expect(t.feed).toEqual([]);
+    expect(t.svc.get().news.map(x => x.key)).toContain('c');
     t.svc.shutdown();
   });
 
@@ -231,24 +224,14 @@ describe('TaskService', () => {
     t.svc.shutdown();
   });
 
-  it('no timer while off; when on, reads after a short delay and then every N minutes', async () => {
+  it('has no timer of its own: settings on or off start no read', async () => {
     vi.useFakeTimers();
-    let clock = NOW;
-    const t = make({ now: () => clock });
-    t.svc.schedule();
-    await vi.advanceTimersByTimeAsync(60 * 60_000);
-    expect(t.calls).toEqual([]);
+    const t = make({ now: () => NOW });
     t.settings.enabled = true; t.settings.everyMin = 15;
-    t.svc.schedule();
-    expect(t.svc.get().nextAt).toBe(NOW + 5000);
-    clock += 5000; await vi.advanceTimersByTimeAsync(5000);
-    expect(t.calls).toHaveLength(2);
-    expect(t.svc.get().nextAt).toBe(clock + 15 * 60_000);
-    t.settings.enabled = false;
     t.svc.schedule();
     expect(t.svc.get().nextAt).toBeNull();
     await vi.advanceTimersByTimeAsync(60 * 60_000);
-    expect(t.calls).toHaveLength(2);
+    expect(t.calls).toEqual([]);
     t.svc.shutdown();
   });
 
@@ -261,9 +244,8 @@ describe('TaskService', () => {
     expect(s.prs[0]!.reviewers.length).toBeGreaterThan(0);
     expect(s.details['4711']!.comments.length).toBeGreaterThan(0);  // the demo has --full details too
     expect(s.news.find(n => n.kind === 'mention')!.body).toBeTruthy();
-    expect(t.feed.flat()).not.toContainEqual(expect.objectContaining({ kind: 'task-alert' })); // first read: baseline
-    await t.svc.refresh();                                 // the demo's second read brings a new mention: one alert
-    expect(t.feed.flat().filter(e => (e as { kind: string }).kind === 'task-alert')).toEqual([expect.objectContaining({ title: 'Marco ti menziona: Promemoria SMS inviati due volte' })]);
+    await t.svc.refresh();
+    expect(t.feed.flat().filter(e => (e as { kind: string }).kind === 'task-alert')).toEqual([]);
     t.svc.shutdown();
   });
 });

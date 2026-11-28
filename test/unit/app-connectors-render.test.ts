@@ -46,6 +46,6 @@ it('says what each connector is for and offers one Prova, with the sign-in as th
   expect(html.match(/>Prova</g)).toHaveLength(1);
   expect(html).toContain('aria-label="Prova GitHub"');
   expect(html).toContain('Accedi a GitHub');
-  expect(render({ provider: 'azure' })).toContain('Pagina Task');
+  expect(render({ provider: 'azure' })).toContain('Attività DevOps');
   expect(render({ status: 'verified', provider: 'github' })).not.toContain('Accedi a GitHub');
 });

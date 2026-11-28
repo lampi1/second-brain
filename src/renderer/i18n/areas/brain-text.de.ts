@@ -78,7 +78,7 @@ export const brainTextDe: typeof brainTextIt = {
   'brainText.qualita.pr.noneBlocked': 'Kein PR hängt: kein Build fehlgeschlagen, kein Testfall fehlgeschlagen, keine negative Stimme.',
   'brainText.qualita.pr.noneActive': 'Kein aktiver PR bei der letzten Lesung.',
   'brainText.qualita.pr.next': 'kümmer dich zuerst um diese: Die QA wartet auf dich',
-  'brainText.qualita.pr.source': 'DevOps-Lesung deiner aktiven PRs (Seite Tasks, nur lesen)',
+  'brainText.qualita.pr.source': 'DevOps-Lesung deiner aktiven PRs (DevOps-Aktivität, nur lesen)',
   'brainText.qualita.pr.neverRead': ': nie gelesen',
   'brainText.qualita.pr.sourceRest': '. Hängt = Build fehlgeschlagen, verknüpfter Testfall Failed oder Blocked, Stimme «abgelehnt» oder «wartet auf Autor».',
   'brainText.qualita.reopen.title': 'Bugs nach deinem Fix wieder aktiv',

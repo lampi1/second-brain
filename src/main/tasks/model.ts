@@ -1,13 +1,10 @@
 // The Task page's pure logic (Azure DevOps today): reads the JSON of the brain's devops-me.mjs (news, assigned work items, PRs), keeps the
-// news of the last 14 days by key (the script's window always overlaps the previous read), tells what is unread, turns
-// the new unread news into feed events (one summary line when there are many, so a first read never floods the feed),
+// news of the last 14 days by key (the script's window always overlaps the previous read), tells what is unread,
 // and maps a failed run to a clear Italian error (az login expired → the command to run); also checks the "Test e QA"
 // reports of qa-status.mjs --mine --json (my PRs' test plans: outcomes, testers, QA bugs). No I/O: service.ts runs the
-// scripts and stores the state. Also which new news interrupt the user (alertsFor: a mention, a change on his items or
-// PRs, a state/assignee change on a ticket he follows; never twice, by key; ADR 0029). Why: the user, 2026-10-11, "vorrei un aggiornamento automatico da DevOps per vedere
-// tutte le cose aperte, aggiornamenti ai ticket che seguo ... non troppo token consuming". Unit-tested (tasks.test.ts).
+// scripts and stores the state. Telling the user what changed is the DevOps activity's job (ADR 0374), not this file's.
+// Unit-tested (tasks.test.ts).
 import type { DevopsComment, DevopsDetail, DevopsItem, DevopsNews, DevopsNewsKind, DevopsPr, DevopsPrRef, TasksState, DevopsTest, QaBug, QaPlan, QaPoint, QaReport, QaTotals } from '../../shared/contract';
-import type { FeedInput } from '../services';
 import type { RunResult } from '../brain/node';
 
 export const KEEP_DAYS = 14;
@@ -151,53 +148,9 @@ export function newsLine(n: Pick<StoredNews, 'kind' | 'who'>): string {
   return n.who ? `${n.who} ${v}` : v.charAt(0).toUpperCase() + v.slice(1);
 }
 
-/** Feed events for the new unread news: one each up to `max` (3), else one summary (the page has the list). */
-export function feedFor(added: readonly StoredNews[], read: ReadonlySet<string>, max = 3): FeedInput[] {
-  const fresh = added.filter(n => !read.has(n.key));
-  if (fresh.length === 0) return [];
-  if (fresh.length > max) {
-    const kinds = [...new Set(fresh.map(n => newsLine({ kind: n.kind, who: null }).toLowerCase()))].slice(0, 3).join(', ');
-    return [{ kind: 'task', title: `${fresh.length} novità su DevOps`, detail: `${kinds}… Apri la pagina Task` }];
-  }
-  return fresh.map(n => ({ kind: 'task', title: `${newsLine(n)}: ${n.title}`.slice(0, 200), detail: `${n.detail ? `${n.detail} · ` : ''}${n.url}`.slice(0, 300) }));
-}
-
-// ---- alerts (ADR 0029): what interrupts the user, with a toast and a short sound, vs what stays in the page's list
-
-/** Kinds that are about the user's own things: a mention, his work items, his PRs (comment, vote, failed build). A
- *  review asked on someone else's PR and a comment-only change on a followed ticket stay pull-only (ADR 0022). */
-const ALERT_KINDS: ReadonlySet<DevopsNewsKind> = new Set(['mention', 'touched', 'taken', 'comment', 'vote', 'build']);
-
-/** Does this news interrupt the user? A followed ticket only when its state or assignee changed (the script's detail
- *  says "stato A → B" / "assegnato a X" before any comment). */
-export function isAlert(n: Pick<StoredNews, 'kind' | 'detail'>): boolean {
-  if (ALERT_KINDS.has(n.kind)) return true;
-  // the script writes state, assignee, then the comment: a comment quoting "stato" never counts
-  return n.kind === 'followed' && /(^|· )(stato |assegnato a )/.test((n.detail ?? '').replace(/(^|· )commento: ".*$/s, ''));
-}
-
+/** Most keys the state file remembers as already seen (kept for files written before the alerts were removed). */
 export const MAX_NOTIFIED = 3000;
 
-/** The news of a read that interrupt the user: alert kinds never notified before (the key is the item id plus the change:
- *  a revision, a comment id, a vote value, a build id, so the same change never notifies twice). The first read ever is
- *  the baseline: nothing interrupts, every key is remembered. Returns the alerts and the keys to remember. */
-export function alertsFor(fresh: readonly StoredNews[], notified: readonly string[], baseline: boolean): { alerts: StoredNews[]; notified: string[] } {
-  const known = new Set(notified);
-  const alerts = baseline ? [] : fresh.filter((n, i) => isAlert(n) && !known.has(n.key) && fresh.findIndex(x => x.key === n.key) === i);
-  for (const n of fresh) { known.delete(n.key); known.add(n.key); } // re-seen keys move to the end: the trim drops the oldest
-  return { alerts, notified: [...known].slice(-MAX_NOTIFIED) };
-}
-
-/** Feed events for the alerts (kind task-alert: a toast with a sound, renderer lib/notify.ts): one each up to `max`,
- *  else one summary. Titles, never bare ids; the link in the detail. */
-export function alertEvents(alerts: readonly StoredNews[], max = 3): FeedInput[] {
-  if (!alerts.length) return [];
-  if (alerts.length > max) {
-    const kinds = [...new Set(alerts.map(n => newsLine({ kind: n.kind, who: null }).toLowerCase()))].slice(0, 3).join(', ');
-    return [{ kind: 'task-alert', title: `${alerts.length} novità per te su DevOps`, detail: `${kinds}… Apri la pagina Task` }];
-  }
-  return alerts.map(n => ({ kind: 'task-alert', title: `${newsLine(n)}: ${n.title}`.slice(0, 200), detail: `${n.detail ? `${n.detail} · ` : ''}${n.url}`.slice(0, 300) }));
-}
 
 /** A failed run → what the page shows. Exit 2 (or Azure's own wording) = sign in again with `az login`. */
 /** A script's stderr without Node's own warnings (`(node:123) [DEP0190] DeprecationWarning: …` and the `(Use \`node
@@ -216,10 +169,10 @@ export function errorOf(r: RunResult, what: string): NonNullable<TasksState['err
   const text = `${stderr}\n${r.error ?? ''}`;
   // az missing first: the script exits 2 on any token failure, also when az itself is not installed
   if (/'az' is not recognized|az: command not found|ENOENT.*\baz\b/i.test(text)) {
-    return { kind: 'failed', message: 'Azure CLI (az) non trovato: installalo o mettilo nel PATH, poi «Aggiorna ora».' };
+    return { kind: 'failed', message: 'Azure CLI (az) non trovato: installalo o mettilo nel PATH, poi riprova dalla pagina Attività.' };
   }
   if (r.code === 2 || /az login|AADSTS|get-access-token|expired|TokenExpired|refresh token/i.test(text)) {
-    return { kind: 'login', message: 'Accesso ad Azure DevOps scaduto o mancante: lancia il comando qui sotto in un terminale, poi «Aggiorna ora».', command: 'az login' };
+    return { kind: 'login', message: 'Accesso ad Azure DevOps scaduto o mancante: lancia il comando qui sotto in un terminale, poi riprova dalla pagina Attività.', command: 'az login' };
   }
   const first = (stderr.split('\n').map(l => l.trim()).find(Boolean) ?? r.error ?? `uscito con codice ${r.code ?? '?'}`).slice(0, 240);
   return { kind: 'failed', message: `${what} non riuscita: ${first}` };

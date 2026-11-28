@@ -2,9 +2,8 @@
 // the user now gets a short toast; everything else only the notification center), which events count for the bell
 // (actionable only) and for the nav badges, unread counting against what was seen/read, toast grouping, and the
 // internal link of an event. Policy (the user, 2026-10-13: "le notifiche sono troppe e non le guardo mai"): only what
-// needs his action now interrupts him; the rest is a pull-only list. Task: a mention or a change on his own things
-// (task-alert, main/tasks/model.ts isAlert) interrupts with a toast and a short sound; other DevOps news stay quiet
-// (ADR 0029). What changed while the app was closed (away events) counts in the bell until read, never as a toast (ADR 0102).
+// needs his action now interrupts him; the rest is a pull-only list. Task: the kinds `task` / `task-alert` still exist for
+// old feed rows, but nothing emits them any more (ADR 0374: the DevOps activity tells the Orchestrator instead; ADR 0029). What changed while the app was closed (away events) counts in the bell until read, never as a toast (ADR 0102).
 // Used by lib/layer.ts (toasts), Sidebar.tsx (badges), NotificationCenter.tsx; pinned by test/unit/notify.test.ts.
 import type { FeedEvent } from '@shared/contract';
 

@@ -78,7 +78,7 @@ export const brainTextEn: typeof brainTextIt = {
   'brainText.qualita.pr.noneBlocked': 'No PR stuck: no failed build, no failed test case or negative vote.',
   'brainText.qualita.pr.noneActive': 'No active PR at the last read.',
   'brainText.qualita.pr.next': 'fix these before anything else: QA is waiting on you',
-  'brainText.qualita.pr.source': 'DevOps read of your active PRs (Task page, read-only)',
+  'brainText.qualita.pr.source': 'DevOps read of your active PRs (DevOps activity, read-only)',
   'brainText.qualita.pr.neverRead': ': never read',
   'brainText.qualita.pr.sourceRest': '. Stuck = failed build, linked test case Failed or Blocked, vote «rejected» or «waiting for author».',
   'brainText.qualita.reopen.title': 'Bugs active again after your fix',

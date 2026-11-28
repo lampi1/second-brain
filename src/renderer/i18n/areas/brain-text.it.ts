@@ -77,7 +77,7 @@ export const brainTextIt = {
   'brainText.qualita.pr.noneBlocked': 'Nessuna PR ferma: nessuna build fallita, nessun test case fallito o voto negativo.',
   'brainText.qualita.pr.noneActive': 'Nessuna PR attiva all\'ultima lettura.',
   'brainText.qualita.pr.next': 'sistema queste prima di tutto il resto: la QA è ferma su di te',
-  'brainText.qualita.pr.source': 'lettura DevOps delle tue PR attive (pagina Task, sola lettura)',
+  'brainText.qualita.pr.source': 'lettura DevOps delle tue PR attive (attività DevOps, sola lettura)',
   'brainText.qualita.pr.neverRead': ': mai letta',
   'brainText.qualita.pr.sourceRest': '. Ferma = build fallita, test case collegato Failed o Blocked, voto «rifiutata» o «in attesa dell\'autore».',
   'brainText.qualita.reopen.title': 'Bug tornati attivi dopo il tuo fix',
