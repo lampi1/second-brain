@@ -212,10 +212,7 @@ export const appTextEn: typeof appTextIt = {
   'appText.agentDrafts.notSaved': 'The local copy of the role changes was not saved. Free some space before updating.',
   'appText.agentDrafts.invalid': 'Invalid copy of the role changes.',
   'appText.agentSetup.name': 'The name cannot contain # * ` [ ] < > | _ \\',
-  'appText.agentSetup.role': 'The role cannot contain «. Language:».',
   'appText.agentSetup.language': 'Write only the language, for example: English.',
-  'appText.agentSetup.areas': (p: { n: number }) => `At most ${p.n} areas: group the closest ones.`,
-  'appText.agentSetup.area': (p: { n: number }) => `Each area at most ${p.n} characters.`,
   // lib/images.ts
   'appText.images.noCanvas': 'canvas not available',
   'appText.images.readFailed': 'read failed',
