@@ -230,7 +230,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0236](0236-episodic-memory-past-run-examples.md) Episodic memory: a role starts with examples of its own verified past successes — accepted
 - [0237](0237-agents-type-passwords-on-every-host.md) Agents type passwords on every host — accepted; amended by 0310
 - [0238](0238-approved-work-continues-by-itself.md) Approved work goes on by itself: stalls, crashes, waits and pushes need no human nudge — accepted
-- [0239](0239-single-entry-through-the-orchestrator.md) Single entry: the user talks only with the Orchestrator, and a command is asked once — accepted, partly superseded by 0275, 0299; amended by 0272
+- [0239](0239-single-entry-through-the-orchestrator.md) Single entry: the user talks only with the Orchestrator, and a command is asked once — amended, partly superseded by 0275, 0299; amended by 0376, 0272
 - [0240](0240-idle-engines-end-and-unsaved-work-holds.md) Idle engines end with their tools; a chat with unsaved git work does not close by itself — accepted
 - [0241](0241-skill-packages-and-skill-library.md) A skill is a package in .agents/skills, with its own page, history and roles — accepted; amended by 0277
 - [0242](0242-role-skill-instead-of-role-notes.md) A role's know-how is its role skill; what it learns is a lesson the user approves — accepted, partly superseded by 0257
@@ -339,7 +339,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0364](0364-safe-reads-are-read-whole-lines.md) Safe reads are read as whole lines: loops, functions, chains, PowerShell pipes, a script's own folder — accepted
 - [0365](0365-nested-arguments-as-json-text.md) A nested argument may come as its JSON text; a null where a value was wanted is named in the error — accepted
 - [0366](0366-grindhouse-strips-and-a-quieter-shell.md) The Grindhouse becomes strips grouped by Strategist; a quieter, dark-only shell — accepted, partly superseded by 0375
-- [0367](0367-orchestrator-column-thin-rows-and-credential-card.md) The Orchestrator column: thin rows, short cards, «Stai aspettando», the estimate as metadata, and a credentials card the model never reads — accepted, partly superseded by 0375
+- [0367](0367-orchestrator-column-thin-rows-and-credential-card.md) The Orchestrator column: thin rows, short cards, «Stai aspettando», the estimate as metadata, and a credentials card the model never reads — accepted, partly superseded by 0375, 0376; amended by 0376
 - [0368](0368-main-process-speed-journal-checkpoint-stop.md) The journal reads only open requests, a clean tree's checkpoint is HEAD, a stop ends within a second — accepted
 - [0369](0369-the-app-gives-each-message-its-topic.md) The app gives each Orchestrator message its topic, and a fresh context starts from that topic — accepted; amended by 0375
 - [0370](0370-small-brain-edits-and-broken-connectors.md) The Orchestrator applies small brain edits itself; a connector that keeps failing is held back with one notice — accepted
@@ -348,6 +348,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0373](0373-mcp-oauth-client-secret.md) A remote connector's OAuth client can carry a secret and a pinned scope — accepted
 - [0374](0374-scheduled-activities.md) Scheduled activities: the app watches DevOps, Outlook, Teams and Gmail on a timer, at zero tokens until something matters — accepted
 - [0375](0375-clean-orchestrator-strips-and-agent-chat.md) A cleaner Orchestrator, strips on one grid, and an agent's chat shown whole with back and forward — accepted
+- [0376](0376-questions-open-chat-details-and-phone.md) A question opens its chat, shows its details, and reaches the phone by itself — accepted
 
 ## Replaced
 

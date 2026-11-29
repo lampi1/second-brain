@@ -97,6 +97,7 @@ import { Workflows } from './workflows/service';
 import { WorkDriver } from './workflows/driver';
 import { WakeLater } from './chats/wake-later';
 import { QuestionRelay } from './chats/relay';
+import { RemoteQuestionPush } from './chats/remote-push';
 import { CoordinationStore } from './coordination/store';
 import { pruneAutoPermitsLater } from './coordination/prune';
 import { AGENT_LABEL } from './appctl/tools';
@@ -355,6 +356,7 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
   // the question gates ask for a brief before a yes/no question (ADR 0150): the visuals' store exists further down
   const briefRef: { current?: Artifacts } = {};
   const relayRef: { current?: QuestionRelay } = {};
+  const remotePushRef: { current?: RemoteQuestionPush } = {};
   // «Modalità notte» (ADR 0191): the user is away; what the app chooses or parks for them waits for the recap
   const awayLog = new AwayLog(path.join(ctx.userData, 'away-log.json'));
   const awayOn = () => brain.settings().awayMode === true;
@@ -512,7 +514,7 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
         } });
       }
     },
-    onWaiting: (chatId, p) => brain.publish([{ kind: 'question', title: titleOf(chatId), detail: p.title, chatId }]),
+    onWaiting: (chatId, p) => { brain.publish([{ kind: 'question', title: titleOf(chatId), detail: p.title, chatId }]); remotePushRef.current?.waiting(chatId, p); },
     onDone: chatId => { const e = doneEvent(manager.list().find(c => c.id === chatId)); if (e) brain.publish([e]); },
     onCrash: (chatId, error) => { const e = doneEvent(manager.list().find(c => c.id === chatId), error); if (e) brain.publish([e]); },
     // long chats (ADR 0031): the compaction window of every Claude engine and the invisible continuation of cold chats
@@ -838,6 +840,14 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
     notify: (orchestratorId, text) => { void manager.send(orchestratorId, text, undefined, false, 'App', false, { kind: 'app' }).catch(() => {}); },
     commands: awayCommands });
   relayRef.current = relay;
+  // while Remote Control is on, the app takes each question to the phone itself (ADR 0376)
+  const remotePush = new RemoteQuestionPush({ chats: () => manager.list(), pending: () => manager.pending(),
+    relay: (orchestratorId, chatId) => relay.relay(orchestratorId, chatId, { remote: true }),
+    busy: orchestratorId => relay.busy(orchestratorId), holds: (chatId, requestId) => relay.holds(chatId, requestId),
+    tell: (orchestratorId, text) => manager.send(orchestratorId, text, undefined, false, 'App', false, { kind: 'app' }).then(() => undefined) });
+  remotePushRef.current = remotePush;
+  const remoteTimer = prodPollers ? every('remote-questions', () => { try { remotePush.retry(); } catch (e) { log.warn('chats', 'remote questions sweep failed', { cause: errText(e), hint: 'the next sweep tries again' }); } }, 30_000) : null;
+  remoteTimer?.unref();
   addChatTools([relay.tool()]);
   ctx.emitter.tap((channel, payload) => {
     if (channel !== 'chat:item') return;
@@ -1069,7 +1079,7 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
     setup: new SetupService(ctx.userData, chats.list().length > 0 || !!brain.settings().brainRoot),
     // computed once in the background at start (spawning the CLIs takes seconds); cli:status gives a fresh one
     cli: () => cliCache ? { ...cliCache, ...engineReadiness() } : Object.keys(engineReadiness()).length ? engineReadiness() : null,
-    shutdown: async () => { stopSourceCheck(); stopPrune?.(); news.dispose(); activities.stop(); plans.stop(); mcpServers.stop(); brainModel.stop(); clearInterval(autoCloseTimer); if (worktreeFirst) clearTimeout(worktreeFirst); if (worktreeTimer) clearInterval(worktreeTimer); if (lifecycleTimer) clearInterval(lifecycleTimer); if (workDriverTimer) clearInterval(workDriverTimer); hybrid.stop(); userCorrections.flush(); orchestratorTopics.flush(); engines.stop(); modelLists.stop(); sweeper.stop(); stopHealth(); artifacts.stop(); sync?.stop(); mail.stop(); asks.stop(); wake.stop(); results.stop(); runner.shutdown(); tasks.shutdown(); await Promise.allSettled([chats.shutdown(), browser.shutdown(), brain.shutdown()]); },
+    shutdown: async () => { stopSourceCheck(); stopPrune?.(); news.dispose(); activities.stop(); plans.stop(); mcpServers.stop(); brainModel.stop(); clearInterval(autoCloseTimer); if (worktreeFirst) clearTimeout(worktreeFirst); if (worktreeTimer) clearInterval(worktreeTimer); if (lifecycleTimer) clearInterval(lifecycleTimer); if (workDriverTimer) clearInterval(workDriverTimer); if (remoteTimer) clearInterval(remoteTimer); hybrid.stop(); userCorrections.flush(); orchestratorTopics.flush(); engines.stop(); modelLists.stop(); sweeper.stop(); stopHealth(); artifacts.stop(); sync?.stop(); mail.stop(); asks.stop(); wake.stop(); results.stop(); runner.shutdown(); tasks.shutdown(); await Promise.allSettled([chats.shutdown(), browser.shutdown(), brain.shutdown()]); },
     killNow: () => { manager.killAll(); runner.shutdown(); },
   };
 }
