@@ -21,7 +21,7 @@ const RECALL_MS = 5 * 60_000;
  *  the user: only such a topic may be dropped once no message is filed under it (dropIfEmpty) */
 /** named = its label is a name the light model or the user gave (never the message's first words): never renamed again
  *  by the app (ADR 0375) */
-interface StoredTopic { label: string; createdAt: number; lastAt: number; chatIds: string[]; gist?: string; provisional?: true; named?: true }
+interface StoredTopic { label: string; createdAt: number; lastAt: number; chatIds: string[]; gist?: string; provisional?: true; named?: true; closedAt?: number }
 /** One message's topic: the fingerprint of its text, its time, the topic, how it was chosen, and the id of the item it
  *  was given to (two equal messages a minute apart, «sì» and «sì», keep a mark each). */
 interface Mark { key: string; at: number; topic: string; by: TopicSource; id?: string }
@@ -44,7 +44,7 @@ function readStored(value: unknown): Stored {
     const r = t as Record<string, unknown>, label = cleanTopic(String(r?.label ?? '')), createdAt = num(r?.createdAt), lastAt = num(r?.lastAt);
     if (!label || createdAt === null || lastAt === null) return [];
     const chatIds = Array.isArray(r.chatIds) ? r.chatIds.filter((c): c is string => typeof c === 'string' && c.length <= 100).slice(-50) : [];
-    return [{ label, createdAt, lastAt, chatIds, ...(typeof r.gist === 'string' ? { gist: r.gist.slice(0, GIST) } : {}), ...(r.provisional === true ? { provisional: true as const } : {}), ...(r.named === true ? { named: true as const } : {}) }];
+    return [{ label, createdAt, lastAt, chatIds, ...(typeof r.gist === 'string' ? { gist: r.gist.slice(0, GIST) } : {}), ...(r.provisional === true ? { provisional: true as const } : {}), ...(r.named === true ? { named: true as const } : {}), ...(num(r.closedAt) !== null ? { closedAt: num(r.closedAt)! } : {}) }];
   }).slice(-MAX_TOPICS) : [];
   const marks = Array.isArray(o.marks) ? o.marks.flatMap((m): Mark[] => {
     const r = m as Record<string, unknown>, at = num(r?.at), topic = cleanTopic(String(r?.topic ?? ''));
@@ -78,10 +78,10 @@ export class OrchestratorTopicStore {
     this.data = readStored(raw);
   }
 
-  /** The topics, most recent first; open = touched within TOPIC_OPEN_MS. */
+  /** The topics, most recent first; open = touched within TOPIC_OPEN_MS and not closed by the Orchestrator since. */
   list(): OrchestratorTopic[] {
     const now = this.now();
-    return [...this.data.topics].sort((a, b) => b.lastAt - a.lastAt).map(t => ({ label: t.label, createdAt: t.createdAt, lastAt: t.lastAt, chatIds: [...t.chatIds], open: now - t.lastAt <= TOPIC_OPEN_MS, ...(t.gist ? { gist: t.gist } : {}) }));
+    return [...this.data.topics].sort((a, b) => b.lastAt - a.lastAt).map(t => ({ label: t.label, createdAt: t.createdAt, lastAt: t.lastAt, chatIds: [...t.chatIds], open: t.closedAt === undefined && now - t.lastAt <= TOPIC_OPEN_MS, ...(t.gist ? { gist: t.gist } : {}) }));
   }
 
   /** The open labels, most recent last (what the rules read). */
@@ -103,6 +103,8 @@ export class OrchestratorTopicStore {
       this.data.topics.push(t);
       if (this.data.topics.length > MAX_TOPICS) this.data.topics.sort((a, b) => a.lastAt - b.lastAt).splice(0, this.data.topics.length - MAX_TOPICS);
     } else if (origin === 'user') { delete t.provisional; t.named = true; }
+    // a closed topic opens again with something new in it (ADR 0377)
+    if (t.closedAt !== undefined && at > t.closedAt) delete t.closedAt;
     t.lastAt = Math.max(t.lastAt, at);
     if (gist) t.gist = gist.replace(/\s+/g, ' ').trim().slice(0, GIST);
     this.save();
@@ -164,27 +166,30 @@ export class OrchestratorTopicStore {
    *  recent first, with their gist (what the light model names them from, ADR 0375). */
   unnamed(max = 8): { label: string; gist: string }[] {
     const now = this.now();
-    return [...this.data.topics].filter(t => t.provisional && !t.named && t.gist && now - t.lastAt <= TOPIC_OPEN_MS)
+    return [...this.data.topics].filter(t => t.provisional && !t.named && t.closedAt === undefined && t.gist && now - t.lastAt <= TOPIC_OPEN_MS)
       .sort((a, b) => b.lastAt - a.lastAt).slice(0, max).map(t => ({ label: t.label, gist: t.gist! }));
   }
 
   /** A topic gets a clear name (ADR 0375): its label, its messages' marks and its chats move to `to`. When `to` is
    *  already another topic the two become one (the older times, the chats of both, the newer gist). A topic the user
    *  named or opened himself is never renamed by the app. Returns the label it now has (null = unknown or refused). */
-  rename(from: string, to: string): string | null {
+  rename(from: string, to: string, force = false): string | null {
     const t = this.find(from), clean = cleanTopic(to);
     if (!t || !clean) return null;
     if (sameTopic(t.label, clean)) { if (t.label !== clean) t.label = clean; t.named = true; this.save(); return t.label; }
-    if (!t.provisional || t.named) return null;
+    // force = the Orchestrator's own rename or merge (app_topics, ADR 0377): it counts as the user's
+    if (!force && (!t.provisional || t.named)) return null;
     const into = this.find(clean);
     if (into) {
       into.createdAt = Math.min(into.createdAt, t.createdAt);
       if (t.lastAt > into.lastAt) { into.lastAt = t.lastAt; if (t.gist) into.gist = t.gist; }
       into.chatIds = [...new Set([...into.chatIds, ...t.chatIds])].slice(-50);
+      if (force) { delete into.provisional; into.named = true; }
       this.data.topics.splice(this.data.topics.indexOf(t), 1);
     } else {
       t.label = clean;
       t.named = true;
+      if (force) delete t.provisional;
     }
     const label = into?.label ?? clean;
     this.renames.push([from, label]);
@@ -202,6 +207,29 @@ export class OrchestratorTopicStore {
     for (let i = 0; i < 10; i++) { const r = this.renames.find(([from]) => sameTopic(from, out)); if (!r || sameTopic(r[1], out)) break; out = r[1]; }
     return out;
   }
+
+  /** The Orchestrator closes a topic (ADR 0377): off the tabs, in the menu's «Chiusi»; a new message in it opens it
+   *  again. Returns its label (null = unknown). */
+  close(label: string): string | null {
+    const t = this.find(label);
+    if (!t) return null;
+    t.closedAt = Math.max(this.now(), t.lastAt);
+    this.save();
+    return t.label;
+  }
+
+  /** A closed topic open again, as if touched now. Returns its label (null = unknown). */
+  reopen(label: string): string | null {
+    const t = this.find(label);
+    if (!t) return null;
+    delete t.closedAt;
+    t.lastAt = Math.max(t.lastAt, this.now());
+    this.save();
+    return t.label;
+  }
+
+  /** How many of his messages are filed under a topic (its marks). */
+  messages(label: string): number { return this.data.marks.filter(m => sameTopic(m.topic, label)).length; }
 
   /** A chat (and its plan) belongs to this topic from now on. */
   linkChat(chatId: string, topic: string): void {

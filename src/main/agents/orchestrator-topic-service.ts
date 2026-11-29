@@ -66,6 +66,28 @@ export class OrchestratorTopicService {
   /** The label a topic has now (a rename may have come while its message was on its way). */
   current(label: string): string { return this.d.store.current(label); }
 
+  /** The Orchestrator renames a topic (app_topics, ADR 0377; it counts as the user's): its messages, chats and tab
+   *  follow; a name already taken makes the two one. Returns the label it now has. */
+  rename(chatId: string | null, from: string, to: string): string {
+    if (!this.d.store.has(from)) throw new Error(`Argomento «${from}» non trovato (app_topics action list).`);
+    const label = this.d.store.rename(from, to, true);
+    if (!label) throw new Error('Nome non valido: 2-60 caratteri, senza parentesi quadre.');
+    if (!sameTopic(label, from)) { try { this.renamed?.(from, label); } catch (e) { log.warn('chats', 'renamed topic not shown', { cause: errText(e), hint: 'the items keep the old label until the Orchestrator is opened again' }); } }
+    this.changed(chatId);
+    return label;
+  }
+
+  /** The Orchestrator closes or opens again a topic (ADR 0377). Returns its label. */
+  setOpen(chatId: string | null, label: string, open: boolean): string {
+    const out = open ? this.d.store.reopen(label) : this.d.store.close(label);
+    if (!out) throw new Error(`Argomento «${label}» non trovato (app_topics action list).`);
+    this.changed(chatId);
+    return out;
+  }
+
+  /** How many of his messages a topic holds. */
+  messages(label: string): number { return this.d.store.messages(label); }
+
   list(chatId: string | null): OrchestratorTopics { return { chatId, topics: this.d.store.list() }; }
   changed(chatId: string | null): void { try { this.d.emit?.(this.list(chatId)); } catch { /* the renderer reads them again on its next open */ } }
 
