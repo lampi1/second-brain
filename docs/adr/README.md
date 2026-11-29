@@ -341,7 +341,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0366](0366-grindhouse-strips-and-a-quieter-shell.md) The Grindhouse becomes strips grouped by Strategist; a quieter, dark-only shell — accepted, partly superseded by 0375
 - [0367](0367-orchestrator-column-thin-rows-and-credential-card.md) The Orchestrator column: thin rows, short cards, «Stai aspettando», the estimate as metadata, and a credentials card the model never reads — accepted, partly superseded by 0375, 0376; amended by 0376
 - [0368](0368-main-process-speed-journal-checkpoint-stop.md) The journal reads only open requests, a clean tree's checkpoint is HEAD, a stop ends within a second — accepted
-- [0369](0369-the-app-gives-each-message-its-topic.md) The app gives each Orchestrator message its topic, and a fresh context starts from that topic — accepted; amended by 0375
+- [0369](0369-the-app-gives-each-message-its-topic.md) The app gives each Orchestrator message its topic, and a fresh context starts from that topic — accepted; amended by 0375, 0377
 - [0370](0370-small-brain-edits-and-broken-connectors.md) The Orchestrator applies small brain edits itself; a connector that keeps failing is held back with one notice — accepted
 - [0371](0371-agent-communication-after-the-26-nov-update.md) Agent communication after the 26 Nov update: his words count, tools right the first time, short messages, told when done — accepted
 - [0372](0372-a-plan-passes-from-one-strategist-to-another.md) A plan passes from one Strategist to another, and widens on the way — accepted
@@ -349,6 +349,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0374](0374-scheduled-activities.md) Scheduled activities: the app watches DevOps, Outlook, Teams and Gmail on a timer, at zero tokens until something matters — accepted
 - [0375](0375-clean-orchestrator-strips-and-agent-chat.md) A cleaner Orchestrator, strips on one grid, and an agent's chat shown whole with back and forward — accepted
 - [0376](0376-questions-open-chat-details-and-phone.md) A question opens its chat, shows its details, and reaches the phone by itself — accepted
+- [0377](0377-the-orchestrator-manages-its-topics.md) The Orchestrator renames, merges and closes its topics — accepted
 
 ## Replaced
 
