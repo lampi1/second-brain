@@ -26,7 +26,6 @@ import { ui, setPrefs, openModal, toast } from '../store/ui';
 import { t } from '../i18n';
 import { AppearancePreview } from './AppearancePreview';
 import { HelpTip } from './HelpTip';
-import { WorkProfilePreferences } from './WorkProfilePreferences';
 import { ProfileSettings } from './ProfileSettings';
 import { holdUpdate } from '../lib/update-barrier';
 import { ProjectsFolderSetting } from './ProjectsFolderSetting';
@@ -155,7 +154,6 @@ export function SettingsPage() {
     { ...meta.accounts, icon: <IconTerminal size={16} />, body: <><EngineOrderSettings />{engines.map(engine => <ToolConnection key={engine.id} engine={engine} />)}<AcpCatalogSettings /></> },
     { ...meta.roles, icon: <IconBranch size={16} />, body: <><AwaySettings /><DelegationSettings /></> },
     { ...meta.space, icon: <IconFolder size={16} />, body: <>
-      <WorkProfilePreferences />
       <Row title={t('essential.memory')} guarded><span className="st-value" title={settings.brainRoot ?? undefined}>{settings.brainRoot || t('essential.memoryEmpty')}</span><button type="button" className="btn btn-ghost btn-m" onClick={() => void window.sb.invoke('app:pickBrain', undefined).catch(() => toast(t('essential.error'), 'err'))}>{t('essential.pickMemory')}</button></Row>
       <BrainShareSetting />
       <ProjectsFolderSetting />

@@ -211,10 +211,7 @@ export const appTextIt = {
   'appText.agentDrafts.notSaved': 'La copia locale delle modifiche ai ruoli non è stata salvata. Libera spazio prima di aggiornare.',
   'appText.agentDrafts.invalid': 'Copia delle modifiche ai ruoli non valida.',
   'appText.agentSetup.name': 'Il nome non può contenere # * ` [ ] < > | _ \\',
-  'appText.agentSetup.role': 'Il ruolo non può contenere «. Language:».',
   'appText.agentSetup.language': 'Scrivi solo la lingua, per esempio: italiano.',
-  'appText.agentSetup.areas': (p: { n: number }) => `Al massimo ${p.n} aree: raggruppa le più vicine.`,
-  'appText.agentSetup.area': (p: { n: number }) => `Ogni area al massimo ${p.n} caratteri.`,
   // lib/images.ts
   'appText.images.noCanvas': 'canvas non disponibile',
   'appText.images.readFailed': 'lettura non riuscita',

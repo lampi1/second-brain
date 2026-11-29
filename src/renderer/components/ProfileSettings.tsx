@@ -1,5 +1,5 @@
 // Settings → Il mio profilo: the owner's me.md as the agents read it ("Who" and "How to work with"), editable in its
-// managed fields only (name, role, chat language, work areas, reply style) through 'profile:save', which refuses to
+// managed fields only (name, chat language, work areas, reply style) through 'profile:save', which refuses to
 // overwrite a concurrent edit. Shows how the profile grows (rules added with the brain-edit skill, journal days). Used by
 // SettingsPage.tsx; the logic lives in lib/profile.ts.
 import { useEffect, useRef, useState } from 'react';
@@ -50,7 +50,7 @@ export function ProfileSettings() {
   return <div className="st-profile" data-testid="profile-settings">
     <p className="st-desc">{t('profile.lead')}</p>
     {form ? <form className="st-profile-form" onSubmit={e => { e.preventDefault(); void save(); }}><fieldset disabled={busy}>
-      {field('name', PROFILE_LIMITS.name)}{field('role', PROFILE_LIMITS.role)}{field('language', PROFILE_LIMITS.language)}
+      {field('name', PROFILE_LIMITS.name)}{field('language', PROFILE_LIMITS.language)}
       <label className="field"><span>{t('profile.mainWork')}</span><textarea rows={4} value={form.mainWork} disabled={locked.has('mainWork')} onChange={e => setForm({ ...form, mainWork: e.target.value })} data-testid="profile-mainWork"/><small>{t('profile.mainWorkHint')}</small></label>
       <label className="field"><span>{t('profile.replyStyle')}</span><textarea rows={3} maxLength={PROFILE_LIMITS.replyStyle} value={form.replyStyle} disabled={locked.has('replyStyle')} onChange={e => setForm({ ...form, replyStyle: e.target.value })} data-testid="profile-replyStyle"/></label>
       {profile.locked.length > 0 && <p className="st-desc">{t('profile.locked')}</p>}
@@ -59,7 +59,6 @@ export function ProfileSettings() {
     </fieldset></form> : <>
       <dl className="st-profile-view">
         <dt>{t('profile.name')}</dt><dd>{value(profile.name)}</dd>
-        <dt>{t('profile.role')}</dt><dd>{value(profile.role)}</dd>
         <dt>{t('profile.language')}</dt><dd>{value(profile.language)}</dd>
         <dt>{t('profile.mainWork')}</dt><dd>{profile.mainWork.length ? <ul>{profile.mainWork.map((a, i) => <li key={i}>{plain(a)}</li>)}</ul> : value('')}</dd>
         <dt>{t('profile.replyStyle')}</dt><dd>{value(profile.replyStyle)}</dd>

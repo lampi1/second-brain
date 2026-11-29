@@ -11,7 +11,7 @@ import type { EngineLinkPort } from '../../src/renderer/lib/setup-wizard';
 import { closeModal, openModal, ui } from '../../src/renderer/store/ui';
 import type { ChatSummary } from '@shared/contract';
 
-const blank: SetupDraft = { step: 0, work: '', goals: '', tools: '', style: 'balanced' };
+const blank: SetupDraft = { step: 0 };
 const state = (status: SetupState['status'], preferences: Partial<SetupDraft> = {}): SetupState => ({ version: 1, status, preferences: { ...blank, ...preferences }, updatedAt: 1 });
 const status = (patch: Partial<CliStatus> = {}): CliStatus => ({ found: true, path: '/bin/x', version: '1', loggedIn: false, ...patch });
 
@@ -23,11 +23,11 @@ describe('moments', () => {
     expect(stepId(2)).toBe('first');
   });
   it('holds only the first moment, and only for a name me.md would refuse', () => {
-    const problems = { name: 'bad name', role: 'bad role', language: 'bad language', areas: 'too many' };
+    const problems = { name: 'bad name', language: 'bad language' };
     expect(stepProblems(0, problems)).toEqual(['bad name']);
     expect(stepProblems(1, problems)).toEqual([]);
     expect(canAdvance(0, problems)).toBe(false);
-    expect(canAdvance(0, { role: 'x' })).toBe(true);
+    expect(canAdvance(0, { language: 'x' })).toBe(true);
     expect(canAdvance(1, problems)).toBe(true);
   });
   it('writes the picked language into me.md in its own words, one per UI language', () => {
@@ -66,8 +66,8 @@ describe('exits and resume', () => {
     expect(exitStatus('finish')).toBe('completed');
   });
   it('resumes a run in progress where it was with its answers, never past «your AI»', () => {
-    const draft = openingDraft(state('draft', { step: 1, goals: 'meetings', engines: ['codex'], profile: { name: 'Giulia' }, guide: { stage: 'fallback' } }), { claude: true });
-    expect(draft).toMatchObject({ step: 1, goals: 'meetings', engines: ['codex'], profile: { name: 'Giulia' }, guide: { stage: 'fallback' } });
+    const draft = openingDraft(state('draft', { step: 1, engines: ['codex'], profile: { name: 'Giulia' }, guide: { stage: 'fallback' } }), { claude: true });
+    expect(draft).toMatchObject({ step: 1, engines: ['codex'], profile: { name: 'Giulia' }, guide: { stage: 'fallback' } });
     // a draft the six-step wizard saved on its fifth step, or a malformed one: the workspace is prepared again from «your AI»
     expect(LAST_RESUMABLE).toBe(1);
     expect(openingDraft(state('draft', { step: 4 }), {}).step).toBe(1);
@@ -75,7 +75,7 @@ describe('exits and resume', () => {
     expect(openingDraft(state('new'), { claude: true }).engines).toEqual([]);
   });
   it('starts a finished run over from the first moment, without re-writing old answers', () => {
-    const draft = openingDraft(state('completed', { step: 2, profile: { role: 'pm' } }), { claude: true, cursor: true });
+    const draft = openingDraft(state('completed', { step: 2, profile: { name: 'Giulia' } }), { claude: true, cursor: true });
     expect(draft.step).toBe(0);
     expect(draft.profile).toBeUndefined();
     expect(openingDraft(state('skipped'), { claude: true, cursor: true }).engines).toEqual(['claude', 'cursor']);

@@ -3,16 +3,17 @@
 ## North star (2026-10-17)
 
 second-brain is a small, open project that tries to make **agentic software development simple and accessible to
-non-technical people**, while staying **fast and adaptable to different roles** (developer, QA, product owner, CTO,
-and others). It is one person's tool first; if it helps others too, all the better.
+non-technical people**, while staying **fast and adaptable to whoever uses it**, without asking what their job is. It is
+one person's tool first; if it helps others too, all the better.
 
 What this means for every change:
 
 - **Agent-first.** The unit of the product is the agent: who it is (real name and icon, never a generic "Agente" or
   "Titolare"), what it is good for, which model it runs, what it costs and how long it takes. Model choice and
   behaviour live in the agent's profile, not in global switches.
-- **Role-first.** A role (dev, QA, PO, CTO, ...) is a ready-made set of agents, pages and defaults that a person can
-  adapt by talking to the AI. Adapting the app to its user is the product's real power.
+- **Adapts by talking, not by profile.** The app never asks what the person's job is (dev, QA, PO, CTO, ...) nor keeps
+  a profile of it (ADR 0378): the person adapts agents, pages and defaults by talking to the AI. Adapting the app to its
+  user is the product's real power.
 - **Simple by default, deep on demand.** A non-technical person sees only essential controls. Settings are a few groups
   (accounts and tools, workspace, appearance and language, notifications); technical detail appears in context, only
   when it is needed. Minimal, professional, well-proportioned UI; smooth, short animations.
@@ -107,7 +108,6 @@ from Settings → Aggiornamenti, where the user moves the app to main's tip.
 
 ## Horizon (designed for, not built yet)
 
-- **Role profiles**: dev, QA, PO, CTO and more, each a starting set of agents, pages and defaults.
 - **Team platform**: live chat between colleagues, handing a to-do to a colleague, a shared team layer (runbooks, QA
   rules, code standards) separate from each person's brain. Every record already has an id and can get an owner, so a
   second user can appear without a rewrite. No server and no cloud until it is needed.

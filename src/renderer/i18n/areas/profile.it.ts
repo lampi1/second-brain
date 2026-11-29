@@ -2,7 +2,7 @@
 export const profileIt = {
  'profile.group':'Il mio profilo',
  'profile.lead':'Come ti conoscono i tuoi agenti: è il file me.md della tua memoria, letto all’inizio di ogni chat.',
- 'profile.name':'Nome','profile.role':'Ruolo','profile.language':'Lingua in chat','profile.mainWork':'Aree di lavoro','profile.replyStyle':'Stile delle risposte',
+ 'profile.name':'Nome','profile.language':'Lingua in chat','profile.mainWork':'Aree di lavoro','profile.replyStyle':'Stile delle risposte',
  'profile.mainWorkHint':'Una riga per area: progetti, clienti o temi che segui.','profile.empty':'Ancora da indicare',
  'profile.edit':'Modifica','profile.save':'Salva il profilo','profile.saved':'Profilo salvato in me.md.','profile.open':'Apri me.md',
  'profile.rules':(p:{n:number})=>p.n===1?'1 regola su come lavorare con te':`${p.n} regole su come lavorare con te`,

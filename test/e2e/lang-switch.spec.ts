@@ -9,7 +9,7 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { choose, launchDemo, setSize, shot } from './helpers';
 
-const ME = '# Tu\n\n## Who\n\nTu, developer. Language: italiano in chat; code, commits and PR texts in English.\n\n## How to work with Tu\n\n- **Reply style**: short.\n';
+const ME = '# Tu\n\n## Who\n\nTu. Language: italiano in chat; code, commits and PR texts in English.\n\n## How to work with Tu\n\n- **Reply style**: short.\n';
 const language = (root: string) => /Language: (\S+)/.exec(fs.readFileSync(path.join(root, 'me.md'), 'utf8'))?.[1];
 
 test('Lingua nel menu dell\'ingranaggio: same options as Settings, live, saved, the profile follows, also in a narrow window', async () => {

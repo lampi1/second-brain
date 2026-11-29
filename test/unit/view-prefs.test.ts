@@ -1,11 +1,10 @@
-// The view preferences an agent may change (renderer/lib/view-prefs.ts, app_config area "view", ADR 0149): only density
-// and the work profile, only valid values (no theme: the app is dark only, ADR 0366); anything else is refused or ignored. And the Settings sections the
+// The view preferences an agent may change (renderer/lib/view-prefs.ts, app_config area "view", ADR 0149): only density,
+// only valid values (no theme: the app is dark only, ADR 0366; no work profile, ADR 0378); anything else is refused or ignored. And the Settings sections the
 // app map lists are the page's own (renderer/lib/settings-sections.ts).
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { applyViewPrefs, setViewPrefs, viewPrefs } from '../../src/renderer/lib/view-prefs';
 import { settingsSections, SETTINGS_SECTION_IDS } from '../../src/renderer/lib/settings-sections';
 import { clampSidebarWidth, loadPrefs, MAX_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, ui } from '../../src/renderer/store/ui';
-import { WORK_PROFILES } from '../../src/shared/work-profiles';
 
 describe('view prefs from an agent', () => {
   beforeAll(() => { const m = new Map<string, string>(); vi.stubGlobal('localStorage', { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); } }); });
@@ -16,21 +15,13 @@ describe('view prefs from an agent', () => {
     expect(viewPrefs().density).toBe('comfortable');
     expect(setViewPrefs(JSON.stringify({ theme: 'light' }))).toMatchObject({ ok: false, error: /theme/ });
     expect(viewPrefs()).not.toHaveProperty('theme');
+    expect(setViewPrefs(JSON.stringify({ workProfile: 'qa' }))).toMatchObject({ ok: false, error: /workProfile/ });
+    expect(viewPrefs()).not.toHaveProperty('workProfile');
     expect(setViewPrefs(JSON.stringify({ density: 'compact' }))).toMatchObject({ ok: true, view: { density: 'compact' } });
     applyViewPrefs(JSON.stringify({ density: 'huge' }));
     expect(viewPrefs().density).toBe('compact');
     applyViewPrefs('not json');
     expect(viewPrefs().density).toBe('compact');
-  });
-
-  it('sets a known work profile and clears it with null; an unknown id is ignored', () => {
-    const id = WORK_PROFILES[0]!.id;
-    applyViewPrefs(JSON.stringify({ workProfile: id }));
-    expect(viewPrefs().workProfile).toBe(id);
-    applyViewPrefs(JSON.stringify({ workProfile: 'nope' }));
-    expect(viewPrefs().workProfile).toBe(id);
-    applyViewPrefs(JSON.stringify({ workProfile: null }));
-    expect(viewPrefs().workProfile).toBeNull();
   });
 });
 

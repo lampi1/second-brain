@@ -143,7 +143,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0146](0146-test-database-read-adapter.md) Explicit, rollback-only test database reads — accepted
 - [0147](0147-routine-run-recovery.md) Recover routine executions without restarting the application — accepted
 - [0148](0148-host-driven-routine-steps.md) Advance routine agent steps in the host — accepted
-- [0149](0149-orchestrator-knows-and-configures-the-app.md) The Orchestrator knows the app and changes its configuration — accepted
+- [0149](0149-orchestrator-knows-and-configures-the-app.md) The Orchestrator knows the app and changes its configuration — accepted; amended by 0378
 - [0150](0150-decision-card-and-automatic-facts.md) One decision card with the chat's brief; memory facts need no approval — accepted; amended by 0327
 - [0151](0151-one-notice-card-and-sounds.md) One notice card, one sound per kind — accepted
 - [0152](0152-voice-mode.md) Voice mode: talk to the Orchestrator and Flash, hear the answers — accepted, partly superseded by 0296
@@ -268,7 +268,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0275](0275-orchestrator-counts-as-the-user.md) What the Orchestrator says counts as the user's own, always; the project maps take «Stato»'s place — accepted
 - [0277](0277-brain-documents-in-the-brain-rules-skill.md) The brain tools find the brain's own documents at the root or in the `brain-rules` skill — accepted
 - [0278](0278-roles-use-any-installed-skill.md) A role may use any installed skill, and looking never asks — accepted
-- [0279](0279-onboarding-in-three-moments.md) Onboarding in three moments: language and name, your AI, the first real request — accepted
+- [0279](0279-onboarding-in-three-moments.md) Onboarding in three moments: language and name, your AI, the first real request — accepted; amended by 0378
 - [0280](0280-newspaper-by-editions.md) The newspaper goes by editions: any subject, a few stories, the Orchestrator edits it — accepted
 - [0282](0282-first-turn-takes-its-checkpoint.md) A chat's first turn takes its checkpoint, and a follow-up turn has its own files — accepted
 - [0283](0283-longer-run-archive-cold-runs.md) A longer archive of runs, and a save that costs what the runs at work weigh — accepted
@@ -350,6 +350,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0375](0375-clean-orchestrator-strips-and-agent-chat.md) A cleaner Orchestrator, strips on one grid, and an agent's chat shown whole with back and forward — accepted
 - [0376](0376-questions-open-chat-details-and-phone.md) A question opens its chat, shows its details, and reaches the phone by itself — accepted
 - [0377](0377-the-orchestrator-manages-its-topics.md) The Orchestrator renames, merges and closes its topics — accepted
+- [0378](0378-no-job-profile-for-the-user.md) The app never asks what the user's job is: no work profile, no role in me.md — accepted
 
 ## Replaced
 

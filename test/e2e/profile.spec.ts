@@ -8,7 +8,7 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { launch, shot } from './helpers';
 
-const ME = ['# Giulia', '', '## Who', '', 'Giulia, product manager. Language: italiano in chat; code, commits and PR texts in English.', '',
+const ME = ['# Giulia', '', '## Who', '', 'Giulia. Language: italiano in chat; code, commits and PR texts in English.', '',
   '- **Main work**: (one line per area; the agents learn the rest from `now.md` and the journal)', '', '## How to work with Giulia', '',
   '- **Reply style**: first line = the answer.', '- **Name things, not numbers**: say what a ticket is.', '', '## Machine', '', '- Windows.', ''].join('\n');
 
@@ -23,7 +23,8 @@ test('Il mio profilo: shows me.md, saves only the managed lines, refuses a concu
     await page.getByTestId('settings-all').click();
     const p = page.getByTestId('profile-settings');
     await expect(p).toContainText('Giulia');
-    await expect(p).toContainText('product manager');
+    await expect(p).toContainText('italiano');
+    await expect(p.getByTestId('profile-role')).toHaveCount(0); // no job role (ADR 0378)
     await expect(p).toContainText('Ancora da indicare');
     await expect(p).toContainText('2 regole su come lavorare con te');
     await expect(p.getByTestId('profile-growth')).toContainText('Diario: 1 giorno');
@@ -42,15 +43,15 @@ test('Il mio profilo: shows me.md, saves only the managed lines, refuses a concu
 
     // a chat with the brain-edit skill adds a rule while the form is open: the save is refused, the draft stays, the next save lands
     await p.getByTestId('profile-edit').click();
-    await p.getByTestId('profile-role').fill('head of product');
+    await p.getByTestId('profile-language').fill('italiano e inglese');
     fs.appendFileSync(path.join(brain, 'me.md'), '- **New rule**: added meanwhile\n');
     await p.getByTestId('profile-save').click();
     await expect(p.getByRole('alert')).toContainText('me.md è cambiato nel frattempo');
-    await expect(p.getByTestId('profile-role')).toHaveValue('head of product');
+    await expect(p.getByTestId('profile-language')).toHaveValue('italiano e inglese');
     await p.getByTestId('profile-save').click();
-    await expect(p).toContainText('head of product');
+    await expect(p).toContainText('italiano e inglese');
     const after = fs.readFileSync(path.join(brain, 'me.md'), 'utf8');
-    expect(after).toContain('Giulia, head of product. Language: italiano');
+    expect(after).toContain('Giulia. Language: italiano e inglese in chat');
     expect(after).toContain('- **New rule**: added meanwhile');
   } finally {
     await app.close();

@@ -212,10 +212,7 @@ export const appTextDe: typeof appTextIt = {
   'appText.agentDrafts.notSaved': 'Die lokale Kopie der Rollenänderungen wurde nicht gespeichert. Mach Platz frei, bevor du aktualisierst.',
   'appText.agentDrafts.invalid': 'Kopie der Rollenänderungen ungültig.',
   'appText.agentSetup.name': 'Der Name darf nicht # * ` [ ] < > | _ \\ enthalten',
-  'appText.agentSetup.role': 'Die Rolle darf nicht «. Language:» enthalten.',
   'appText.agentSetup.language': 'Schreib nur die Sprache, zum Beispiel: Deutsch.',
-  'appText.agentSetup.areas': (p: { n: number }) => `Höchstens ${p.n} Bereiche: Fass die ähnlichsten zusammen.`,
-  'appText.agentSetup.area': (p: { n: number }) => `Jeder Bereich höchstens ${p.n} Zeichen.`,
   // lib/images.ts
   'appText.images.noCanvas': 'Canvas nicht verfügbar',
   'appText.images.readFailed': 'Lesen fehlgeschlagen',

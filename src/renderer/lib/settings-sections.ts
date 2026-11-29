@@ -9,12 +9,12 @@ export interface SettingsSection { id: string; title: string; description: strin
 /** The sections in page order. engineNames: the engines listed under «Account» (their names are searchable). */
 export function settingsSections(engineNames: readonly string[]): Record<SettingsSectionId, SettingsSection> {
   return {
-    profile: { id: 'profile', description:t('essential.desc.profile'),title:t('profile.group'),search:[t('profile.name'),t('profile.role'),t('profile.mainWork'),t('profile.replyStyle'),'me.md profilo profile'].join(' ') },
+    profile: { id: 'profile', description:t('essential.desc.profile'),title:t('profile.group'),search:[t('profile.name'),t('profile.language'),t('profile.mainWork'),t('profile.replyStyle'),'me.md profilo profile'].join(' ') },
     update: { id: 'update', description:t('essential.desc.update'),title:t('update.group'),search:'aggiorna update versione version GitHub' },
     connectors: { id: 'connectors', description:t('essential.desc.connectors'),title:t('connector.group'),search:'GitHub Jira Azure DevOps collegamenti connectors projects MCP server strumenti tools token importa import Claude Cursor Codex' },
     accounts: { id: 'accounts', description:t('essential.desc.accounts'),title:t('essential.accounts'),search:engineNames.join(' ')+' '+t('autonomy.title') },
     roles: { id: 'roles', description:t('delegation.desc'),title:t('delegation.group'),search:'ruoli roles deleghe delegation profondità depth revisioni reviews Sentinel' },
-    space: { id: 'space', description:t('essential.desc.space'),title:t('essential.space'),search:[t('essential.memory'),t('share.title'),'zip esporta export colleghi condividi share',t('essential.archive'),t('setup.settings.projects'),'ruolo role Dev QA PO CTO progetti projects repository'].join(' ') },
+    space: { id: 'space', description:t('essential.desc.space'),title:t('essential.space'),search:[t('essential.memory'),t('share.title'),'zip esporta export colleghi condividi share',t('essential.archive'),t('setup.settings.projects'),'progetti projects repository'].join(' ') },
     writing: { id: 'writing', description:t('suggest.groupDesc'),title:t('suggest.group'),search:[t('suggest.title'),'tab autocomplete suggerimenti suggestions'].join(' ') },
     voice: { id: 'voice', description:t('voice.groupDesc'),title:t('voice.group'),search:[t('voice.asrTitle'),t('voice.nameTitle'),t('voice.modelsTitle'),'voce microfono whisper piper parla ascolta voice mic speech Ctrl+M'].join(' ') },
     phone: { id: 'phone', description:t('phone.groupDesc'),title:t('phone.group'),search:[t('phone.tokenTitle'),t('phone.pairTitle'),t('phone.quietTitle'),'telefono phone Telegram bot BotFather cellulare mobile token associa pair'].join(' ') },
