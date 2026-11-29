@@ -136,7 +136,6 @@ row and its line here in the same change.
 | `artifact_save` | work chats | Declare the report, document or plan you wrote because the user asked for one: it shows in Memoria → Artifact (ADR 0328). |
 | `maintenance_pack` | work chats | The data pack of a «Manutenzione» research, one section at a time. |
 | `maintenance_propose` | work chats | Turn one maintenance finding into a card for the user. |
-| `maintenance_role_trial` | work chats | Propose one revised role text as a trial for the user to approve. |
 | `environments` | browser | The browser environments with their sign-in status. |
 | `tabs_list` | browser | Your tabs with url, environment and the active one. |
 | `tabs_create` | browser | Open a new tab, optionally loading a url. |

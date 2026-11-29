@@ -1,6 +1,6 @@
 // The end notice of the one-click «Manutenzione» (ADR 0153), on the app's one notice card (lib/notice.ts, ADR 0151): a
-// celebrate notice with its arpeggio when it made something (chips: proposals in Proposte, ideas in Idee, issues to
-// open) and «Apri Memoria»; a calm one when everything was already in order; a warning when the research failed, hit
+// celebrate notice with its arpeggio when it made something (chips: skills made or proposed, issues to open) and
+// «Apri» (Andamento → Manutenzione, ADR 0379); a calm one when everything was already in order; a warning when the research failed, hit
 // its cap or was stopped. maintenanceSummary is the same result in one line (the hero's «Ultima: …»). Used by store/maintenance.ts and
 // components/brain-model/MaintenanceButton.tsx.
 import type { MaintenanceDone } from '@shared/maintenance-research';
@@ -13,7 +13,6 @@ const cut = (d: MaintenanceDone): d is MaintenanceDone & { state: 'failed' | 'ca
 
 const parts = (d: MaintenanceDone): string[] => [
   d.proposals ? t('mm.done.proposals', { n: d.proposals }) : '',
-  d.ideas ? t('mm.done.ideas', { n: d.ideas }) : '',
   d.issues ? t('mm.done.issues', { n: d.issues }) : '',
 ].filter(Boolean);
 
@@ -25,8 +24,8 @@ export function maintenanceSummary(d: MaintenanceDone): string {
 }
 
 export function announceMaintenanceDone(d: MaintenanceDone): void {
-  const chips = parts(d), cards = d.proposals + d.issues;
-  const open = { label: t('mm.done.open'), run: () => go(cards ? { page: 'memoria', arg: 'proposte' } : { page: 'file', arg: 'ideas.md' }) };
+  const chips = parts(d);
+  const open = { label: t('mm.done.open'), run: () => go({ page: 'andamento', arg: 'manutenzione' }) };
   const bad = cut(d);
   notify({
     tone: bad ? 'warn' : chips.length ? 'celebrate' : 'ok',

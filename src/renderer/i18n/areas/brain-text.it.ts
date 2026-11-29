@@ -101,9 +101,6 @@ export const brainTextIt = {
   'brainText.qualita.appError': (p: { error: string }) => `Turni, PR e bug riaperti non letti: ${p.error}`,
   'brainText.qualita.patterns.title': 'Errori che si ripetono',
   'brainText.qualita.patterns.note': (p: { range: string }) => `raggruppati per tipo, da ai-errors.md (${p.range}); prima i più frequenti di questa settimana`,
-  'brainText.qualita.proposals': 'Proposte di miglioramento:',
-  'brainText.qualita.proposalsRest': (p: { n: number; applied: number; measured: number }) => ` ${p.n}, di cui ${p.applied} applicate, ${p.measured} misurate (confermate, inutili o peggiorate).`,
-  'brainText.qualita.openProposals': 'Decidi in Memoria',
 
   // components/Stats.tsx
   'brainText.stats.quiet': 'nessuno nelle ultime 2 settimane',
@@ -149,17 +146,9 @@ export const brainTextIt = {
   'brainText.stats.quiet30': (p: { n: number; list: string }) => `${p.n} ${p.n === 1 ? 'schema fermo' : 'schemi fermi'} da più di 30 giorni (${p.list}). `,
   'brainText.stats.openErrors': 'Apri ai-errors.md',
 
-  // lib/tasks.ts
-
-  // lib/qa.ts
-
   // lib/brain-sections.ts
   'brainText.sections.today': 'Oggi',
   'brainText.sections.yesterday': 'Ieri',
-
-  // components/FeedbackOrigins.tsx
-  'brainText.feedback.title': 'Feedback umano',
-  'brainText.feedback.note': 'Parole registrate, senza punteggi al modello. Fonte: ai-wins.md.',
 
   // map/BrainMap.tsx, lib/map.ts, lib/live.ts
   'brainText.map.openInExplore': 'Apri in Esplora',
@@ -247,7 +236,7 @@ export const brainTextIt = {
   'brainText.live.innerBrowser': 'browser interno',
   'brainText.live.inBrowser': 'nel browser',
 
-  // dashboard/parts.tsx, AppErrors.tsx, ContextNow.tsx (once the Dashboard's)
+  // dashboard/parts.tsx (once the Dashboard's)
   'brainText.dash.discuss': 'Discuti',
   'brainText.dash.source': 'Fonte',
   'brainText.dash.question': 'Analizziamo questi dati e il prossimo passo?',
@@ -257,25 +246,6 @@ export const brainTextIt = {
   'brainText.dash.updated': 'Aggiornato',
   'brainText.dash.waiting': 'In attesa dei dati',
   'brainText.dash.refresh': 'Aggiorna',
-  'brainText.dash.turnError': 'Turno terminato con un errore',
-  'brainText.dash.notReported': 'Non riportato',
-  'brainText.dash.overThreshold': 'sopra soglia',
-  'brainText.dash.context': 'contesto',
-
-  // dashboard/Themes.tsx
-  'brainText.themes.growingTip': 'Ultimi 7 giorni contro i 7 prima',
-  'brainText.themes.growing': 'in crescita',
-  'brainText.themes.showLess': 'Mostra meno',
-  'brainText.themes.showAll': 'Mostra tutte',
-  'brainText.themes.errors': 'Temi degli errori',
-  'brainText.themes.ideas': 'Temi delle idee',
-  'brainText.themes.entries': 'voci, raggruppate per significato',
-  'brainText.themes.grouping': 'Raggruppo per significato…',
-  'brainText.themes.unavailable': 'Temi non disponibili.',
-  'brainText.themes.notReady': 'Il modello di ricerca non è ancora pronto: i temi compaiono quando ha letto il brain.',
-  'brainText.themes.noThemes': 'Nessun tema: le voci non si somigliano abbastanza.',
-  'brainText.themes.noEntries': (p: { file: string }) => `Nessuna voce in ${p.file}.`,
-  'brainText.themes.duplicates': 'Probabili doppioni',
 
   // dashboard/BrainNotesMap.tsx, Graph.tsx, graph-style.ts
   'brainText.notesMap.title': 'Le connessioni del tuo brain',

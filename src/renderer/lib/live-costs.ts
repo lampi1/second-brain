@@ -4,7 +4,7 @@
 // chats spent after that time. The chats' costs over time are noted here (store.ts, on every chat:updated) to know
 // each one's cost at costAt. Cursor and the other engines are not in cost.mjs's Claude figure: their own numbers; a
 // Cursor chat with a turn of a model that has no price is listed as «prezzo sconosciuto», never dropped as a 0.
-// Used by UsageBar (top bar, popup) and the brain's Costi page ("Adesso").
+// Used by UsageBar (top bar, popup).
 import type { ChatSummary, Harness, Usage } from '@shared/contract';
 
 /** samples older than this are dropped (the latest one before stays: it is the cost at an older costAt) */

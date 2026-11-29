@@ -1,4 +1,4 @@
-// "Discuti" on the recurring AI errors and on every number of Qualità and Costi (ADR 0037): the ready draft for the
+// "Discuti" on the recurring AI errors and on every number of Qualità (ADR 0037): the ready draft for the
 // Orchestrator (quotes the topic with its source and its numbers) and the "discussa" record (which chat, when) kept per
 // topic in the app's own storage (a DevOps record's too: components/RecordDiscussButton.tsx). DOM-free and unit-tested
 // (test/unit/brain-ui/discuss.test.ts); the buttons are components/Discuss.tsx.

@@ -2,7 +2,7 @@
 // scripts/demo-brain.mjs) so they always show the current UI with fictional data only: English UI (SB_LANG=en), dark
 // theme, 1600x1000, saved as WebP (< 300 KB each) in docs/screenshots/: the whole window, one part of it, or two parts
 // side by side. The showcase (memory, agent-levels, brain-map, orchestrator-column, reactions, plan, plans), the app's own pages
-// (voice, log, recordings, quality, learn, news, costs, maintenance, chess) and the rest. Not part
+// (voice, log, recordings, quality, news, trends, maintenance, chess) and the rest. Not part
 // of `npm run check`: run by `npm run shots` (its own Playwright config, playwright.shots.config.ts). The app runs hidden
 // (SB_HIDDEN, set by launch()). The 3D map needs WebGL: on a machine without a GPU set
 // SB_E2E_ELECTRON_ARGS="--use-angle=swiftshader --enable-unsafe-swiftshader" (and xvfb-run on Linux).
@@ -273,7 +273,7 @@ test('README showcase: the Strategist\'s plan to approve on its map', async () =
   await save('plan', await frameOf(page.getByTestId('plans-page')));
 });
 
-test('README showcase: voice, Log, recordings, quality, news, costs, trends, the maintenance notice', async () => {
+test('README showcase: voice, Log, recordings, quality, news, trends, the maintenance notice', async () => {
   test.setTimeout(180_000);
   // the plan's questions window is done: every request from here on is set aside, as a user busy elsewhere would
   await keepQuestionsAside(page);
@@ -315,7 +315,7 @@ test('README showcase: voice, Log, recordings, quality, news, costs, trends, the
   const db = (await page.getByTestId('rec-detail').boundingBox())!;
   await save('recordings', { ...column, height: Math.round(Math.min(column.height, db.y + db.height + 14 - column.y)) });
 
-  // Quality: four measured numbers about the AI's mistakes, each with its source
+  // Quality: three measured numbers about the AI's mistakes, each with its source
   await goPage(page, 'qualita');
   await expect(page.getByTestId('an-panel-qualita').getByTestId('bx-q-trovati')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('bx-loading')).toHaveCount(0, { timeout: 30_000 });
@@ -327,18 +327,13 @@ test('README showcase: voice, Log, recordings, quality, news, costs, trends, the
   await expect(page.getByTestId('news-reader')).toBeVisible({ timeout: 30_000 });
   await save('news');
 
-  // Costs: where the money goes, from the recorded chats, no tokens spent to know it
-  await goPage(page, 'costi');
-  const costs = page.getByTestId('an-panel-costi');
-  await expect(costs).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId('bx-loading')).toHaveCount(0, { timeout: 30_000 });
-  await save('costs', await frameOf(costs));
-
-  // Trends › Usage: the local counter of the pages and actions really used, zero tokens (ADR 0202)
-  await page.getByTestId('an-tab-uso').click();
-  await expect(page.getByTestId('use-tab')).toBeVisible({ timeout: 30_000 });
+  // Trends › Maintenance: the requests you repeat, read from your chats at zero tokens, and what the maintenance changed,
+  // each with Undo (ADR 0379)
+  await goPage(page, 'andamento');
+  const trends = page.getByTestId('mt-tab');
+  await expect(trends.getByTestId('mt-repeat').first()).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(500);
-  await save('trends', await frameOf(page.getByTestId('use-tab')));
+  await save('trends', await frameOf(trends));
 
   // Maintenance: one click, then the celebrating notice over Memoria when it ends
   await goPage(page, 'memoria');

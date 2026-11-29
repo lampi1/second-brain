@@ -1,6 +1,6 @@
 # ADR 0320 · The maintenance fixes one line of an always-loaded file
 
-Date: 2026-11-18 · Status: accepted (owner, issue #435: «Maintenance can change skills and role texts, but not the rule
+Date: 2026-11-18 · Status: superseded by ADR 0379 (the research no longer proposes lines of always-loaded files); before that accepted (owner, issue #435: «Maintenance can change skills and role texts, but not the rule
 files every job loads at start … A card … targets one line of an always-loaded rule file; shows the exact before and
 after text; goes into the brain candidate version like skill changes … never allowed on safety, permission, settings
 or hook lines») · Amends: ADR 0243 («No rule writes»), ADR 0195 (the candidate brain)

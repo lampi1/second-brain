@@ -28,7 +28,7 @@ const PLAN_TOOLS: ReadonlySet<string> = new Set(['plan_propose', 'plan_update'])
 /** the chat-endpoint tools the maintenance research never sees (chatToolShown), beside every agent_* tool */
 const RESEARCH_HIDDEN: ReadonlySet<string> = new Set([...APP_CHAT_TOOLS, 'brain_script_add', 'brain_query_add', 'plans', 'artifact_save']);
 /** the maintenance research's tools (ADR 0132, 0195, brainmodel/research-tools.ts) */
-const RESEARCH_TOOLS: ReadonlySet<string> = new Set(['maintenance_pack', 'maintenance_propose', 'maintenance_role_trial']);
+const RESEARCH_TOOLS: ReadonlySet<string> = new Set(['maintenance_pack', 'maintenance_propose']);
 
 /** chat-endpoint tools only the Orchestrator uses (single entry, ADR 0239: chats/relay.ts) */
 const ORCHESTRATOR_ONLY: ReadonlySet<string> = new Set(['relay_question']);

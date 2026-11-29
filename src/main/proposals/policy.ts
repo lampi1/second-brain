@@ -6,11 +6,13 @@
 //   last decisions from that source (at least MIN, at most WINDOW; an undo after a yes counts as a no), the 90% Wilson
 //   lower bound of the yes share (shared/success.ts successInterval, z = 1.645) reaches the threshold (0.80: 11 yes in a
 //   row, 19 with one no; the undo check below is what keeps it safe);
+// - a new or changed skill from the maintenance's research goes by itself from the first card (owner, 2026-10-19 and
+//   2026-11-29, ADR 0379: skill changes apply with their «Annulla», no approval), until the undo check below trips;
 // - a risk check in the spirit of conformal risk control: of the last 20 cards a group applied by itself, more than 5%
 //   undone sends the group back to asking, its decisions counted only from the last undo on, and each undone auto card
 //   raises the group's threshold by 0.05 (at most 0.95);
 // - never by itself, whatever the history: role, setting, forget, issue, script/query (they run commands), brain and
-//   note groups, a tier or a trial, a «riuscito se» revert or a lint finding that removes something, anything touching
+//   the note group, a tier or a trial, a «riuscito se» revert or a lint finding that removes something, anything touching
 //   permissions, tools or hooks, production, or that goes outside the app (the patterns below scan the whole text,
 //   quoted lines too); a card that cannot be undone from here.
 // Each card still shown carries why (ProposalWhy), never a guessed answer (Bondi et al., AAAI 2022). Used by
@@ -52,7 +54,8 @@ export function groupPolicy(group: ProposalGroup, ledger: readonly DecisionEntry
   const undone = sample.filter(e => e.decision === 'approve' && e.undoneAt !== undefined).length;
   const low = n ? successInterval({ value: yes / n, n }, POLICY.z)?.low ?? null : null;
   const allowed = AUTO_GROUPS.includes(group);
-  const mode = !allowed ? 'never' : n >= POLICY.min && low !== null && low >= threshold ? 'auto' : 'ask';
+  const trusted = source === 'research' && group === 'skill' && !breach;
+  const mode = !allowed ? 'never' : trusted || (n >= POLICY.min && low !== null && low >= threshold) ? 'auto' : 'ask';
   return { group, ...(source ? { source } : {}), mode, n, yes, no: n - yes, undone, low, threshold, autoN: recent.length, autoUndone };
 }
 /** Whether the app's «Apro la issue?» cards still serve this user (owner, 2026-11-13: «card dei bug dell'app solo se
@@ -113,11 +116,11 @@ export function textNever(raw: string): Extract<ProposalNever, 'permissions' | '
   return null;
 }
 /** The groups never on the allow-list, each with its reason. */
-const GROUP_NEVER: Partial<Record<ProposalGroup, ProposalNever>> = { issue: 'external', setting: 'setting', role: 'role', forget: 'forget', script: 'script', brain: 'brain', note: 'note' };
+const GROUP_NEVER: Partial<Record<ProposalGroup, ProposalNever>> = { issue: 'external', setting: 'setting', role: 'role', forget: 'forget', script: 'script', note: 'note' };
 
 /** Why a card is never applied by itself, whatever the history; null = it may be. */
 export function neverAuto(c: Proposal): ProposalNever | null {
-  if (c.group === 'issue' || (c.ask.kind === 'research' && (c.ask.finding === 'app-idea' || c.ask.finding === 'app-bug'))) return 'external';
+  if (c.group === 'issue' || (c.ask.kind === 'research' && c.ask.finding === 'app-bug')) return 'external';
   if (c.group === 'setting' || c.source === 'setting' || c.ask.kind === 'setting') return 'setting';
   if (c.ask.kind === 'tier' || c.ask.kind === 'trial') return 'permissions';
   // a role's lesson for a skill (#365, ADR 0242): the user decides each one, always
@@ -126,7 +129,7 @@ export function neverAuto(c: Proposal): ProposalNever | null {
   // a «riuscito se» revert takes a change back: its Annulla could not put it back from here
   if (c.group === 'forget' || (c.ask.kind === 'research' && c.ask.finding === 'revert')) return 'forget';
   if (c.never) return c.never;
-  const found = textNever([c.title, c.content, ...(c.code ?? []).map(x => `${x.file}\n${x.text}`), ...(c.diffs ?? []).map(d => `${d.file}\n${d.after ?? ''}`), ...(c.provenance.files ?? [])].join('\n'));
+  const found = textNever([c.title, c.content, ...(c.code ?? []).map(x => `${x.file}\n${x.text}`), ...(c.provenance.files ?? [])].join('\n'));
   if (found) return found;
   if (!AUTO_GROUPS.includes(c.group)) return GROUP_NEVER[c.group] ?? 'role';
   return null;

@@ -1,8 +1,8 @@
 // Unit tests of lib/stats.ts (ADR 0037): the plain-Italian reading of a number against its previous period, the AI
-// errors grouped by pattern (count, weeks, areas, chats, owner, recurring vs once vs quiet; no rules since ADR 0248) and the spend of the period before from a 2×days cost answer; plus the quote topic of lib/discuss.ts.
+// errors grouped by pattern (count, weeks, areas, chats, owner, recurring vs once vs quiet; no rules since ADR 0248) plus the quote topic of lib/discuss.ts.
 import { describe, expect, it } from 'vitest';
 import type { ErrorRow } from '../../../src/renderer/brain/types';
-import { errorPatterns, normType, previousSpend, rowType, trend } from '../../../src/renderer/brain/lib/stats';
+import { errorPatterns, normType, rowType, trend } from '../../../src/renderer/brain/lib/stats';
 import { discussText, ERROR_QUESTION, topicKey, type Topic } from '../../../src/renderer/brain/lib/discuss';
 import { caughtWeeks, type Caught } from '../../../src/renderer/brain/lib/quality';
 
@@ -57,16 +57,6 @@ describe('errorPatterns', () => {
     expect(normType('Fatto non verificato (dedotto)')).toBe('fatto-non-verificato');
     expect(normType('così_così')).toBe('cosi-cosi');
   });
-});
-
-describe('previousSpend', () => {
-  const by = { '2026-10-01': { usd: 1 }, '2026-10-05': { usd: 2 }, '2026-10-06': { usd: 3 }, '2026-10-13': { usd: 4 } };
-  it('sums the days before the current period', () => {
-    expect(previousSpend(by, '2026-10-13', 7, '2026-09-30')).toEqual({ usd: 6, since: null }); // 2026-09-30 … 2026-10-06
-    expect(previousSpend(by, '2026-10-13', 7, '2026-10-01')).toEqual({ usd: 6, since: '2026-10-01' }); // data starts inside
-    expect(previousSpend(by, '2026-10-13', 1, '2026-10-12')).toBeNull(); // yesterday has no row
-  });
-  it('null when the previous window is empty', () => expect(previousSpend({}, '2026-10-13', 7, '2026-09-30')).toBeNull());
 });
 
 describe('caughtWeeks', () => {

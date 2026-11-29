@@ -3,7 +3,7 @@
 // as recurrence.mjs does) with count, last seen, areas, chats and the last 7 days against the
 // 7 before (no rule born from them: rules are gone, ADR 0248); and the plain-Italian reading of any number against its previous period ("in calo: 3 contro 7"). Computed
 // locally from the brain's tables, zero tokens. Pure (no DOM), unit-tested in test/unit/brain-ui/stats.test.ts; used by
-// pages/Qualita.tsx and pages/Costi.tsx.
+// pages/Qualita.tsx.
 import { t, locale } from '../../i18n';
 import type { ErrorRow } from '../types';
 import { shiftDay } from './format';
@@ -125,15 +125,3 @@ export function errorPatterns(rows: ErrorRow[], today: string, owner: string): E
 
 /** Readable name of a pattern: "fatto-non-verificato" → "fatto non verificato". */
 export const typeLabel = (t: string): string => t.replace(/-/g, ' ');
-
-// ── costs: the period before ─────────────────────────────────────────────────────────────────────────────────────
-/** The spend of the `days` before the current period, from a 2×days answer of /api/cost (its byDay, its `from`); null
- *  when that answer has no day in the previous window. `since` = the answer's first day when it starts inside the
- *  window (the transcripts are gone before it: a partial period, no trend); a day without spend has no byDay key and
- *  does not count as missing. */
-export function previousSpend(byDay: Record<string, { usd: number }>, to: string, days: number, dataFrom: string): { usd: number; since: string | null } | null {
-  const curStart = shiftDay(to, -(days - 1)), prevStart = shiftDay(curStart, -days);
-  const ds = Object.keys(byDay).filter(d => d >= prevStart && d < curStart).sort();
-  if (!ds.length) return null;
-  return { usd: ds.reduce((n, d) => n + (byDay[d]?.usd ?? 0), 0), since: dataFrom > prevStart ? dataFrom : null };
-}

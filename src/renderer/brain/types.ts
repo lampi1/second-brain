@@ -1,12 +1,11 @@
 // Shapes of the brain's data API (the brain's own server, proxied by main as 'brain:api'): /api/tables (every parsed
-// table), /api/cost, /api/map, /api/files, /api/file, /api/search, /api/version; plus
+// table), /api/map, /api/files, /api/file, /api/search, /api/version; plus
 // /api/quality and /api/changelog, answered by main itself (AppQuality, ADR 0076). The server is another program that may be older
 // or newer than the app, so every read goes through a normalizer that fills what is missing (lists → [], text → '')
 // instead of trusting the shape. Used by the pages.
 import type { AppQuality, ChangelogAction, ChangelogEntry, ChangelogKind } from '@shared/contract';
 
 export interface ErrorRow { data: string; ora: string; chi: string; area: string; tipo: string; detto: string; vero: string; visto: string; regola: string; riga?: string; responsibleEpisode?: unknown; reporterOrigin?: unknown }
-export interface WinRow { data: string; ora: string; harness: string; chat: string; area: string; esito: string; parole: string; consegnato: string; origin?: unknown }
 export interface JournalRow { data: string; ora: string; tag: string; area: string; testo: string }
 export interface NowRow { sezione: string; filo: string; dove: string; prossimo: string; stato: string; aggiornato: string }
 export interface Idea {
@@ -15,7 +14,6 @@ export interface Idea {
   notato: string; penso: string; sicurezza: string; nonso: string; testo: string; chi: string; scaduta: string;
 }
 export interface Reflection { data: string; chat: string; titolo: string; notato: string; penso: string; sicurezza: string; nonso: string }
-export interface Proposal { id: string; data: string; proposta: string; tipo: string; stato: string; dettaglio: string }
 export interface BugRow { data: string; area: string; bug: string; pattern: string; fonte: string; rif: string }
 export interface Measure { date: string; metric: string; value: number; breakdown?: Record<string, number>; human?: number; model?: string; brain?: string }
 export interface RuleRow { date: string; type: string; area: string; rule: string; again: number }
@@ -29,8 +27,8 @@ export interface ErrQuality {
 }
 export interface Tables {
   today: string;
-  errors: ErrorRow[]; wins: WinRow[]; journal: JournalRow[]; now: NowRow[]; ideas: Idea[]; reflections: Reflection[];
-  proposals: Proposal[]; bugs: BugRow[]; measures: Measure[]; briefs: string[];
+  errors: ErrorRow[]; journal: JournalRow[]; now: NowRow[]; ideas: Idea[]; reflections: Reflection[];
+  bugs: BugRow[]; measures: Measure[]; briefs: string[];
   recurrence: { totals: [string, number][]; rules: RuleRow[] };
   /** null = a brain whose recurrence.mjs has no quality() yet */
   quality: ErrQuality | null;
@@ -43,16 +41,6 @@ export interface LiveChat {
   now: NowRow | null;
 }
 
-export interface Money { usd: number; calls: number }
-export interface CostChat { title: string; folder: string; usd: number; calls: number; ctxMax: number; from: number; to: number; longSave: number }
-export interface CostData {
-  from: string; to: string; total: number; calls: number;
-  byDay: Record<string, Money>; byModel: Record<string, Money>; byKind: Record<string, Money>; byArea: Record<string, Money>;
-  chats: CostChat[]; long: number; longSave: number; uncalibrated: string[];
-  cursor: { total: number; downloaded?: string; lastRow?: string } | null;
-  fixed: { chars: number; usd: number } | null;
-  advice: { usd: number; text: string }[];
-}
 
 
 /** label: the speaking name ("Coda dei test"); name: the technical one (file, agent, /skill), when the brain sends it */
@@ -90,7 +78,6 @@ function strs<T>(v: unknown, keys: readonly string[]): T {
   return out as T;
 }
 const rows = <T>(v: unknown, keys: readonly string[]): T[] => arr(v).filter(isObj).map(x => strs<T>(x, keys));
-const money = (v: unknown): Record<string, Money> => Object.fromEntries(Object.entries(obj(v)).map(([k, x]) => [k, { usd: num(obj(x).usd), calls: num(obj(x).calls) }]));
 
 export function normTables(v: unknown): Tables {
   const o = obj(v);
@@ -98,12 +85,10 @@ export function normTables(v: unknown): Tables {
   return {
     today: str(o.today),
     errors: rows(o.errors, ['data', 'ora', 'chi', 'area', 'tipo', 'detto', 'vero', 'visto', 'regola', 'riga']),
-    wins: rows(o.wins, ['data', 'ora', 'harness', 'chat', 'area', 'esito', 'parole', 'consegnato']),
     journal: rows(o.journal, ['data', 'ora', 'tag', 'area', 'testo']),
     now: rows(o.now, ['sezione', 'filo', 'dove', 'prossimo', 'stato', 'aggiornato']),
     ideas: rows(o.ideas, ['data', 'area', 'titolo', 'stato', 'idea', 'come', 'perche', 'riprendere', 'fonte', 'per', 'notato', 'penso', 'sicurezza', 'nonso', 'testo', 'chi', 'scaduta']),
     reflections: rows(o.reflections, ['data', 'chat', 'titolo', 'notato', 'penso', 'sicurezza', 'nonso']),
-    proposals: rows(o.proposals, ['id', 'data', 'proposta', 'tipo', 'stato', 'dettaglio']),
     bugs: rows(o.bugs, ['data', 'area', 'bug', 'pattern', 'fonte', 'rif']),
     measures: arr(o.measures).filter(isObj).map(m => ({ ...m, date: str(m.date), metric: str(m.metric), value: num(m.value), breakdown: isObj(m.breakdown) ? Object.fromEntries(Object.entries(m.breakdown).map(([k, x]) => [k, num(x)])) : {} })) as Measure[],
     briefs: arr(o.briefs).map(str),
@@ -155,20 +140,6 @@ export function normChangelog(v: unknown): { root: string | null; entries: Chang
     at: str(e.at), kind: (KINDS.has(str(e.kind)) ? str(e.kind) : 'other') as ChangelogKind, action: (ACTIONS.has(str(e.action)) ? str(e.action) : 'edited') as ChangelogAction,
     target: str(e.target), by: str(e.by), summary: str(e.summary),
   })).filter(e => e.at) };
-}
-
-export function normCost(v: unknown): CostData {
-  const o = obj(v), cur = isObj(o.cursor) ? o.cursor : null, fixed = isObj(o.fixed) ? o.fixed : null;
-  const chats = Array.isArray(o.chats) ? o.chats : Object.values(obj(o.chats));
-  return {
-    from: str(o.from), to: str(o.to), total: num(o.total), calls: num(o.calls),
-    byDay: money(o.byDay), byModel: money(o.byModel), byKind: money(o.byKind), byArea: money(o.byArea),
-    chats: chats.filter(isObj).map(c => ({ title: str(c.title), folder: str(c.folder), usd: num(c.usd), calls: num(c.calls), ctxMax: num(c.ctxMax), from: num(c.from), to: num(c.to), longSave: num(c.longSave) })),
-    long: num(o.long), longSave: num(o.longSave), uncalibrated: arr(o.uncalibrated).map(str),
-    cursor: cur ? { total: num(cur.total), downloaded: cur.downloaded ? str(cur.downloaded) : undefined, lastRow: cur.lastRow ? str(cur.lastRow) : undefined } : null,
-    fixed: fixed ? { chars: num(fixed.chars), usd: num(fixed.usd) } : null,
-    advice: arr(o.advice).filter(isObj).map(a => ({ usd: num(a.usd), text: str(a.text) })),
-  };
 }
 
 const normNodes = (v: unknown): MapNode[] => arr(v).filter(isObj).map(n => ({ ...n, id: str(n.id), layer: str(n.layer), kind: str(n.kind), label: str(n.label) || str(n.id), members: arr(n.members).filter(isObj).map(m => ({ ...m, id: str(m.id), label: str(m.label) })) })) as MapNode[];

@@ -105,7 +105,6 @@ export const TOOL_CATALOG: Readonly<Record<string, ToolInfo>> = {
   brain_query_add: t('chat', 'Save a new query in the brain right after it gave the right answer.'),
   maintenance_pack: t('chat', 'The data pack of a «Manutenzione» research, one section at a time.'),
   maintenance_propose: t('chat', 'Turn one maintenance finding into a card for the user.'),
-  maintenance_role_trial: t('chat', 'Propose one revised role text as a trial for the user to approve.'),
 
   // the browser tools (browser/tools.ts): /mcp and every chat allowed to browse
   environments: t('browser', 'The browser environments with their sign-in status.'),

@@ -2,13 +2,13 @@
 // window from 70%, ADR 0298), every harness's windows in the panel with a pin toggle (ADR 0334), Cursor's estimate (≈ with
 // its margin); screenshots in dark and light theme and at 1280 px
 // (test-results/shots/usage-*.png). Then the real app on a Cursor ledger and a usage CSV in test folders
-// (SB_CURSOR_LEDGER, SB_DOWNLOADS): "≈ $" while estimated, exact once the CSV covers the day, and the Costi page says
-// the same. The app runs hidden (SB_HIDDEN).
+// (SB_CURSOR_LEDGER, SB_DOWNLOADS): "≈ $" while estimated, exact once the CSV covers the day (there is no costs page
+// since ADR 0379). The app runs hidden (SB_HIDDEN).
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import os from 'node:os';
-import { closeSetup, launch, launchDemo, setSize, shot, goPage } from './helpers';
+import { closeSetup, launch, launchDemo, setSize, shot } from './helpers';
 
 const SHOTS = path.resolve(import.meta.dirname, '..', '..', 'test-results', 'shots');
 async function clip(page: Page, name: string, testid: string): Promise<void> {
@@ -63,7 +63,7 @@ test('usage strip fits the top bar at 1280 px', async () => {
   await app.close();
 });
 
-test('Cursor today: estimated from the ledger (≈, margin), exact once a usage CSV covers it; the Costi page agrees', async () => {
+test('Cursor today: estimated from the ledger (≈, margin), exact once a usage CSV covers it', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-e2e-ledger-')), dl = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-e2e-dl-'));
   const t = Date.now() - 60e3;
   // one turn of 1M uncached grok-4.7 input = 2 $ at list price
@@ -83,21 +83,12 @@ test('Cursor today: estimated from the ledger (≈, margin), exact once a usage 
   fs.writeFileSync(csv, `Date,User,Kind,Model,Max Mode,Input (w/ Cache Write),Input (w/o Cache Write),Cache Read,Output Tokens,Total Tokens,Cost
 "${new Date(t - 1000).toISOString()}",me,Included,grok-4.7-low,No,0,1000000,0,0,1000000,"$1.70"
 `);
-  // a synthetic brain (its data server answers /api/cost), so the Costi page renders
-  const brain = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-e2e-brain-'));
-  const FIX = path.resolve(import.meta.dirname, '..', 'fixtures', 'brain-ui');
-  fs.mkdirSync(path.join(brain, 'ops', 'tools'), { recursive: true });
-  fs.copyFileSync(path.join(FIX, 'brain-site.mjs'), path.join(brain, 'ops', 'tools', 'brain-site.mjs'));
-  fs.copyFileSync(path.join(FIX, 'data.mjs'), path.join(brain, 'ops', 'tools', 'brain-ui-data.mjs'));
-  ({ app, page } = await launch({ ...env, SB_BRAIN: brain })); // a linked brain: no first-run setup
+  ({ app, page } = await launch(env));
+  await closeSetup(page);
   await expect(page.getByTestId('usage-cursor-value')).toHaveText('1,70 $');
   await page.getByTestId('usage').click();
   await expect(page.getByTestId('usage-pop')).toContainText('dal CSV delle');
   await expect(page.getByTestId('usage-pop-cursor-est')).toHaveCount(0);
-  await page.keyboard.press('Escape');
-  await goPage(page, 'costi');
-  await expect(page.getByTestId('bx-cursor-today')).toContainText('1,70', { timeout: 30_000 });
-  await expect(page.getByTestId('bx-cursor-today')).toContainText('esatto');
-  await shot(page, 'usage-cursor-costi');
+  await clip(page, 'usage-cursor-exact', 'usage-pop');
   await app.close();
 });

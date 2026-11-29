@@ -12,18 +12,18 @@ const event = (app: ElectronApplication, e: { kind: string; title: string; detai
 const SENTINEL = { kind: 'sync-blocked', title: 'Segnale di fine' };
 
 // Secondary pages remain in Ctrl+K after the Grindhouse redesign removed their default rail entries.
-async function openPage(page: Page, id: 'costi' | 'skill') {
+async function openPage(page: Page, id: 'andamento' | 'skill') {
   await page.keyboard.press('Control+K');
   await page.getByTestId('palette-input').fill(`sb://${id}`);
   await page.getByTestId('palette-item-link').click();
-  // Skill is a tab of Memoria (ADR 0122), Costi a tab of Andamento (ADR 0202): their old links land there
+  // Skill is a tab of Memoria (ADR 0122): its old link lands there
   await expect(page.getByTestId(id === 'skill' ? 'page-memoria' : 'page-andamento')).toBeVisible();
 }
 
 test('an important event shows a toast above everything; its action opens the place and highlights it', async () => {
   const { app, page } = await launchDemo();
-  await openPage(page, 'costi');
-  await expect(page.getByTestId('an-panel-costi')).toBeVisible();
+  await openPage(page, 'andamento');
+  await expect(page.getByTestId('an-panel-manutenzione')).toBeVisible();
   await event(app, { kind: 'chat-failed', title: 'Test e2e rossi', detail: 'il turno è finito con un errore', chatId: 'mappa' });
   const layer = await layerPage(app);
   await expect(layer.getByTestId('ev-toast-chat-failed')).toContainText('Test e2e rossi');
@@ -80,7 +80,7 @@ test('section badges count new events and clear when the section is visited', as
   // a live clock: frozen, the visit and the event share one instant and the event is never newer than the visit
   const { app, page } = await launchDemo({ freeze: false });
   await expect(page.getByTestId('nav-idee')).toHaveCount(0); // a Memoria tab now (ADR 0122), never a rail entry
-  // Andamento's badge (Costi and Qualità are its tabs, ADR 0202) is a warning mark, not a number (WARN_SECTIONS): it
+  // Andamento's badge (Manutenzione and Qualità are its tabs, ADR 0379) is a warning mark, not a number (WARN_SECTIONS): it
   // shows with a new budget event; it sits on the entry in the rail's ☰ menu (ADR 0366)
   const badge = page.getByTestId('nav-badge-andamento');
   await navMenu(page, 'andamento');
@@ -94,7 +94,7 @@ test('section badges count new events and clear when the section is visited', as
   await page.getByTestId('nav-menu-btn').click();
   await expect(badge).toHaveText('!');
   await page.getByTestId('nav-andamento').click();
-  await expect(page.getByTestId('an-panel-costi')).toBeVisible();
+  await expect(page.getByTestId('an-panel-manutenzione')).toBeVisible();
   await page.getByTestId('nav-menu-btn').click();
   await expect(badge).toHaveText('');
   await app.close();
@@ -139,15 +139,15 @@ test('the bell counts only what needs the user; the center keeps everything else
 
 test('back/forward, recents, Ctrl+1, G-letter keys, the persistent Orchestrator on a page', async () => {
   const { app, page } = await launchDemo();
-  await openPage(page, 'costi');
+  await openPage(page, 'andamento');
   await openPage(page, 'skill');
   await expect(page.getByTestId('mh-panel-skill')).toBeVisible();
   await page.keyboard.press('Alt+ArrowLeft');
-  await expect(page.getByTestId('an-panel-costi')).toBeVisible();
+  await expect(page.getByTestId('an-panel-manutenzione')).toBeVisible();
   await page.keyboard.press('Alt+ArrowLeft');
   await expect(page.getByTestId('view-agents')).toBeVisible();
   await page.keyboard.press('Alt+ArrowRight');
-  await expect(page.getByTestId('an-panel-costi')).toBeVisible();
+  await expect(page.getByTestId('an-panel-manutenzione')).toBeVisible();
   await page.keyboard.press('Control+1');
   await expect(page.getByTestId('view-agents')).toBeVisible();
   // G then a letter, outside text fields
@@ -189,8 +189,8 @@ test('copy an internal link and paste it in Ctrl+K: it goes there and highlights
   await page.getByTestId('chat-link-qa').click();
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('sb://home/chat-qa');
   const link = 'sb://workspace/chat-qa'; // a link copied before SPEC 19 still lands on the chat, in the Grindhouse
-  await openPage(page, 'costi');
-  await expect(page.getByTestId('an-panel-costi')).toBeVisible();
+  await openPage(page, 'andamento');
+  await expect(page.getByTestId('an-panel-manutenzione')).toBeVisible();
   await page.keyboard.press('Control+K');
   await page.getByTestId('palette-input').fill(link);
   await expect(page.getByTestId('palette-item-link')).toBeVisible();

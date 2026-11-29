@@ -46,8 +46,8 @@ test('S1: markdown from a chat cannot navigate the app window (area/map, forms, 
 
 test('S3: a toast action requests input handoff, dismisses its notification and leaves the app usable', async () => {
   const { app, page } = await launchDemo();
-  await goPage(page, 'costi');
-  await expect(page.getByTestId('an-panel-costi')).toBeVisible();
+  await goPage(page, 'andamento');
+  await expect(page.getByTestId('an-panel-manutenzione')).toBeVisible();
   // a chat's turn failing toasts (a logged error no longer does: lib/notify.ts TOAST_KINDS, "only what needs the user
   // interrupts"); the layer holds toasts only since 2026-10-22, requests are in the questions window
   await demo(app, (d, e) => d.event(e), { kind: 'chat-failed', title: 'Turno finito con un errore', chatId: 'mappa' });
@@ -72,7 +72,7 @@ test('S3: a toast action requests input handoff, dismisses its notification and 
 
 test('C9: the layer page reloads after a crash and shows its toasts again', async () => {
   const { app, page } = await launchDemo();
-  await goPage(page, 'costi');
+  await goPage(page, 'andamento');
   await demo(app, (d, e) => d.event(e), { kind: 'chat-failed', title: 'Turno finito con un errore', chatId: 'mappa' });
   await expect.poll(async () => (await layerState(app)).toasts).toBe(1);
   await app.evaluate(({ webContents }) => webContents.getAllWebContents().find(w => w.getURL().includes('#overlay'))?.forcefullyCrashRenderer());
@@ -123,8 +123,8 @@ test('C3/C4/C7: free text for Cursor questions too, with a note; long details ke
   await page.getByTestId('qwin-card-opt-1').click();
   await expect(win).toHaveCount(0);
   // C4: a permission with a very long command, on a page: the window keeps its buttons in sight
-  await goPage(page, 'costi');
-  await expect(page.getByTestId('an-panel-costi')).toBeVisible();
+  await goPage(page, 'andamento');
+  await expect(page.getByTestId('an-panel-manutenzione')).toBeVisible();
   const long = Array.from({ length: 200 }, (_, i) => `echo riga ${i}`).join('\n');
   await ask('mappa', { type: 'permission', tool: 'Bash', title: 'Bash · script lungo', detail: long, input: { command: long } });
   const allow = page.getByTestId('qwin-card-opt-1');

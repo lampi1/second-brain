@@ -1,6 +1,6 @@
 // The one-line summary of a maintenance change (jobs.ts) in the UI language (locale.ts uiLang: the setting, else
-// Windows' language; Italian before the settings are read and in unit tests), as the Memoria head, Apprendimento and
-// the Proposals deck show it. Written once into the change log, so a change keeps the language it was made in. The
+// Windows' language; Italian before the settings are read and in unit tests), as the Memoria head, Andamento →
+// Manutenzione and the Proposals deck show it. Written once into the change log, so a change keeps the language it was made in. The
 // reasons stay in Italian (the brain's own language). Pure apart from uiLang. Used by jobs.ts.
 import type { Lang } from '../../shared/contract';
 import { uiLang } from '../locale';

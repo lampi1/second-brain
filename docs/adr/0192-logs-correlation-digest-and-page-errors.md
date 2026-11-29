@@ -1,6 +1,6 @@
 # 0192 — Logs: run correlation, interface errors, a page's error card and a 90-day daily digest
 
-Status: accepted. Builds on ADR 0111, ADR 0132, ADR 0153 and the logging rules in AGENTS.md (cause + hint).
+Status: partly superseded by ADR 0379 (the research no longer reads the logs: only the log bug cards do); accepted. Builds on ADR 0111, ADR 0132, ADR 0153 and the logging rules in AGENTS.md (cause + hint).
 
 2026-10-29.
 

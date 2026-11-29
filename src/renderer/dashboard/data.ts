@@ -1,32 +1,11 @@
-// Pure projections of the app's live data: preserve source coverage and unknowns, derive only observed activity (the
-// errors seen, each chat's context, the map layout). Once the Dashboard's (gone with ADR 0122); used by AppErrors.tsx,
-// brain/pages/Costi.tsx, Graph.tsx, BrainNotesMap.tsx and the unit tests; no bridge calls or invented telemetry.
-import type { ChatItem, ChatSummary, FeedEvent } from '@shared/contract';
-import { isLongChat } from '@shared/context';
+// Pure projections for the notes map: the brain's diagnostics, the layout, the labels and the search neighbourhood.
+// Once the Dashboard's (gone with ADR 0122); used by Graph.tsx, BrainNotesMap.tsx and the unit tests; no bridge calls.
 import type { MapEdge, MapNode } from '../brain/types';
 
-export interface ObservedError { id: string; at: number; title: string; detail: string; source: string;
-  /** the chat it happened in, its role (agent) and the skills its run started with, when known */
-  chat?: string; role?: string; skills?: string[];
-  /** a tool call that failed / a turn that ended with an error (the Errori view's cause when the text says nothing) */
-  tool?: boolean; turn?: boolean }
 /** One calm summary, with unique diagnostics retained behind the details control. */
 export function brainChecks(map: { warnings: string[]; problems: string[] } | null | undefined): string[] {
   return [...new Set([...(map?.warnings ?? []), ...(map?.problems ?? [])].filter(line => line.trim()))];
 }
-export function observedErrors(chats: ChatSummary[], items: Readonly<Record<string, readonly ChatItem[]>>, feed: readonly FeedEvent[], turnError = 'Turn ended with an error'): ObservedError[] {
-  const where = (c: ChatSummary | undefined) => (c ? { chat: chatName(c), ...(c.agent?.name ? { role: c.agent.name } : {}), ...(c.run?.tags?.skills.length ? { skills: [...c.run.tags.skills] } : {}) } : {});
-  const rows: ObservedError[] = feed.filter(e => e.kind === 'error').map(e => ({ id: `feed:${e.id}`, at: e.at, title: e.title, detail: e.detail, source: 'feed', ...where(chats.find(c => c.id === e.chatId)) }));
-  for (const c of chats) for (const item of items[c.id] ?? []) {
-    const tool = item.kind === 'tool' && item.status === 'error', turn = item.kind === 'result' && item.isError && !item.interrupted;
-    const detail = item.kind === 'system' && item.level === 'error' ? item.text
-      : item.kind === 'tool' && item.status === 'error' ? `${item.name}: ${item.summary}`
-        : turn ? turnError : null;
-    if (detail) rows.push({ id: `${c.id}:${item.id}`, at: item.at, title: chatName(c), detail, source: c.harness, ...where(c), ...(tool ? { tool: true } : {}), ...(turn ? { turn: true } : {}) });
-  }
-  return rows.sort((a, b) => b.at - a.at);
-}
-
 export interface Point { x: number; y: number }
 /** Stable force layout (Fruchterman-Reingold with cooling) in unit-free space, centred on 0,0: the ideal distance
  *  between two nodes is 1 whatever the node count, so the map spreads with its size instead of clumping in a fixed
@@ -155,15 +134,6 @@ export function neighbourhood(nodes: MapNode[], edges: MapEdge[], query: string,
   return [...matches, ...nodes.filter(n => !ids.has(n.id) && nearby.has(n.id))].slice(0, limit);
 }
 
-/** An unreported context is unknown, never "below threshold". */
-export function contextLevel(chat: ChatSummary, warnTokens: number): 'unknown' | 'above' | 'below' {
-  return chat.contextTokens === undefined ? 'unknown' : isLongChat(chat, warnTokens) ? 'above' : 'below';
-}
 
 /** The Orchestrator's visible name, whatever its chat is titled (SPEC point 8). */
-export const chatName = (c: { isOrchestrator?: boolean; title: string }): string => c.isOrchestrator ? 'Orchestrator' : c.title;
 
-export function contextRatio(chat: ChatSummary): number | null {
-  return chat.contextTokens !== undefined && chat.contextMaxTokens && chat.contextMaxTokens > 0
-    ? chat.contextTokens / chat.contextMaxTokens : null;
-}

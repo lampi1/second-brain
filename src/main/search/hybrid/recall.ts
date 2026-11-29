@@ -7,7 +7,7 @@
 // The similarity math is here; HybridSearch.recall feeds it. Used by wiring.ts.
 import crypto from 'node:crypto';
 import type { McpServer } from '../../mcp/server';
-import type { ThemeEntry } from '@shared/themes';
+import type { ErrorEntry } from './error-lines';
 import { CORRECTION_UNAVAILABLE, type Correction } from './corrections';
 
 /** The environment variable that carries the endpoint's URL (token included) to the chats the app starts. */
@@ -23,7 +23,7 @@ export const RECALL_K = 3;
 export const RECALL_MIN_ERRORS = 30;
 const MAX_TEXT = 4000;
 
-export interface RecallHit extends ThemeEntry { score: number }
+export interface RecallHit extends ErrorEntry { score: number }
 export interface Recall { ready: boolean; errors: RecallHit[] }
 
 /** Prompt-time context for app-managed engines without Claude's hook. Slow or failed recall never blocks delivery. */
@@ -43,9 +43,9 @@ export async function recallWarning(text: string, recall?: (text: string) => Pro
   finally { if (timer) clearTimeout(timer); }
 }
 /** The errors' vectors centred on their mean (what they share, the file's template and topic, is taken out). */
-export interface RecallIndex { mean: Float32Array; items: { entry: ThemeEntry; v: Float32Array }[] }
+export interface RecallIndex { mean: Float32Array; items: { entry: ErrorEntry; v: Float32Array }[] }
 
-export function recallIndex(items: { entry: ThemeEntry; v: Float32Array }[]): RecallIndex {
+export function recallIndex(items: { entry: ErrorEntry; v: Float32Array }[]): RecallIndex {
   const mean = new Float32Array(items[0]?.v.length ?? 0);
   for (const { v } of items) for (let i = 0; i < mean.length; i++) mean[i] = mean[i]! + v[i]! / items.length;
   return { mean, items: items.map(({ entry, v }) => ({ entry, v: centred(v, mean) })) };
@@ -61,7 +61,7 @@ export function similarErrors(q: Float32Array, index: RecallIndex, k = RECALL_K,
 }
 
 /** Small corpora cannot support centred cosine. Require two specific shared words and majority query coverage. */
-export function lexicalErrors(query: string, entries: ThemeEntry[], k = RECALL_K): RecallHit[] {
+export function lexicalErrors(query: string, entries: ErrorEntry[], k = RECALL_K): RecallHit[] {
   const stop = new Set('this that with from have please error errors errore errori della delle degli nella nelle questo questa come dove quando sono fare prima dopo detto vero regola'.split(' '));
   const words = (text: string): Set<string> => new Set((text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').match(/[\p{L}\p{N}]{4,}/gu) ?? []).filter(w => !stop.has(w) && !/^\d+$/.test(w)));
   const q = words(query);

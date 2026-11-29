@@ -8,7 +8,6 @@ import { useAssets } from '../../../src/main/rules/delivery';
 
 const fakeAssets = { dir: '' };
 const { useTemplateRoot, useToolsHome, ensureTools, topicSkillName, codeReferences } = await import('../../../src/main/rules/tools');
-const { ideaTool } = await import('../../../src/main/brain/save-idea');
 const { appSkillsIn } = await import('../../../src/main/agents/pack/shared-skills');
 const { toolReferences } = await import('../../../src/main/rules/new-brain');
 const { journalOf, migrate, recoverMigration } = await import('../../../src/main/rules/migration');
@@ -137,9 +136,6 @@ describe('template reference migration', () => {
     // inside JavaScript the paths carry render's escaping, on both sides
     const esc = (v: string) => v.replace(/['"`$]/g, '\\$&');
     expect(codeReferences("x = 'node \"C:/o\\'brien (x86)+\\$1/ops/tools/mem.mjs\"'", "C:/o'brien (x86)+$1", "C:/app data/$&/t'ools", esc)).toBe("x = 'node \"C:/app data/\\$&/t\\'ools/ops/tools/mem.mjs\"'");
-    // the AI's ideas are written with the copy's tool (a product brain has none of its own)
-    expect(ideaTool(root)).toBe(path.join(tools, 'ops', 'tools', 'mem.mjs'));
-    expect(ideaTool(brain('legacy', false))).toBeNull();
   });
 
   it('rewrites template code references only, absolute (both separators) or brain-relative', () => {

@@ -1,5 +1,5 @@
-// Italian UI texts of the Memoria hub (ADR 0122, 0340): its live head (counters, latest changes), the tab bar, and the two
-// parts the Dashboard handed to Costi («Contesto adesso») and Qualità (the app's own errors). Spread into it.ts;
+// Italian UI texts of the Memoria hub (ADR 0122, 0340): its live head (counters, latest changes) and the tab bar.
+// Spread into it.ts;
 // memory-hub.en.ts and memory-hub.de.ts have the same keys (typed by this object).
 type N = { n: number };
 export const memoryHubIt = {
@@ -9,7 +9,7 @@ export const memoryHubIt = {
   'mh.pulse.proposals': 'Proposte da decidere', 'mh.pulse.proposalsHelp': 'Le proposte che aspettano un tuo sì o no: si aprono in Proposte.',
   'mh.pulse.working': 'Agenti al lavoro', 'mh.pulse.workingHelp': 'Le chat di lavoro aperte che stanno girando adesso (l’Orchestrator escluso).',
   'mh.pulse.waiting': 'Ti aspettano', 'mh.pulse.waitingHelp': 'Le chat ferme su una tua risposta: domanda o permesso.',
-  'mh.pulse.changes': 'Modifiche in 24 ore', 'mh.pulse.changesHelp': 'Quello che il brain ha cambiato nelle ultime 24 ore (skill, regole, memoria, ruoli, script), annullate escluse: i dettagli in Andamento → Apprendimento.',
+  'mh.pulse.changes': 'Modifiche in 24 ore', 'mh.pulse.changesHelp': 'Quello che il brain ha cambiato nelle ultime 24 ore (skill, regole, memoria, ruoli, script), annullate escluse: i dettagli nel Log.',
 
   'mh.activity': 'Ultime modifiche',
   'mh.activityEmpty': 'Ancora nessuna modifica: appariranno qui appena la manutenzione o tu cambiate qualcosa.',
@@ -32,10 +32,4 @@ export const memoryHubIt = {
   'mb.emptySearch': 'Niente che corrisponda alla ricerca.',
   'mb.open': 'Apri nel visore', 'mb.truncated': 'Il file è lungo: qui c’è la prima parte, il visore lo apre intero.',
   'mb.noBrain': 'Scegli prima la cartella del brain.', 'mb.loadError': 'La memoria non si è caricata:',
-  // what the Dashboard handed to Costi and Qualità
-  'mh.ctx.title': 'Contesto adesso',
-  'mh.ctx.note': 'Quanto è pieno il contesto di ogni chat aperta: un contesto lungo fa costare di più ogni messaggio.',
-  'mh.ctx.noteLong': (p: N) => (p.n === 1 ? '1 chat sopra la soglia di Impostazioni: ripartire da un riassunto costa meno.' : `${p.n} chat sopra la soglia di Impostazioni: ripartire da un riassunto costa meno.`),
-  'mh.q.appErrors': 'Errori dell’app e degli strumenti',
-  'mh.q.appErrorsNote': 'Quelli visti in questa sessione (limiti, rete, login, contesto pieno, strumenti), raggruppati per causa, con cosa fare.',
 };

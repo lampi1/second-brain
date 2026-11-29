@@ -6,7 +6,7 @@ import type { StepOp } from '../plan-edit';
 import type { PackFinding } from '../agent-pack';
 import type { BrainModelState, MaintenanceJobId, MemoryDocs } from '../brain-model';
 import type { LearningEvidence, LearningReviewState, MemoryReviewRecord, ReplayComparison, ReplayRecord, SkillCandidateView } from '../learning-review';
-import type { MaintenanceStatus } from '../maintenance-research';
+import type { MaintenanceOverview, MaintenanceStatus } from '../maintenance-research';
 import type { MorningOp, MorningState } from '../morning';
 import type { ProposalDecide, ProposalDecideResult, ProposalsState } from '../proposals';
 import type { Effort } from './chats';
@@ -172,6 +172,9 @@ export interface BrainInvokeMap {
   'maintenance:status': [void, MaintenanceStatus];
   /** stops the running research */
   'maintenance:stop': [void, MaintenanceStatus];
+  /** Andamento → Manutenzione (ADR 0379): the user's repeated requests, the skills the maintenance made in the last 30
+   *  days with their uses since, the cards still waiting */
+  'maintenance:overview': [void, MaintenanceOverview];
   /** the brain's saved queries (ADR 0124): list, one with its code, delete through the ChangeLog (undo = brainmodel:rollback with changeId) */
   'queries:list': [void, BrainQueryList];
   'queries:get': [{ id: string }, BrainQuery];

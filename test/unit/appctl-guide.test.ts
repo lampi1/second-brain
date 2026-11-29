@@ -106,16 +106,13 @@ it('knows the review switch (a nightly sample under a daily cap, never a review 
   expect(schema().some(x => String(x.key) === 'delegation.judgeDaily')).toBe(false);
 });
 
-describe('app_guide and the usage counter (ADR 0202)', () => {
-  it('answers «quali funzioni uso di più?» with the local counts and where they are, on the Orchestrator\'s mount only', async () => {
-    const usage = () => 'Local usage counter: Most used: page memoria/proposte 9× on 5 d.';
-    const out = String(await guideTool(deps({ usage })).run({ topic: 'quali funzioni uso di più?' }));
-    expect(out).toContain('[usage]');
-    expect(out).toContain('page memoria/proposte 9×');
-    expect(out).toContain('andamento/uso');
-    const open = String(await guideTool(deps({ usage, showValues: () => false })).run({ topic: 'funzioni usate di più' }));
-    expect(open).not.toContain('9×');
-    expect(String(await guideTool(deps({ usage })).run({}))).toContain('andamento/uso');
+describe('app_guide and Andamento (ADR 0379)', () => {
+  it('names the two tabs and where the maintenance\'s work is undone, with no cost or usage page', async () => {
+    const out = String(await guideTool(deps()).run({ topic: 'andamento richieste che ripeti' }));
+    expect(out).toContain('andamento/manutenzione');
+    expect(out).toContain('Annulla');
+    expect(out).not.toContain('andamento/uso');
+    expect(out).not.toContain('andamento/costi');
   });
 });
 

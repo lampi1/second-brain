@@ -11,14 +11,12 @@ import { ProposalsService } from '../../../src/main/proposals/service';
 import { CHANGE_WINDOW_MS, type ProposalPorts } from '../../../src/main/proposals/sources';
 import type { SkillCandidateView } from '../../../src/shared/learning-review';
 import type { ResearchProposal } from '../../../src/shared/maintenance-research';
-import { proposalsEn } from '../../../src/renderer/i18n/areas/proposals.en';
-import { proposalsIt } from '../../../src/renderer/i18n/areas/proposals.it';
 import type { BrainChange } from '../../../src/shared/brain-model';
 
 const NOW = Date.parse('2026-10-20T10:00:00Z');
 const H = 3_600_000;
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sb-proposals-'));
-const rule = (id: string, at: number): ResearchProposal => ({ id, chatId: null, at, kind: 'rule', title: `Regola ${id}`, adds: `testo ${id}`, removes: '', why: 'ripetuto', evidence: [`card-${id}`], sources: [], expected: '', risk: '', state: 'open' });
+const rule = (id: string, at: number): ResearchProposal => ({ id, chatId: null, at, kind: 'forget', title: `Skill ${id}`, adds: '', removes: `testo ${id}`, forget: { what: 'skill', name: id }, why: 'ripetuto', evidence: [`card-${id}`], sources: [], expected: '', risk: '', state: 'open' });
 const change = (id: string, at: number, x: Partial<BrainChange> = {}): BrainChange => ({ id, at, job: 'corrections', kind: 'rule', action: 'merge', target: 'rules/test.md', summary: `Cambio ${id}`, reason: 'doppioni', evidence: ['r_1'], canRollback: true, ...x } as BrainChange);
 const candidate = (x: Partial<SkillCandidateView> = {}): SkillCandidateView => ({ name: 'triage', text: '## Steps\n1. a\n2. b', digest: 'abcdef0123456789', stepsReady: true, sourceRunIds: ['r_000000000002'], verifiedExampleRunIds: ['r_000000000002'], eligibleReplayIds: ['rep-1'], promotionProblems: [], promoted: false, ...x });
 
@@ -51,7 +49,7 @@ describe('ProposalsService', () => {
     expect(items.map(c => c.id)).toEqual(['setting:s1', 'change:c1', 'research:a', 'research:b']);
     expect(items.find(c => c.id === 'setting:s1')!.provenance).toMatchObject({ who: { kind: 'role', id: 'orchestrator' }, chat: { id: 'orc' } });
     expect(items.find(c => c.id === 'change:c1')).toMatchObject({ applied: true, group: 'rule', provenance: { who: { kind: 'maintenance', id: 'corrections' } } });
-    expect(items.find(c => c.id === 'research:a')).toMatchObject({ group: 'rule', provenance: { at: new Date(NOW - 2 * H).toISOString(), evidence: ['card-a'] } });
+    expect(items.find(c => c.id === 'research:a')).toMatchObject({ group: 'forget', provenance: { at: new Date(NOW - 2 * H).toISOString(), evidence: ['card-a'] } });
     // the run behind a card: from the run store, or known only from a chat's mirror
     const runs = ports({ candidates: { list: () => [candidate({ name: 'uno', sourceRunIds: ['r_000000000004'] }), candidate({ name: 'due', sourceRunIds: ['r_000000000001'] })], promote: () => {} } });
     const more = (await new ProposalsService({ ports: runs.p, userData: tmp() }).list()).items;
@@ -176,34 +174,30 @@ describe('ProposalsService', () => {
     expect(items.find(c => c.id === 'change:k3')).toMatchObject({ never: 'unread', why: { code: 'never', what: 'unread' } });
   });
 
-  it('a research skill tied to a role and a lint finding that removes are never applied by themselves', async () => {
+  it('a lint finding that removes is never applied by itself', async () => {
     const base = { chatId: null, title: 't', adds: '', removes: '', why: 'w', evidence: [], sources: [], expected: '', risk: '', at: NOW - H, state: 'open' };
     const research = { list: () => [
-      { ...base, id: 'f1', kind: 'skill', change: { target: 'skill', name: 'triage', text: 'passi', role: 'scout' } },
       { ...base, id: 'f2', kind: 'lint', lint: { check: 'stale-fact', key: 'k', file: 'memory/x.md', about: 'un fatto' } },
       { ...base, id: 'f3', kind: 'skill', change: { target: 'skill', name: 'altro', text: 'passi' } },
     ] as never, approve: () => '', reject: () => {} };
     const { p } = ports({ research });
     const items = (await new ProposalsService({ ports: p, userData: tmp() }).list()).items;
-    expect(items.find(c => c.id === 'research:f1')).toMatchObject({ group: 'skill', never: 'role', why: { code: 'never', what: 'role' } });
     expect(items.find(c => c.id === 'research:f2')).toMatchObject({ never: 'forget', why: { code: 'never', what: 'forget' } });
-    expect(items.find(c => c.id === 'research:f3')!.never).toBeUndefined();
+    // a plain skill from the research went by itself (ADR 0379)
+    expect(items.find(c => c.id === 'research:f3')).toBeUndefined();
   });
 
-  it('says which issue drafts approving opens and which stay text only', async () => {
+  it('only a log bug carries the issue it opens; a forget card shows what it removes', async () => {
     const base = { chatId: null, adds: '', removes: '', why: 'w', evidence: [], sources: [], expected: '', risk: '', at: NOW - H, state: 'open' };
     const research = { list: () => [
-      { ...base, id: 'i1', kind: 'app-idea', title: 'Ricerca nel Log', issue: { title: 'Log: search box', body: 'b', repo: 'lampi1/second-brain' } },
+      { ...base, id: 'i1', kind: 'app-bug', title: 'Errore nel Log', issue: { title: 'Log: crash on save', body: 'b', repo: 'lampi1/second-brain' } },
       { ...base, id: 'i2', kind: 'forget', title: 'Dimenticare la skill x', forget: { what: 'skill', name: 'x', lastUsed: null, uses: 0 }, issue: { title: 'Dimenticare la skill x', body: 'b', repo: null } },
     ] as never, approve: () => '', reject: () => {}, repo: () => 'lampi1/second-brain' };
     const { p } = ports({ research });
     const items = (await new ProposalsService({ ports: p, userData: tmp() }).list()).items;
-    expect(items.find(c => c.id === 'research:i1')!.issueDrafts).toMatchObject([{ title: 'Log: search box', opens: true }]);
-    expect(items.find(c => c.id === 'research:i2')!.issueDrafts).toMatchObject([{ title: 'Dimenticare la skill x', opens: false }]);
-    // a forget card shows what it removes, never the issue draft every card now carries
+    expect(items.find(c => c.id === 'research:i1')).toMatchObject({ group: 'issue', issueDrafts: [{ title: 'Log: crash on save' }], content: 'b' });
+    expect(items.find(c => c.id === 'research:i2')!.issueDrafts).toBeUndefined();
     expect(items.find(c => c.id === 'research:i2')!.content).toBe('`.agents/skills/x/`');
-    expect(items.find(c => c.id === 'research:i1')!.content).toBe('b');
-    // a text-only draft has no separate approval: its label must not promise one
-    for (const words of [proposalsIt, proposalsEn]) expect(words['proposals.issueDraft']).not.toMatch(/separat/i);
   });
+
 });

@@ -1,6 +1,6 @@
 # 0202 — «Andamento»: the four statistics pages in one, and a local usage counter
 
-Status: partly superseded by ADR 0291 (the Classificatori section and the G K key are removed); accepted. Builds on ADR 0101, ADR 0109, ADR 0122, ADR 0149, ADR 0197 and ADR 0199; block 2 of the report
+Status: partly superseded by ADR 0291 (the Classificatori section and the G K key are removed), ADR 0379 (Costi, Apprendimento, Uso and the usage counter are removed); accepted. Builds on ADR 0101, ADR 0109, ADR 0122, ADR 0149, ADR 0197 and ADR 0199; block 2 of the report
 «Cosa tenere, cosa togliere, e Impara v3» (2026-10-30, «Da accorpare» and A0), approved by the owner («Procedi con
 tutte le modifiche»).
 

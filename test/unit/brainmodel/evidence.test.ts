@@ -1,11 +1,9 @@
 // The evidence layer (src/main/brainmodel/evidence.ts, ADR 0109): a change is sealed with the roles and skill it is
 // measured on; its claim compares the user's corrections per run before (frozen, newest 40) and after it, with a verdict
-// only at the checkpoints; an undone change reads «annullato»; the Apprendimento page counts verdicts and draws weekly
-// corrections per role with the changes on them.
+// only at the checkpoints; an undone change reads «annullato».
 import { describe, expect, it } from 'vitest';
-import { BASELINE_MAX, claimOf, learningState, lessonCounts, seal, validSeed, WEEK, WEEKS, type IntervalCache } from '../../../src/main/brainmodel/evidence';
+import { BASELINE_MAX, claimOf, seal, validSeed, type IntervalCache } from '../../../src/main/brainmodel/evidence';
 import type { AgentRun } from '../../../src/shared/agents';
-import type { BrainChange } from '../../../src/shared/brain-model';
 
 const HOUR = 3600e3, AT = Date.parse('2026-09-01T00:00:00Z');
 const roles = [
@@ -111,39 +109,5 @@ describe('claimOf', () => {
     expect(claimOf(change, { hypothesis: 'fewer', scope: ['artisan'], skill: 'note-di-rilascio' }, runs).after.n).toBe(3);
     // an updated skill: the baseline too is the runs that loaded it
     expect(claimOf(change, { hypothesis: 'fewer', scope: ['artisan'], skill: 'note-di-rilascio', baselineSkill: true }, runs).before.n).toBe(0);
-  });
-});
-
-describe('learningState', () => {
-  it('counts the verdicts and draws each role\'s weekly corrections with the changes measured on its runs', () => {
-    const now = AT + 20 * 86_400_000;
-    const claim = (verdict: BrainChange['claim'] extends infer C ? C extends { verdict: infer V } ? V : never : never, scope: string[]) =>
-      ({ hypothesis: 'fewer', metric: 'corrections', scope, skill: null, before: { n: 0, judged: 0, mean: null }, after: { n: 0, judged: 0, mean: null }, need: 20, diff: null, verdict }) as const;
-    const base = { job: 'corrections' as const, kind: 'agent' as const, action: 'update' as const, target: 'artisan', reason: '', evidence: [], canRollback: true };
-    const changes: BrainChange[] = [
-      { ...base, id: 'a', at: AT, summary: 'Artisan aggiornato', claim: { ...claim('aiuta', ['artisan']) } },
-      { ...base, id: 'b', at: AT + HOUR, summary: 'Regola', kind: 'rule', claim: { ...claim('raccolta', []) } },
-      { ...base, id: 'c', at: now - (WEEKS + 1) * WEEK, summary: 'Vecchia', claim: { ...claim('annullato', ['artisan']) } },
-      { ...base, id: 'd', at: AT, summary: 'Senza prova' },
-    ];
-    const runs = [run('artisan', now - 2 * 86_400_000, 2), run('artisan', now - 3 * 86_400_000, 1), run('scout', now - 2 * 86_400_000, 4), run('artisan', now - 2 * 86_400_000, null)];
-    const s = learningState(changes, roles, runs, now);
-    expect(s.counts).toEqual({ raccolta: 1, aiuta: 1, 'nessun-effetto': 0, peggiora: 0, annullato: 1 });
-    expect(s.week).toBe(WEEK);
-    const artisan = s.roles.find(r => r.id === 'artisan')!;
-    expect(artisan.weeks).toHaveLength(WEEKS);
-    expect(artisan.weeks.at(-1)).toMatchObject({ runs: 2, corrections: 3 });
-    expect(artisan.changes.map(c => c.id)).toEqual(['a', 'b']);
-    expect(s.roles.find(r => r.id === 'herald')!.changes.map(c => c.id)).toEqual(['b']);
-    expect(s).not.toHaveProperty('lessons'); // the lesson store was not read: no count, not a zero
-  });
-
-  it('counts the lessons proposed in the weeks shown, by how they ended (ADR 0186)', () => {
-    const now = AT + 20 * 86_400_000, from = now - WEEKS * WEEK;
-    const lessons = [{ createdAt: now - 86_400_000, status: 'approved' as const }, { createdAt: now - 2 * 86_400_000, status: 'pending' as const },
-      { createdAt: now - 3 * 86_400_000, status: 'discarded' as const }, { createdAt: from - 1, status: 'approved' as const }, { createdAt: now + 1, status: 'pending' as const }];
-    expect(lessonCounts(lessons, from, now)).toEqual({ proposed: 3, approved: 1, discarded: 1, waiting: 1 });
-    expect(learningState([], roles, [], now, lessons).lessons).toEqual({ proposed: 3, approved: 1, discarded: 1, waiting: 1 });
-    expect(learningState([], roles, [], now, []).lessons).toEqual({ proposed: 0, approved: 0, discarded: 0, waiting: 0 });
   });
 });

@@ -8,7 +8,7 @@
 // undecided after 160 runs), else «in raccolta». Changes that overlap share runs: a verdict is about the period, not a
 // proof of one cause (said on the page). Pure; used by brainmodel/service.ts; tests: test/unit/brainmodel/evidence.test.ts.
 import type { AgentProfile, AgentRun } from '../../shared/agents';
-import type { BrainChange, ChangeClaim, ClaimSide, ClaimVerdict, LearningLessons, LearningRole, LearningState, LessonStub } from '../../shared/brain-model';
+import type { BrainChange, ChangeClaim, ClaimSide, ClaimVerdict } from '../../shared/brain-model';
 import { atCheckpoint, bootstrapDiff, CHECKPOINTS, verdictOf } from '../../shared/evidence-stats';
 import { portableId } from '../agents/pack/flows';
 
@@ -20,9 +20,6 @@ type Role = Pick<AgentProfile, 'id' | 'name' | 'skills' | 'knowhow'>;
 
 /** the baseline's newest runs compared (as a trial's, agents/trials.ts) */
 export const BASELINE_MAX = 40;
-export const WEEK = 7 * 86_400_000;
-/** weeks of the Apprendimento curves */
-export const WEEKS = 12;
 
 /** The claim's hypothesis, roles and skill for a change about to be recorded. */
 export function seal(c: ChangeHead, roles: readonly Role[]): ClaimSeed {
@@ -95,33 +92,3 @@ export function claimOf(c: Pick<BrainChange, 'id' | 'at' | 'rolledBackAt'>, seed
   };
 }
 
-/** The lessons proposed from `from` to `now`, by status (ADR 0186: the page shows how few there are, not a trend). */
-export function lessonCounts(lessons: readonly LessonStub[], from: number, now: number): LearningLessons {
-  const out: LearningLessons = { proposed: 0, approved: 0, discarded: 0, waiting: 0 };
-  for (const l of lessons) {
-    if (!Number.isFinite(l.createdAt) || l.createdAt < from || l.createdAt > now) continue;
-    out.proposed++;
-    if (l.status === 'approved') out.approved++; else if (l.status === 'discarded') out.discarded++; else out.waiting++;
-  }
-  return out;
-}
-
-/** The Apprendimento page: the verdict counts and, per role, the weekly corrections per run with the changes on its runs;
- *  `lessons` = the agents' stored lessons (undefined = not read). */
-export function learningState(changes: readonly BrainChange[], roles: readonly Role[], runs: readonly AgentRun[], now: number, lessons?: readonly LessonStub[]): LearningState {
-  const counts: Record<ClaimVerdict, number> = { raccolta: 0, aiuta: 0, 'nessun-effetto': 0, peggiora: 0, annullato: 0 };
-  for (const c of changes) if (c.claim) counts[c.claim.verdict]++;
-  const from = now - WEEKS * WEEK, ok = measurable(runs);
-  const out: LearningRole[] = roles.map(r => {
-    const weeks = Array.from({ length: WEEKS }, (_, i) => ({ start: from + i * WEEK, runs: 0, corrections: 0 }));
-    for (const run of ok) {
-      if (run.agentId !== r.id || run.endedAt! < from || run.endedAt! > now) continue;
-      const w = weeks[Math.min(WEEKS - 1, Math.floor((run.endedAt! - from) / WEEK))]!;
-      w.runs++; w.corrections += value(run);
-    }
-    const mine = changes.filter(c => c.claim && c.at >= from && (!c.claim.scope.length || c.claim.scope.includes(r.id)))
-      .sort((a, b) => a.at - b.at).map(c => ({ id: c.id, at: c.at, verdict: c.claim!.verdict, summary: c.summary }));
-    return { id: r.id, name: r.name, weeks, changes: mine };
-  });
-  return { counts, roles: out, from, week: WEEK, ...(lessons ? { lessons: lessonCounts(lessons, from, now) } : {}) };
-}

@@ -23,7 +23,7 @@ function seed(dir: string, group: ProposalGroup, n: number, decision: 'approve' 
 }
 const card = (id: string, source: ProposalSource, group: ProposalGroup, x: Partial<Proposal> = {}): Proposal => ({
   id: `${source}:${id}`, source, group, applied: false, title: `Carta ${id}`, content: 'una regola utile',
-  ask: { kind: 'research', finding: 'rule', adds: 'a', removes: '', why: 'w', expected: '', risk: '', evidence: [], sources: [] },
+  ask: { kind: 'research', finding: 'skill', adds: 'a', removes: '', why: 'w', expected: '', risk: '', evidence: [], sources: [] },
   facts: [], provenance: { who: { kind: 'maintenance', id: 'research' }, at: new Date(NOW - 60_000).toISOString(), evidence: [] }, canApprove: true, canReject: true, ...x,
 });
 /** A source with given cards; decide removes the card and answers a change id. */

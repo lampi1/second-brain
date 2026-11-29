@@ -152,7 +152,7 @@ export class Store {
     return rows.map(r => ({ id: r.id, score: cosine(q, unblob(r.v)) })).sort((a, b) => b.score - a.score).slice(0, limit);
   }
 
-  /** Every chunk of the documents under `prefix` with its vector (themes, error recall); chunks without one are left out. */
+  /** Every chunk of the documents under `prefix` with its vector (error recall); chunks without one are left out. */
   vectors(model: string, prefix: string): (ChunkRow & { v: Float32Array })[] {
     const rows = this.db.prepare(`select c.id id, c.doc doc, c.line line, c.text text, d.mtime at, v.v v from chunks c join docs d on d.key = c.doc join vecs v on v.hash = c.hash and v.model = ?
       where c.doc >= ? and c.doc < ? order by c.doc, c.line`).all(model, ...range(prefix)) as unknown as (ChunkRow & { v: Uint8Array })[];

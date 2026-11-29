@@ -59,6 +59,6 @@ describe('learn clicks', () => {
     const api = new BrainApi(d, plainNode, undefined, local);
     expect(await api.get('/api/improve')).toEqual({ ok: true, data: { value: { policies: [], loop: 'missing' }, at: 1000, refreshing: false, error: null } });
     expect(await api.get('/api/improve?fresh=1')).toMatchObject({ ok: true });
-    expect((await api.get('/api/now')).ok).toBe(false); // the other paths still need the server
+    expect((await api.get('/api/cost')).ok).toBe(false); // the other paths still need the server
   });
 });

@@ -25,7 +25,6 @@ import { showLocal } from '../open-path';
 import { fullScreenSwitch } from '../full-screen';
 import { systemLang } from '../lang';
 import { systemLoadReader } from '../system-load';
-import { useCounts } from '../use-counter';
 import type { HandlerContext, HandlersOf } from './context';
 
 const CLIPBOARD: ClipboardLike = {
@@ -42,7 +41,7 @@ const CLIPBOARD: ClipboardLike = {
 const readLoad = systemLoadReader();
 const HIDDEN_CLIPBOARD: ClipboardLike = { writeText: async () => {}, writeRaw: async () => {}, writeImageFromPath: async () => true };
 
-export function appHandlers({ s, win, demo, outDir, activity, overlay, profile, defaultBrain, updates, search, hiddenShell, bumpBrainChoice, rendererErrors }: HandlerContext): HandlersOf<'app' | 'cli' | 'source' | 'update' | 'setup' | 'profile' | 'overlay' | 'log' | 'search' | 'tasks' | 'feed' | 'usecount' | 'worktrees'> {
+export function appHandlers({ s, win, demo, outDir, activity, overlay, profile, defaultBrain, updates, search, hiddenShell, bumpBrainChoice, rendererErrors }: HandlerContext): HandlersOf<'app' | 'cli' | 'source' | 'update' | 'setup' | 'profile' | 'overlay' | 'log' | 'search' | 'tasks' | 'feed' | 'worktrees'> {
   const fullScreen = fullScreenSwitch(win, () => hiddenRun() || process.env.SB_TEST === '1');
   /** where a file named in a chat's message is read from: an absolute path from the chat's folder (the brain without
    *  one), as before; a relative one from the first folder the app knows where it is a file (file-roots.ts) */
@@ -118,9 +117,6 @@ export function appHandlers({ s, win, demo, outDir, activity, overlay, profile, 
     'app:usage': () => s.brain.usage(),
     'app:load': () => readLoad(),
     'app:usageRefresh': () => s.brain.refreshUsage(),
-    // the usage counter (ADR 0202): local only, zero tokens; the page's batch is checked in use-counter.ts
-    'usecount:add': a => useCounts.add(a),
-    'usecount:report': a => useCounts.report(a?.days),
     'cli:status': a => engineStatus(a.harness, a.checkLogin !== false),
     'cli:login': a => openLogin(a.harness),
     'feed:list': () => s.brain.feed(),

@@ -76,11 +76,11 @@ import { brainScript, ensureTools, isProduct } from './rules/tools';
 import { appSkillsIn } from './agents/pack/shared-skills';
 import { BrainModelService } from './brainmodel/service';
 import { CONVERSATIONS_MAX, issuesUrlOf, ResearchService } from './brainmodel/research';
+import { userMessagesOf } from './brainmodel/repeats';
 import { issueSnapshot } from './brainmodel/research-deep';
 import { ghRun, openIssue } from './brainmodel/issue-open';
 import { hiddenOpened, hiddenRun } from './window';
 import { writeFatto } from './brain/journal-line';
-import { saveAiIdea } from './brain/save-idea';
 import { researchTools } from './brainmodel/research-tools';
 import { createBrain } from './brain';
 import { setLaunchRules } from './brain/adapters/domains';
@@ -231,7 +231,6 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
     await memoryReview.retryInvalidations();
     return apiSearch((text, o) => hybrid.query(text, o), q).catch(() => undefined);
   });
-  brain.serveApi('/api/themes', q => hybrid.themes(q.get('kind') === 'ideas' ? 'ideas' : 'errors'));
   // past errors similar to a prompt, for the brain's prompt hook in the chats the app starts (their env: RECALL_ENV)
   const recall = mountRecallTool(mcp, (text, k) => hybrid.recall(text, k), text => hybrid.detectCorrection(text));
   // the brain's rules each Claude / Codex chat gets at launch (ADR 0060): read at every start, so a switch or a new
@@ -1025,6 +1024,8 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
       .map(c => ({ id: c.id, title: c.title, kind: c.isOrchestrator ? 'orchestrator' : c.parentId ? `work thread of ${c.parentId}` : 'chat' })),
     lessons: { noted: () => skillLessons.noted(), reviewed: (shown, droppedShown) => { skillLessons.reviewed(shown, droppedShown); }, dropped: () => skillLessons.dropped() },
     conversationRead: id => manager.items(id),
+    // the user's own messages for «Richieste che ripeti» (ADR 0379)
+    userMessages: since => userMessagesOf(manager.list(), id => manager.items(id), since),
     brain: { state: () => brainModel.state(), apply: p => brainModel.applyResearch(p), noise: (key, known) => { brainModel.noise(key, known); }, maintain: () => brainModel.maintain(), outcomes: () => brainModel.checkOutcomes() },
     chats: { create: req => manager.create(req, 'app'), get: id => manager.list().find(c => c.id === id), stop: id => manager.stop(id) },
     // an approved «Apri issue» card: gh with the user's own login, else GitHub's new-issue page already filled in; an
@@ -1032,18 +1033,8 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
     issues: { open: (repo, issue, o) => openIssue(repo, issue, hiddenRun()
       ? { run: () => Promise.reject(new Error('hidden run')), openUrl: async url => { hiddenOpened.push(`external ${url}`); } }
       : { run: ghRun, openUrl: url => shell.openExternal(url) }, o) },
-    saveIdea: idea => saveAiIdea({ root: brain.info().brainRoot, userData: ctx.userData, ...idea, source: 'Manutenzione' }),
     changed: () => ctx.emitter.emit('maintenance:changed', undefined),
-    done: d => ctx.emitter.emit('maintenance:done', d),
-    // ADR 0195: the candidate brain (one card, one change) and the revised role text as a trial version
-    candidates: { input: () => brainModel.candidateInput(), apply: (meta, writes, forget) => brainModel.applyCandidate(meta, writes, forget),
-      replay: c => learningReview.replayBrainCandidate(c), replayStatus: id => learningReview.replayStatus(id) },
-    roleTrial: (id, text, base, reason) => {
-      const p = agents.list().profiles.find(x => x.id === id && x.scope === 'role');
-      if (!p) throw new Error('Ruolo non trovato.');
-      if (p.activeVersion !== base) throw new Error('Il ruolo è cambiato dopo la proposta: rilancia la manutenzione.');
-      agents.approveTrial(id, { ...p, instructions: text }, reason);
-    } });
+    done: d => ctx.emitter.emit('maintenance:done', d) });
   researchRef.current = research;
   const learn = buildLearn(ctx, brain, tasks, headless);
   const news = buildNews(ctx, brain, headless);

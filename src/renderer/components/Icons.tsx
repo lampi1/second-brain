@@ -39,7 +39,6 @@ export const IconGrid = (p: P) => <Svg {...p}><rect x="3.5" y="3.5" width="7" he
 export const IconColumns = (p: P) => <Svg {...p}><rect x="3.5" y="4" width="4.8" height="16" rx="1.4" /><rect x="9.6" y="4" width="4.8" height="11" rx="1.4" /><rect x="15.7" y="4" width="4.8" height="7" rx="1.4" /></Svg>;
 export const IconBolt = (p: P) => <Svg {...p}><path d="M13 3 5.5 13.5H12L11 21l7.5-10.5H12z" /></Svg>;
 export const IconFolder = (p: P) => <Svg {...p}><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /></Svg>;
-export const IconTarget = (p: P) => <Svg {...p}><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="4.5" /><circle cx="12" cy="12" r="1" fill="currentColor" /></Svg>;
 export const IconKeyboard = (p: P) => <Svg {...p}><rect x="2.5" y="6" width="19" height="12" rx="2.5" /><path d="M6.5 10h.1M10 10h.1M13.5 10h.1M17 10h.1M7.5 14h9" /></Svg>;
 export const IconBrain = (p: P) => <Svg {...p}><path d="M9 4.5a3 3 0 0 0-3 3 3 3 0 0 0-2 5.2A3.2 3.2 0 0 0 7.5 18 2.8 2.8 0 0 0 12 19.5V6a2.5 2.5 0 0 0-3-1.5zM15 4.5a3 3 0 0 1 3 3 3 3 0 0 1 2 5.2 3.2 3.2 0 0 1-3.5 5.3 2.8 2.8 0 0 1-4.5 1.5V6a2.5 2.5 0 0 1 3-1.5z" /></Svg>;
 export const IconSettings = (p: P) => <Svg {...p}><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.2" /><circle cx="9" cy="17" r="2.2" /></Svg>;
@@ -50,7 +49,6 @@ export const IconShield = (p: P) => <Svg {...p}><path d="M12 3.5 19 6v5.5c0 4.3-
 export const IconList = (p: P) => <Svg {...p}><path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.1M4.5 12h.1M4.5 17.5h.1" /></Svg>;
 export const IconBranch = (p: P) => <Svg {...p}><circle cx="7" cy="5.5" r="2" /><circle cx="7" cy="18.5" r="2" /><circle cx="17" cy="8" r="2" /><path d="M7 7.5v9M17 10c0 4-10 3-10 6.5" /></Svg>;
 export const IconBook = (p: P) => <Svg {...p}><path d="M5 4.5h10.5a3 3 0 0 1 3 3v12H8a3 3 0 0 1-3-3z" /><path d="M5 16.5a3 3 0 0 1 3-3h10.5" /></Svg>;
-export const IconCoins = (p: P) => <Svg {...p}><ellipse cx="9.5" cy="7.5" rx="5.5" ry="2.5" /><path d="M4 7.5v4c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5v-4" /><path d="M9 16.2c.2 1.3 2.6 2.3 5.5 2.3 3 0 5.5-1.1 5.5-2.5v-4c0-1.2-1.7-2.1-4-2.4" /></Svg>;
 export const IconChart = (p: P) => <Svg {...p}><path d="M4 20h16M7 16.5v-5M12 16.5V7M17 16.5v-8" /></Svg>;
 export const IconTicket = (p: P) => <Svg {...p}><path d="M4 7.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2V10a2 2 0 0 0 0 4v2.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V14a2 2 0 0 0 0-4z" /><path d="M14 5.5v2M14 11v2M14 16.5v2" /></Svg>;
 export const IconMap = (p: P) => <Svg {...p}><path d="M9 4.5 3.5 6.5v13l5.5-2 6 2 5.5-2v-13l-5.5 2z" /><path d="M9 4.5v13M15 6.5v13" /></Svg>;

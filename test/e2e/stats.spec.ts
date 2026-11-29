@@ -2,8 +2,7 @@
 // at the synthetic brain of test/fixtures/brain-ui (SB_BRAIN). Qualità: the AI errors grouped by pattern (count, last
 // seen, this week against the one before, areas, chats with "Apri"; no rule line since ADR 0248), the patterns seen once in one line, a
 // reading on the caught-per-100 metric; "Discuti" on a pattern docks the Orchestrator with a draft that quotes ai-errors.md
-// and its numbers and ends with the question, not sent. Costi: the period against the one before, Discuti on the
-// total and on every chart. Screenshots: test-results/shots/stats-*.png.
+// and its numbers and ends with the question, not sent. Screenshots: test-results/shots/stats-*.png.
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -85,18 +84,4 @@ test('Qualità: errors grouped by pattern with count, week comparison and chats;
   await expect(input).toHaveValue('');
   await expect(fnv.getByTestId('bx-q-pattern-discuss-mark')).toContainText('Discusso');
   await expect(fnv.getByTestId('bx-q-pattern-discuss-mark')).toContainText('con l’Orchestrator');
-});
-
-test('Costi: the period against the one before, Discuti on the total and on every chart', async () => {
-  await goPage(page, 'costi');
-  const p = page.getByTestId('an-panel-costi');
-  await expect(p.getByTestId('bx-cost-kpis')).toBeVisible({ timeout: 30000 });
-  await settled();
-  await expect(p.getByTestId('bx-cost-reading')).toContainText(/(in calo|in aumento|stabile): .* negli ultimi 7 giorni \(oggi compreso, non finito\) contro .* nei 7 prima/, { timeout: 30000 });
-  await expect(p.getByTestId('bx-cost-discuss-orchestrator')).toBeVisible();
-  for (const c of ['spesa-giorni-7', 'spesa-tipo-7', 'spesa-modello-7', 'spesa-area-7']) await expect(p.getByTestId(`bx-chart-${c}-discuss-orchestrator`)).toBeVisible();
-  await expect(p.getByTestId('bx-advice-discuss-orchestrator')).toBeVisible();
-  await shot(page, 'stats-costi');
-  await p.getByRole('button', { name: '90 giorni' }).click();
-  await expect(p.getByTestId('bx-cost-reading')).toContainText('nessun confronto', { timeout: 30000 });
 });

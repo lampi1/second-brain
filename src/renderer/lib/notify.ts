@@ -43,7 +43,7 @@ export function isActionable(e: Ev & Partial<Pick<FeedEvent, 'chatId'>>, open?: 
 
 /** Nav section a kind counts for: brain page ids ('home' = the Grindhouse, where the agents are). */
 export function sectionOf(kind: string): string | null {
-  // Costi and Qualità are tabs of Andamento (ADR 0202): one badge for both
+  // errors, wins, proposals and spending alerts count for Andamento (ADR 0202, 0379)
   if (kind === 'error' || kind === 'win' || kind === 'proposal' || kind === 'budget') return 'andamento';
   if (kind.startsWith('chat-')) return 'home';
   // sync-* (the brain's own sync) had Oggi's badge, mail-* had Comunicazione's; both pages are gone: center only

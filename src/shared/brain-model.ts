@@ -108,18 +108,11 @@ export interface BrainChange {
   canRollback: boolean;
   /** its evidence claim (brainmodel/evidence.ts, ADR 0109): missing only where the runs could not be read */
   claim?: ChangeClaim;
-  /** «riuscito se…» a maintenance finding declared (ADR 0194), and the check a week after it was applied */
+  /** «riuscito se…» a maintenance finding declared (ADR 0194) */
   success?: SuccessCriterion;
-  /** a candidate brain (ADR 0195) applies several findings as one change: each one's criterion; read with
-   *  changeCriteria (an old entry has only `success`) */
-  successes?: SuccessCriterion[];
-  /** the change's check: with several criteria, the worst one (a worse one makes the revert card) */
+  /** its check a week after it was applied (a worse one makes the revert card) */
   successCheck?: SuccessCheck;
-  /** with several criteria, each one's check in their order */
-  successChecks?: SuccessCheck[];
 }
-/** Every «riuscito se…» of a change: the several of a candidate brain, else its single one. */
-export const changeCriteria = (c: Pick<BrainChange, 'success' | 'successes'>): SuccessCriterion[] => (c.successes?.length ? c.successes : c.success ? [c.success] : []);
 
 // ── The evidence layer (ADR 0109): every change is a hypothesis measured on the user's corrections per run ─────────────
 export type ClaimVerdict = 'raccolta' | 'aiuta' | 'nessun-effetto' | 'peggiora' | 'annullato';
@@ -152,28 +145,6 @@ export interface ChangeClaim {
   verdict: ClaimVerdict;
 }
 
-/** One week of a role's runs on the Apprendimento page: runs ended that week with corrections counted, and their sum. */
-export interface LearningWeek { start: number; runs: number; corrections: number }
-export interface LearningRole {
-  id: string; name: string;
-  weeks: LearningWeek[];
-  /** the changes measured on this role's runs inside the weeks shown, oldest first */
-  changes: { id: string; at: number; verdict: ClaimVerdict; summary: string }[];
-}
-export interface LearningState {
-  /** the changes per verdict, over the changes listed (the newest 120) */
-  counts: Record<ClaimVerdict, number>;
-  roles: LearningRole[];
-  /** start of the first week shown, and the week length */
-  from: number; week: number;
-  /** the agents' lessons proposed in the same weeks (agents/pack/learning.ts), by where they ended; missing = the
-   *  lesson store was not read. Their evidence is never causal (lesson-evidence.ts `causal: false`): the page says so. */
-  lessons?: LearningLessons;
-}
-/** The lessons proposed from `from` on: approved = applied or accepted, discarded, waiting = still for the user. */
-export interface LearningLessons { proposed: number; approved: number; discarded: number; waiting: number }
-/** What the view needs of one stored lesson. */
-export interface LessonStub { createdAt: number; status: 'pending' | 'approved' | 'discarded' }
 
 /** One former procedure (a runbook or routines section) and where it went. */
 export interface MigrationItem {
@@ -233,7 +204,5 @@ export interface BrainModelState {
   lastRun: MaintenanceRun | null;
   /** the fixed core loaded at every start (#366): the brain's fixed files' characters against their budget (the app's own fixed rules come on top) */
   core?: { chars: number; budget: number; appRules: boolean };
-  /** the Apprendimento page (brainmodel/evidence.ts, ADR 0109); missing where the runs could not be read */
-  learning?: LearningState;
 }
 

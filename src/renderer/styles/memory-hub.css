@@ -1,6 +1,6 @@
 /* The Memoria hub (ADR 0122, components/brain-model/MemoryPage.tsx): a living head (a soft moving glow, the live dot,
    counters that ease to their value, the latest changes sliding in), a pill tab bar with a sliding ink and a
-   count per tab, the tab panel's entry, the one-line tab heads, and the two parts the Dashboard handed to Costi («Contesto adesso») and Qualità.
+   count per tab, the tab panel's entry, and the one-line tab heads.
    Theme tokens only (tokens.css): dark and light follow the app; every motion stops under prefers-reduced-motion. */
 
 .bx-inner.mh-inner{max-width:1320px}
@@ -90,21 +90,6 @@ button.mh-pulse:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 /* ── Script: the count beside each filter ── */
 .bs-chip-n{margin-left:6px;font-weight:650;opacity:.7;font-variant-numeric:tabular-nums}
 
-/* ── Costi «Contesto adesso» and Qualità's app errors (once the Dashboard's) ── */
-.mh-ctx{display:grid;gap:2px;padding:6px 10px}
-.mh-ctx-row{display:grid;grid-template-columns:minmax(160px,1.2fr) minmax(120px,2fr) auto;gap:14px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--border)}
-.mh-ctx-row:last-child{border-bottom:0}
-.mh-ctx-name{display:grid;min-width:0}
-.mh-ctx-name b{font-size:var(--fs-m);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mh-ctx-name small{font-size:var(--fs-xs);color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mh-ctx-row strong{font-size:var(--fs-s);font-weight:600;font-variant-numeric:tabular-nums;color:var(--text-2);white-space:nowrap}
-.mh-ctx-track{height:6px;border-radius:var(--r-s);background:var(--surface-3);overflow:hidden}
-.mh-ctx-track i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--accent),var(--violet));transition:width 600ms var(--ease)}
-.mh-ctx-row.warn .mh-ctx-track i{background:linear-gradient(90deg,var(--amber),var(--red))}
-.mh-ctx-row.warn strong{color:var(--amber)}
-.mh-stats-2{grid-template-columns:repeat(2,minmax(0,1fr))}
-.mh-app-errors{display:grid;gap:14px}
-
 /* ── the sidebar's proposals badge breathes ── */
 .nav-badge-pulse{animation:mh-hot 2.6s ease-in-out infinite}
 
@@ -112,10 +97,9 @@ button.mh-pulse:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 @container mh (max-width:1020px){.mh-hero-bottom{grid-template-columns:1fr}}
 /* Wrap every tab into view beside the Orchestrator; never hide destinations behind a fade. */
 @container mh (max-width:1060px){.mh-tab-icon{display:none}.mh-tabs>button{padding:8px 9px;gap:5px}}
-@media (max-width:560px){.mh-ctx-row{grid-template-columns:1fr auto}.mh-ctx-track{grid-column:1/-1;grid-row:2}}
 
 @media (prefers-reduced-motion:reduce){
   .mh-hero-glow,.mh-live,.mh-count[data-hot=true],.nav-badge-pulse,.mh-activity li,.mh-panel{animation:none}
-  .mh-ink,.mh-pulse,.mh-tab-icon,.mh-ctx-track i{transition:none}
+  .mh-ink,.mh-pulse,.mh-tab-icon{transition:none}
   button.mh-pulse:hover{transform:none}
 }

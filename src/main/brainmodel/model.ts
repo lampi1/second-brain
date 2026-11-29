@@ -32,7 +32,7 @@ export function readSmall(file: string): string | null {
 }
 /** A file about to be written inside the brain really lands there: the nearest folder of it that exists, resolved
  *  through every link (a symlinked .claude/skills, a junction), is the brain root or inside it. Written by the
- *  maintenance's new skills (service.ts applyResearch, research-candidate.ts). */
+ *  maintenance's new skills (service.ts applyResearch). */
 export function landsInsideBrain(root: string, file: string): boolean {
   try {
     const top = fs.realpathSync(root);

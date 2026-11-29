@@ -11,7 +11,7 @@ import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { errText, log } from '../../log';
 import { cosine, type Hit } from './engine';
-import { errorEntries, THEME_FILES, themesOf, type ThemeKind, type Themes } from './themes';
+import { errorEntries, ERRORS_FILE } from './error-lines';
 import { read } from '../../rules/storage';
 import { RECALL_MIN_ERRORS, lexicalErrors, RECALL_K, recallIndex, similarErrors, type Recall, type RecallIndex } from './recall';
 import { CorrectionDetector, type Correction } from './corrections';
@@ -31,9 +31,8 @@ export interface HybridDeps {
 const SYNC_DELAY_MS = 3000;
 const CALL_TIMEOUT_MS = 60_000;
 const RESTART_PAUSE_MS = 10_000;
-const TEXT_VECS_MAX = 5000; // idea texts embedded for the themes, cleared past this
+const TEXT_VECS_MAX = 5000; // error texts embedded for the recall and the correction detector, cleared past this
 const EMBED_BATCH = 16;
-const ROME_DAY = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' });
 
 export class HybridSearch {
   private worker: Worker | null = null;
@@ -43,7 +42,6 @@ export class HybridSearch {
   private syncTimer: NodeJS.Timeout | null = null;
   private syncedRoot: string | null = null;
   private textVecs = new Map<string, Float32Array>();
-  private themeCache = new Map<ThemeKind, { key: string; themes: Themes }>();
   private errorVecs: { key: string; index: RecallIndex } | null = null;
   private warming: Promise<void> | null = null;
   private restartAfter = 0;
@@ -53,7 +51,7 @@ export class HybridSearch {
     this.corrections = new CorrectionDetector({
       root: deps.brainRoot,
       ready: () => !!this.syncedRoot && this.syncedRoot === deps.brainRoot() && this.last.model.state === 'ready',
-      entries: async () => errorEntries((await this.vectors(`brain:${THEME_FILES.errors}`)).map(r => ({ ...r, at: 0 }))),
+      entries: async () => errorEntries(await this.vectors(`brain:${ERRORS_FILE}`)),
       passages: texts => this.embedCached(texts),
       query: text => this.embed([text], 'query'),
     });
@@ -140,23 +138,6 @@ export class HybridSearch {
   /** Every embedded chunk of the documents under a key prefix ("brain:ai-errors.md"). */
   vectors(prefix: string): Promise<{ id: number; doc: string; line: number; text: string; v: Float32Array }[]> { return this.call({ op: 'vectors', prefix }); }
 
-  /** Errors or ideas grouped by theme (Qualità); not ready without the model or a synced index. The
-   *  result is kept until the file's chunks or the day change: the tab polls every minute and clustering runs here, in
-   *  the main process. */
-  async themes(kind: ThemeKind, now = Date.now()): Promise<Themes> {
-    const notReady: Themes = { kind, ready: false, entries: 0, themes: [], duplicates: [] };
-    if (this.deps.brainRoot() !== this.syncedRoot && !(await this.sync())) return notReady;
-    if (this.last.model.state !== 'ready') return notReady;
-    const rows = await this.vectors(`brain:${THEME_FILES[kind]}`);
-    const today = ROME_DAY.format(now), key = `${today}|${rowsKey(this.syncedRoot, rows)}`;
-    const kept = this.themeCache.get(kind);
-    if (kept?.key === key) return kept.themes;
-    let fellBack = false;
-    const t = await themesOf(kind, rows.map(r => ({ ...r, at: 0 })), today, { embed: texts => this.embedCached(texts).catch(e => { fellBack = true; throw e; }) });
-    if (!fellBack) this.themeCache.set(kind, { key, themes: t }); // a fallback is retried on the next poll
-    return t;
-  }
-
   /** The past errors most similar to `text`. Never waits for a sync or for the errors' vectors (the brain's hook asks
    *  on every prompt with a short timeout): until they exist it answers ready:false and builds them in the background;
    *  after a change of ai-errors.md it answers from the previous vectors while the new lines are embedded. */
@@ -171,8 +152,8 @@ export class HybridSearch {
         if (this.errorFileCache && this.errorFileCache.root === root && now - this.errorFileCache.at < 5000) {
           entries = this.errorFileCache.entries;
         } else {
-          const textFile = read(root, THEME_FILES.errors);
-          entries = errorEntries([{ id: 0, doc: 'brain:ai-errors.md', line: 1, at: 0, text: textFile, v: new Float32Array() }]);
+          const textFile = read(root, ERRORS_FILE);
+          entries = errorEntries([{ line: 1, text: textFile }]);
           this.errorFileCache = { root, at: now, entries };
         }
         if (entries.length > 0 && entries.length < RECALL_MIN_ERRORS) return { ready: true, errors: lexicalErrors(text, entries, k) };
@@ -180,7 +161,7 @@ export class HybridSearch {
     }
     if (this.deps.brainRoot() !== this.syncedRoot) { this.errorVecs = null; void this.sync(); return notReady; }
     if (this.last.model.state !== 'ready') return notReady;
-    const rows = await this.vectors(`brain:${THEME_FILES.errors}`);
+    const rows = await this.vectors(`brain:${ERRORS_FILE}`);
     const key = rowsKey(this.syncedRoot, rows);
     if (this.errorVecs?.key !== key) this.warmErrors(rows, key);
     const kept = this.errorVecs?.key.startsWith(`${this.syncedRoot}|`) ? this.errorVecs : null; // never another brain's
@@ -191,7 +172,7 @@ export class HybridSearch {
 
   private warmErrors(rows: { id: number; doc: string; line: number; text: string; v: Float32Array }[], key: string): void {
     if (this.warming) return;
-    const entries = errorEntries(rows.map(r => ({ ...r, at: 0 })));
+    const entries = errorEntries(rows);
     this.warming = this.embedCached(entries.map(e => e.text))
       .then(vs => {
         // the brain folder may have changed meanwhile: its vectors are built on the next prompt

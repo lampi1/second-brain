@@ -1,5 +1,5 @@
 /* The shared panel visuals once born on the Dashboard (ADR 0122 removed the page): stats, panels, the notes map and its
-   graph, used by Script, Mappa, Costi and Qualità; layered on the Linear tokens; no motion for reduced-motion users. */
+   graph, used by Script, Mappa and Qualità; layered on the Linear tokens; no motion for reduced-motion users. */
 .dashboard{height:100%;overflow:auto;scrollbar-gutter:stable;background:var(--bg);color:var(--text);padding:var(--page-top) var(--page-gutter) 56px;container-type:inline-size}
 /* the header has one fixed height on every tab (the map's too): switching tabs never moves the content (owner, 18/10) */
 .dash-header{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:0 0 22px;height:150px;overflow:hidden}
@@ -34,7 +34,7 @@
 .btn.btn-subtle:active:not(:disabled),.btn.btn-ghost:active:not(:disabled),.btn.btn-primary:active:not(:disabled){filter:brightness(.92)}
 .dash-actions{display:flex;flex-direction:column;align-items:stretch;gap:8px;align-self:stretch;margin-top:4px}
 .dash-actions>.btn{justify-content:flex-start;width:100%;min-width:0;height:auto!important;min-height:28px;padding-block:5px;white-space:normal;text-align:left;line-height:1.35}
-.dash-refresh>span,.dash-more>span{color:var(--text-3);font-size:12px}
+.dash-refresh>span{color:var(--text-3);font-size:12px}
 .dash-refresh:hover>span{color:var(--accent)}
 .dash-panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-l);overflow:hidden;min-width:0;transition:border-color 180ms}
 .dash-panel:hover{border-color:var(--border-2)}
@@ -102,7 +102,6 @@
 .dash-inspector p{color:var(--text-3);line-height:1.7;font-size:12px;margin:0;white-space:pre-wrap;max-height:200px;overflow:auto}
 .dash-inspector code{font-size:10px;color:var(--text-3)}
 .dash-orbit-icon{display:grid;place-items:center;width:52px;height:52px;border-radius:var(--r-l);background:var(--accent-bg);color:var(--accent);font-size:28px;margin-bottom:20px;box-shadow:0 0 30px -8px var(--accent)}
-.dash-tag{border:1px solid var(--border-2);background:var(--surface-2);border-radius:5px;padding:3px 7px;font-size:10px;color:var(--text-2)}
 .dash-empty{padding:55px 24px;text-align:center;color:var(--text-3);font-size:13px;line-height:1.7}
 .dash-source{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:10px;color:var(--text-3);overflow-wrap:anywhere}
 .dash-note{color:var(--amber);font-size:11px}
@@ -126,23 +125,3 @@
 .dash-checks summary{cursor:pointer;color:var(--text-2)}
 .dash-inspector h2,.dash-inspector code{overflow-wrap:anywhere}
 
-/* Temi (SPEC 23 b): themes of ai-errors.md / ideas.md by meaning */
-.dash-themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;padding:16px 20px}
-.dash-theme{border:1px solid var(--border);border-radius:var(--r-l);padding:14px 16px;background:var(--surface-2);display:flex;flex-direction:column;gap:10px;min-width:0}
-.dash-theme.growing{border-color:var(--accent)}
-.dash-theme header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.dash-theme h4{margin:0;font-size:13px;font-weight:600;flex:1 1 auto;overflow-wrap:anywhere}
-.dash-theme-up{color:var(--accent);border-color:var(--accent)}
-.dash-theme ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
-.dash-theme li{display:grid;grid-template-columns:76px 1fr;gap:8px;font-size:12px;line-height:1.45;color:var(--text-2)}
-.dash-theme li span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow-wrap:anywhere}
-.dash-theme li small,.dash-dup small{color:var(--text-3);font-variant-numeric:tabular-nums}
-.dash-theme>.btn{align-self:flex-start}
-.dash-dups{border-top:1px solid var(--border);padding:14px 20px;display:flex;flex-direction:column;gap:10px}
-.dash-dups h4{margin:0;font-size:12px;font-weight:600}
-.dash-dup{display:grid;grid-template-columns:auto 1fr 1fr;gap:12px;align-items:start;font-size:12px;color:var(--text-2)}
-.dash-dup p{margin:0;overflow-wrap:anywhere}
-.dash-dup small{display:block;margin-bottom:3px}
-.dash-dups>.btn{align-self:flex-start}
-/* a "?" beside a tile's label (HelpTip: how the number is computed); four tiles in a row on the Errori tab */
-.dash-stat>.dash-stat-label{display:flex;align-items:center;gap:5px}

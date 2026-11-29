@@ -25,7 +25,7 @@ export const memoryIt = {
   'mm.done.stopped': 'Manutenzione fermata prima della fine',
   'mm.done.capped': 'Manutenzione finita al tetto di spesa',
   'mm.done.label': 'Manutenzione finita', 'mm.done.title': 'Il tuo brain è in ordine',
-  'mm.done.open': 'Apri Memoria',
+  'mm.done.open': 'Apri Manutenzione',
 
   // shared bits
 

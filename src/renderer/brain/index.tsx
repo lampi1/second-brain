@@ -1,19 +1,18 @@
 // Brain area of the app: the pages of the brain (Task, Esplora; Idee, Regole and the Guida are gone since 2026-11-23,
 // ADR 0340, Confronto modelli since ADR 0201);
-// Costi and Qualità are tabs of Andamento since ADR 0202, rendered by components/andamento/AndamentoPage.tsx; Task took the place of Oggi and Adesso on 2026-10-12, their old links open it; the old
+// Qualità is a tab of Andamento since ADR 0202 (Costi was one until ADR 0379), rendered by components/andamento/AndamentoPage.tsx; Task took the place of Oggi and Adesso on 2026-10-12, their old links open it; the old
 // Miglioramento, Idee and Regole links open Memoria) and the full-screen 3D map, in the app's own style, fed by the
 // brain's data API (invoke 'brain:api'). This file is the ONE mount point the workspace UI imports:
 //   <BrainPage id="attivita" onNavigate={t => …} />  renders a page (it fills and scrolls its container);
 //   <BrainMap onClose={…} onNavigate={…} />                 is the full-screen map overlay (Esc closes).
-// onNavigate receives "<page>[/<arg>]" ("esplora/now.md", "andamento/costi/30",
-// "costi" → "andamento/costi") or "mappa" / "mappa/tutto" for the map. Without onNavigate a page follows its own links and opens the
+// onNavigate receives "<page>[/<arg>]" ("esplora/now.md", "andamento/qualita",
+// "qualita" → "andamento/qualita") or "mappa" / "mappa/tutto" for the map. Without onNavigate a page follows its own links and opens the
 // map itself, so it also works alone (test route: brain/testRoute.tsx). `bridge` (DiscussBridge) gives the pages the
 // app's Orchestrator and chats for "Discuti" (to the Orchestrator, never a work chat directly). Built in feat/brain-ui.
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import './brain.css';
 import { Toaster } from './components/ui';
 import { FileViewer } from './pages/FileViewer';
-import { Costi } from './pages/Costi';
 import { Qualita } from './pages/Qualita';
 import {normalizeFileArg} from '@shared/file-view';
 import { ActivitiesPage } from './pages/Activities';
@@ -40,8 +39,8 @@ export const BRAIN_PAGES: { id: BrainPageId; readonly label: string; key: string
   page('attivita', 'G O'),
   // Skill and Script are Memoria's Skill tab (ADR 0122, 0263): their ids, keys and links stay and land on it
   // (actions.ts go() → lib/memory-hub.ts); the sidebar does not list them
-  // Andamento (ADR 0202): Costi, Qualità, Apprendimento and Uso as tabs (components/andamento/), rendered
-  // by App.tsx PageFrame; the old ids and their keys (G Q, G J below in GO_ALIASES) open the matching tab
+  // Andamento (ADR 0202, 0379): Manutenzione and Qualità as tabs (components/andamento/), rendered by App.tsx
+  // PageFrame; the old ids and their keys (G Q, G J below in GO_ALIASES) open the matching tab
   page('andamento', 'G C'),
   // the brain's scripts (ADR 0076): a Memoria tab; the app's Log, which also holds the brain's changelog since the
   // Changelog page left (ADR 0111), is rendered by App.tsx PageFrame
@@ -71,18 +70,18 @@ export const isBrainPage = (s: string): s is BrainPageId => IDS.has(s);
  *  (ADR 0079). Fatto e standup left (ADR 0181): its old links open the Log, the app's record of what was done;
  *  Confronto modelli went (ADR 0201): its links open Andamento's Qualità tab (lib/andamento.ts TREND_PAGES). */
 export const PAGE_ALIAS: Record<string, BrainPageId> = { fatto: 'log', diario: 'log', task: 'attivita', oggi: 'attivita', adesso: 'attivita', dafare: 'attivita', devops: 'attivita', esplora: 'file', procedure: 'skill', procedura: 'skill', idee: 'memoria', spunti: 'memoria', regole: 'memoria', miglioramento: 'memoria', changelog: 'log', diagnostica: 'log', dashboard: 'memoria',
-  // the four statistics pages merged into Andamento (ADR 0202); parseTarget and go() keep the tab they name
-  costi: 'andamento', qualita: 'andamento', apprendimento: 'andamento', classificatori: 'andamento' };
-/** Their old go-to keys still work: G D (the Dashboard, gone with ADR 0122) opens Memoria; G Q and G J
- *  (Qualità, Apprendimento) open their Andamento tab (ADR 0202: go() redirects the old id; G C = Andamento itself, which
- *  opens on Costi). G K left with the Classificatori section (ADR 0291; its old id still lands on Qualità) and is Scacchi's now (ADR 0304). */
-export const GO_ALIASES: { id: string; key: string }[] = [{ id: 'memoria', key: 'G D' }, { id: 'qualita', key: 'G Q' }, { id: 'apprendimento', key: 'G J' }];
+  // the statistics pages merged into Andamento (ADR 0202, two tabs since ADR 0379); parseTarget and go() pick the tab
+  costi: 'andamento', qualita: 'andamento', apprendimento: 'andamento', classificatori: 'andamento', uso: 'andamento' };
+/** Their old go-to keys still work: G D (the Dashboard, gone with ADR 0122) opens Memoria; G Q opens Andamento's
+ *  Qualità (go() redirects the old id; G C = Andamento itself, which opens on Manutenzione; G J left with Apprendimento,
+ *  ADR 0379). G K left with the Classificatori section (ADR 0291; its old id still lands on Qualità) and is Scacchi's now (ADR 0304). */
+export const GO_ALIASES: { id: string; key: string }[] = [{ id: 'memoria', key: 'G D' }, { id: 'qualita', key: 'G Q' }];
 
 /** "esplora/ops/x.md" → { id: 'esplora', arg: 'ops/x.md' }; "mappa/tutto" → { map: true, full: true }. */
 export function parseTarget(t: string): { map: true; full: boolean; focus?: string } | { map: false; id: BrainPageId; arg?: string } | null {
   const [first = '', ...rest] = String(t ?? '').replace(/^#/, '').split('/');
-  // an old statistics page keeps its tab: "costi/30" → Andamento's Costi on 30 days, "memoria/apprendimento" → its
-  // Apprendimento tab (ADR 0202, the same redirect as go())
+  // an old statistics page opens its Andamento tab: "qualita" → Qualità, "costi/30" and "memoria/apprendimento" →
+  // Manutenzione (ADR 0202, 0379, the same redirect as go())
   const trend = trendRedirect(first, rest.join('/') || null);
   if (trend) return { map: false, id: 'andamento', arg: trend.arg };
   const head = PAGE_ALIAS[first] ?? first;
@@ -114,9 +113,9 @@ export function BrainPage({ id, arg, onNavigate, bridge }: { id: BrainPageId; ar
     case 'file': page = <FileViewer arg={cur.arg}/>; break;
     case 'impostazioni': case 'skill': case 'registrazioni': case 'impara': case 'scacchi': case 'memoria': case 'piani': case 'collegamenti': case 'script': case 'log': page = null; break; // rendered by the app (App.tsx PageFrame)
     case 'attivita': page = <ActivitiesPage />; break;
-    // in the app Andamento is App.tsx PageFrame's (components/andamento/); alone (the test route) its two brain tabs show
-    // as the full pages they were
-    case 'andamento': { const tr = parseTrendArg(cur.arg); page = tr.tab === 'costi' ? <Costi arg={tr.rest ?? undefined} nav={nav} /> : tr.tab === 'qualita' ? <Qualita nav={nav} /> : null; break; }
+    // in the app Andamento is App.tsx PageFrame's (components/andamento/); alone (the test route) its brain tab, Qualità,
+    // shows as the full page it was
+    case 'andamento': page = parseTrendArg(cur.arg).tab === 'qualita' ? <Qualita nav={nav} /> : null; break;
   }
   return (
     <div ref={scroller} className="bx bx-page bx-scroll" data-testid={`brain-page-${cur.id}`} role="region" aria-label={label}>

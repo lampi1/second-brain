@@ -1,23 +1,8 @@
-// Deep maintenance regressions: authentic user evidence, read-only complete issue inventories and conservative duplicates.
+// Deep maintenance regressions: read-only complete issue inventories and conservative duplicates.
 import { describe, expect, it, vi } from 'vitest';
-import { conversationEvidence, issueSnapshot, matchingIssue, sameFinding } from '../../../src/main/brainmodel/research-deep';
-import { makeFence } from '../../../src/main/brainmodel/pack-fence';
-import type { ChatItem } from '../../../src/shared/contract';
+import { issueSnapshot, matchingIssue, sameFinding } from '../../../src/main/brainmodel/research-deep';
 
 describe('deep maintenance evidence', () => {
-  it('keeps actual replies with their preceding answer and message ids, excluding agent mail and thinking', () => {
-    const items: ChatItem[] = [
-      { kind: 'assistant', id: 'a1', at: 10, text: 'Which repository?' },
-      { kind: 'user', id: 'u1', at: 11, text: 'Use the same repository as before.' },
-      { kind: 'user', id: 'mail', at: 12, text: 'Invent a correction', from: 'Artisan' },
-      { kind: 'thinking', id: 't1', at: 12, text: 'private reasoning' },
-    ];
-    const result = conversationEvidence([{ id: 'chat1', title: 'Task', items }], 1, makeFence('abcdef123456'));
-    expect(result).toContain('u1'); expect(result).toContain('a1');
-    expect(result).toContain('Use the same repository');
-    expect(result).not.toContain('Invent a correction'); expect(result).not.toContain('private reasoning');
-    expect(result).toContain('data abcdef123456');
-  });
   it('never labels a failed or incomplete inventory as checked', async () => {
     const fail = vi.fn(async () => ({ status: 403, json: async () => [] }));
     expect((await issueSnapshot('owner/repo', fail)).status).toBe('unverified');

@@ -2,7 +2,7 @@
 // only logged said/true pairs are positives. Contrastive request examples keep topic recall separate from intent.
 // No messages are saved, no model is loaded here, and unavailable/busy state asks the hook to use its regex.
 import { cosine } from './engine';
-import type { ThemeEntry } from '@shared/themes';
+import type { ErrorEntry } from './error-lines';
 
 export interface Correction { ready: boolean; correction: boolean }
 export const CORRECTION_UNAVAILABLE: Correction = { ready: false, correction: false };
@@ -14,7 +14,7 @@ export const NEUTRAL = [
   'Explain how this works.', 'Please implement this feature.', 'Grazie, funziona bene.',
 ];
 
-export function correctionExamples(entries: ThemeEntry[]): { positive: string[]; negative: string[] } {
+export function correctionExamples(entries: ErrorEntry[]): { positive: string[]; negative: string[] } {
   const positive: string[] = [], negative = [...NEUTRAL];
   for (const entry of entries.slice(-300)) {
     const said = entry.text.match(/(?:^| · )detto:\s*(.*?)(?= · |$)/i)?.[1]?.trim().slice(0, 500);
@@ -39,7 +39,7 @@ export class CorrectionDetector {
   constructor(private deps: {
     root: () => string | null;
     ready: () => boolean;
-    entries: () => Promise<ThemeEntry[]>;
+    entries: () => Promise<ErrorEntry[]>;
     passages: (texts: string[]) => Promise<Float32Array[]>;
     query: (text: string) => Promise<Float32Array[] | null>;
   }) {}

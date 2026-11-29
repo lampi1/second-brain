@@ -1,4 +1,4 @@
-// The app's chats, live, for the brain pages and their components (Costi, Fatto, Discuss, Stats): chat:list once,
+// The app's chats, live, for the brain pages and their components (Discuss, Stats): chat:list once,
 // then chat:updated / chat:removed.
 import { useEffect, useState } from 'react';
 import type { ChatSummary } from '@shared/contract';

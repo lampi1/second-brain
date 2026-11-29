@@ -20,8 +20,6 @@ import { openChatRef, openFileViewer } from '../../actions';
 import { app } from '../../store/store';
 import { AgentAvatar } from '../AgentAvatar';
 import { LearningEvidenceInspector } from './LearningEvidence';
-import { CandidateBody, ProposalDiffs } from './ProposalDiffs';
-import { track } from '../../lib/use-counter';
 import '../../styles/proposals.css';
 
 const reduced = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -178,15 +176,13 @@ export const ProposalCard = forwardRef<CardHandle, CardProps>(function ProposalC
         <pre className="pd-scroll" data-lang={x.lang}><code>{x.text}</code></pre>
       </figure>)}
       {c.ask.kind === 'research' && <ResearchBody a={c.ask} top={top} />}
-      {c.ask.kind === 'candidate' && <CandidateBody a={c.ask} top={top} />}
       {c.issueDrafts?.map((issue, index) => <details key={index} className="pd-rs" data-testid={top ? 'pd-issue-draft' : undefined}>
-        <summary>{t(issue.opens ? 'proposals.issueOpens' : 'proposals.issueDraft')}: {issue.title}</summary>
+        <summary>{t('proposals.issueOpens')}: {issue.title}</summary>
         <p>{issue.repo || t('proposals.repoUnknown')}</p>
         <p data-testid={top ? 'pd-issue-dedup' : undefined}>{issue.dedup?.status === 'checked' ? t('proposals.dedupChecked') : t('proposals.dedupUnknown')}
           {issue.dedup?.status === 'checked' && <> · {issue.dedup.count} · {new Date(issue.dedup.at).toLocaleDateString(locale())}</>}</p>
         <div className="md pd-md" dangerouslySetInnerHTML={{ __html: renderMarkdown(issue.body) }} />
       </details>)}
-      {top && c.diffs && c.diffs.length > 0 && <ProposalDiffs diffs={c.diffs} role={c.ask.kind === 'research' && !!c.ask.trial} />}
       {lead && <p className="pd-lead">{lead}</p>}
       {html && <div className={`pd-why${c.ask.kind === 'research' ? ' pd-exact' : ''}`}>{words.bodyLabel && <span className="pd-label">{words.bodyLabel}</span>}<div className="md pd-md" dangerouslySetInnerHTML={{ __html: html }} /></div>}
       {(words.scope || words.advice) && <p className="pd-scope">{[words.scope, words.advice].filter(Boolean).join(' ')}</p>}
@@ -196,7 +192,7 @@ export const ProposalCard = forwardRef<CardHandle, CardProps>(function ProposalC
       {open && top && root && c.evidenceRuns?.map(id => <LearningEvidenceInspector key={id} root={root} runId={id} />)}
       {open && top && c.source === 'memory' && <label className="pd-note">{t('proposals.note')}<input value={note} maxLength={900} onChange={e => setNote(e.target.value)} data-testid="pd-note" /></label>}
     </div>
-    {(html.length > 220 || code.length > 0 || c.ask.kind === 'research' || c.ask.kind === 'candidate' || c.facts.length > 0 || evidence.some(e => e !== quote) || files.length > 0 || c.readFirst || c.source === 'memory') && top &&
+    {(html.length > 220 || code.length > 0 || c.ask.kind === 'research' || c.facts.length > 0 || evidence.some(e => e !== quote) || files.length > 0 || c.readFirst || c.source === 'memory') && top &&
       <button type="button" className="pd-more" aria-expanded={open} data-testid="pd-more" onClick={() => { setOpen(o => !o); setRead(true); }}>
         {open ? t('proposals.less') : c.readFirst && !read ? t('proposals.readFirstOpen') : t('proposals.more')}
       </button>}
@@ -286,7 +282,7 @@ export function ProposalsDeck() {
   // the card on top is reported once: the ledger keeps how long the decision took (ADR 0193)
   const topId = top?.id;
   useEffect(() => { if (topId) reportShown(topId); }, [topId]);
-  const onDecide = (card: Proposal) => (d: ProposalDecision, note?: string, keep?: ProposalKeep) => { setReturning(null); track('proposal'); decide(card, d, note, keep); };
+  const onDecide = (card: Proposal) => (d: ProposalDecision, note?: string, keep?: ProposalKeep) => { setReturning(null); decide(card, d, note, keep); };
 
   if (!s.data && s.loading) return <section className="pd pd-center" data-testid="proposals-deck"><p className="pd-muted">{t('proposals.loading')}</p></section>;
   if (!s.data && s.error) return <section className="pd pd-center" data-testid="proposals-deck"><p role="alert">{t('proposals.error', { error: s.error })}</p><button type="button" className="btn btn-s" onClick={() => void refreshProposals()}>{t('proposals.retry')}</button></section>;

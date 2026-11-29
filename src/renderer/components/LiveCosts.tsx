@@ -2,7 +2,7 @@
 // lib/live-costs.ts). Why: the user wants to see at once which task is spending, not only the top four open chats.
 // A row of an open app chat brings it on screen; a closed one or a session outside the app (Claude Code, desktop) is
 // only shown (opening a closed chat would put it back on the grid). Used by the usage
-// popup (UsageBar.tsx, the first few + "Tutte") and by the brain's Costi page ("Adesso", all of them). No store here:
+// popup (UsageBar.tsx, the first few + "Tutte"). No store here:
 // the brain's pages never import the app's store, each caller gives the rows (lib/live-costs.ts costRows).
 import { formatCost } from '../lib/format';
 import type { CostRow } from '../lib/live-costs';

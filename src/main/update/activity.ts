@@ -8,7 +8,7 @@ const READS = new Set<InvokeChannel>([
   'settings:get', 'settings:schema', 'settings:history', 'settings:pending', 'models:seen',
   'overlay:model', 'overlay:size', 'overlay:focus', 'run:list', 'secrets:status', 'engines:spend', 'tasks:get', 'sync:get',
   'source:get', 'agents:list', 'agents:history', 'agents:levelRoute', 'agents:metrics', 'agents:estimates', 'setup:get', 'profile:get', 'orchestrator:held', 'orchestrator:topics', 'log:list',
-  'log:renderer', 'usecount:add', 'usecount:report',
+  'log:renderer',
 ]);
 export class UpdateActivity {
   private active = 0;

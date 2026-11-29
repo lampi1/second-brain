@@ -1,7 +1,8 @@
 /* The Andamento page (ADR 0202, components/andamento/): the sticky head (title, one-line lead, the pill tab bar with its
    sliding ink) that stays on screen while a tab scrolls, the tab panels' common rhythm (one toolbar, cards in a grid,
-   the same gap everywhere), and the «Uso» tab's ranking and chips. Theme tokens only (tokens.css, brain.css): dark and
-   light follow the app; motion stops under prefers-reduced-motion. */
+   the same gap everywhere), and the Manutenzione tab (ADR 0379, components/andamento/MaintenanceTab.tsx: the hero, the
+   repeated requests, what the maintenance changed). Theme tokens only (tokens.css, brain.css): dark and light follow
+   the app; motion stops under prefers-reduced-motion. */
 
 .bx-inner.an-inner{max-width:1320px;padding-top:0;gap:0}
 .an-page{display:grid;gap:0;min-width:0;container:an / inline-size}
@@ -47,29 +48,39 @@
 .an-panel .bm-page.agent-overview{padding:0;max-width:none;margin:0;display:grid;gap:20px}
 .an-panel .bm-page.agent-overview>*{margin-top:0;margin-bottom:0}
 
-/* ── Uso ── */
-.an-use{gap:20px}
-.an-note{margin:0}
-.an-rank{list-style:none;margin:0;padding:6px 4px;display:grid;gap:0}
-.an-rank>li{display:grid;grid-template-columns:28px minmax(0,1fr) auto minmax(150px,auto);align-items:center;gap:4px 14px;padding:9px 10px;border-radius:var(--r-s,8px)}
-.an-rank>li+li{border-top:1px solid var(--border)}
-.an-rank>li:hover{background:var(--surface-2)}
-.an-rank-i{font-size:var(--fs-xs);color:var(--text-4);font-variant-numeric:tabular-nums;text-align:right}
-.an-rank-main{display:grid;gap:6px;min-width:0}
-.an-rank-top{display:flex;align-items:center;gap:8px;min-width:0}
-.an-rank-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-m);font-weight:550;color:var(--text)}
-button.an-rank-name{appearance:none;border:0;background:none;padding:0;font:inherit;font-weight:550;color:var(--text);cursor:pointer;text-align:left}
-button.an-rank-name:hover{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
-.an-rank-bar{display:block;height:6px;border-radius:var(--r-s);background:var(--surface-3);overflow:hidden}
-.an-rank-bar>i{display:block;height:100%;border-radius:inherit;background:var(--accent);transition:width 400ms var(--ease,ease-out)}
-.an-rank>li[data-kind=action] .an-rank-bar>i{background:var(--violet)}
-.an-rank-n{font-weight:600;font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap}
-.an-rank-meta{font-size:var(--fs-xs);color:var(--text-3);white-space:nowrap;text-align:right}
-@container an (max-width:720px){.an-rank>li{grid-template-columns:24px minmax(0,1fr) auto}.an-rank-meta{grid-column:2 / -1;text-align:left}}
-.an-chips{display:flex;flex-wrap:wrap;gap:8px}
-.an-chip{appearance:none;font:inherit;font-size:var(--fs-s);padding:6px 12px;border-radius:var(--r-m);border:1px dashed var(--border-2);background:transparent;color:var(--text-2);cursor:pointer;
-  transition:border-color 160ms,color 160ms,background 160ms}
-.an-chip:hover{border-style:solid;border-color:var(--border-3);color:var(--text);background:var(--surface-2)}
-.an-chip:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+/* ── Manutenzione ── */
+.mt-tab{display:grid;gap:26px}
+.mt-hero{display:flex;align-items:center;gap:18px;padding:18px 20px;border:1px solid var(--border);border-radius:var(--r-l);background:var(--surface)}
+.mt-hero[data-state=running]{border-color:var(--accent-line)}
+.mt-hero-text{flex:1;min-width:0;display:grid;gap:4px}
+.mt-hero-text h2{margin:0;font-size:var(--fs-l);font-weight:650;color:var(--text)}
+.mt-hero-text p{margin:0;color:var(--text-2);font-size:var(--fs-s);line-height:1.5;max-width:90ch}
+.mt-start{white-space:nowrap}
+.mt-block{display:grid;gap:8px}
+.mt-block>header{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap}
+.mt-block>header h2{margin:0;font-size:var(--fs-l);font-weight:650;color:var(--text)}
+.mt-note,.mt-meta{color:var(--text-3);font-size:var(--fs-s)}
+.mt-lead,.mt-empty{margin:0;color:var(--text-3);font-size:var(--fs-s)}
+.mt-list{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:var(--r-l);background:var(--surface)}
+.mt-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 16px}
+.mt-row+.mt-row{border-top:1px solid var(--border)}
+.mt-row.gone{opacity:.55}
+.mt-row-main{display:grid;gap:3px;min-width:0}
+.mt-row-side{display:flex;align-items:center;gap:8px}
+.mt-quote{font-weight:600;color:var(--text);overflow-wrap:anywhere}
+.mt-change-head{display:flex;align-items:center;gap:8px;min-width:0}
+.mt-change-head b{font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mt-examples{list-style:none;margin:6px 0 0;padding:8px 12px;border-radius:var(--r-m);background:var(--surface-2);color:var(--text-2);font-size:var(--fs-s);display:grid;gap:3px}
+.mt-examples li{overflow-wrap:anywhere}
+.mt-chip{display:inline-block;padding:2px 9px;border-radius:var(--r-m);border:1px solid var(--border-2);color:var(--text-2);font-size:var(--fs-xs);white-space:nowrap}
+.mt-chip.ok{color:var(--green);border-color:color-mix(in srgb,var(--green) 45%,transparent)}
+.mt-chip.warn{color:var(--amber);border-color:var(--amber-line)}
+.mt-tag{font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:2px 6px;border-radius:4px;flex:none}
+.mt-tag.create{background:var(--accent-bg);color:var(--accent-strong)}
+.mt-tag.update{background:var(--green-bg);color:var(--green)}
+.mt-tag.remove{background:var(--red-bg);color:var(--red)}
+.mt-kind{font-size:var(--fs-xs);color:var(--text-3);flex:none}
+.mt-waiting{margin:0;color:var(--text-2);font-size:var(--fs-s)}
+@container an (max-width:640px){.mt-hero{flex-direction:column;align-items:stretch}.mt-row{grid-template-columns:1fr}.mt-row-side{flex-wrap:wrap}}
 
-@media (prefers-reduced-motion: reduce){.an-ink,.an-rank-bar>i,.an-tabs>button,.an-chip{transition:none}.an-panel{animation:none}}
+@media (prefers-reduced-motion: reduce){.an-ink,.an-tabs>button{transition:none}.an-panel{animation:none}}

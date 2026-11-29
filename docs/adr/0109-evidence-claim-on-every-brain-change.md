@@ -1,6 +1,6 @@
 # ADR 0109 · An evidence claim on every brain change, and the Apprendimento page
 
-Date: 2026-10-21 · Status: accepted (owner, 2026-10-21: issue #127, «Evidence layer, the rest of the report's move 12»)
+Date: 2026-10-21 · Status: partly superseded by ADR 0379 (the Apprendimento page is removed, the claim under each change stays); accepted (owner, 2026-10-21: issue #127, «Evidence layer, the rest of the report's move 12»)
 · Builds on: ADR 0104 (intervals, checkpoints, one primary metric), ADR 0077 (the change log) · Amends: nothing
 
 ## Context

@@ -10,7 +10,6 @@ import { brainModelDe } from './areas/brain-model.de';
 import { plansDe } from './areas/plans.de';
 import { memoryDe } from './areas/memory.de';
 import { memoryHubDe } from './areas/memory-hub.de';
-import { statsDe } from './areas/stats.de';
 import { costsDe } from './areas/costs.de';
 import { auditDe } from './areas/audit.de';
 import { auditExpressionsDe } from './areas/audit-expressions.de';
@@ -121,7 +120,6 @@ export const de: Dict = {
   ...plansDe,
   ...memoryDe,
   ...memoryHubDe,
-  ...statsDe,
   ...productDe,
   ...agentsGridDe,
   ...levelsDe,

@@ -1,5 +1,5 @@
 // The demo's evidence layer (SB_DEMO=1, ADR 0109): made-up role runs with the user's corrections over the last twelve
-// weeks and six past maintenance changes in the change log, so the Apprendimento page shows every verdict without the
+// weeks and six past maintenance changes in the change log, so the maintenance's claims show every verdict without the
 // user's data: a role update that helps (Artisan), a memory merge with no effect (Scout), a role update that made things
 // worse (Strategist), a new skill no run has loaded yet, a recent rule still collecting, and an undone skill merge.
 // Deterministic (a fixed pattern per role and period, dates relative to `now`). The changes are written once, before the

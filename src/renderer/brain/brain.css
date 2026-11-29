@@ -95,13 +95,12 @@
 .bx-card { background: var(--bx-surface); border: 1px solid var(--bx-border); border-radius: var(--bx-r-l); padding: 14px 16px; min-width: 0; }
 .bx-card.tight { padding: 10px 12px; }
 .bx-card.flush { padding: 0; overflow: hidden; }
-.bx-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-/* Qualità with an odd number of cards (three since ADR 0248): the first, the corrections, takes the whole row */
-.bx-q-grid > .bx-q:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+/* Qualità's three numbers side by side (ADR 0379), one under the other when the page is narrow */
+.bx-q-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: start; }
 .bx-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .bx-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 1100px) { .bx-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bx-grid-3 { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 820px) { .bx-grid-2, .bx-grid-3 { grid-template-columns: 1fr; } }
+@media (max-width: 820px) { .bx-grid-3 { grid-template-columns: 1fr; } }
 
 /* ── atoms ────────────────────────────────────────────────────────────────────────────────────────────────────── */
 .bx-pill { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: var(--r-s); font-size: var(--bx-fs-xs); font-weight: 550; white-space: nowrap;
@@ -140,17 +139,8 @@
 .bx-tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--bx-blue); }
 .bx-tabs .n { color: var(--bx-text-4); font-weight: 500; margin-left: 4px; font-variant-numeric: tabular-nums; }
 
-.bx-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 10px; } /* 140: five tiles fit one row of a page beside the Orchestrator column (no orphan, ADR 0101) */
-.bx-kpi { background: var(--bx-surface); border: 1px solid var(--bx-border); border-radius: var(--bx-r-l); padding: 12px 14px; display: grid; gap: 2px; min-width: 0; }
 /* label, value and note sit on shared rows across a row of tiles: a label on two lines no longer pushes its value below
    the others' (subgrid; ADR 0101) */
-.bx-kpis > .bx-kpi:has(> .v) { grid-row: span 3; grid-template-rows: subgrid; row-gap: 2px; align-content: start; }
-.bx-kpis > .bx-kpi .k { align-self: end; }
-.bx-kpis > .bx-kpi .v { align-self: start; }
-.bx-kpi .k { font-size: var(--bx-fs-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--bx-text-3); font-weight: 600; }
-.bx-kpi .v { font: 650 24px/1.2 var(--bx-display); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
-.bx-kpi .s { font-size: var(--bx-fs-s); color: var(--bx-text-3); overflow: hidden; text-overflow: ellipsis; }
-.bx-kpi.warn .v { color: var(--bx-amber); }
 
 .bx-eyebrow { font-size: var(--bx-fs-xs); text-transform: uppercase; letter-spacing: 0.07em; color: var(--bx-text-3); font-weight: 650; }
 .bx-big { font: 650 30px/1.1 var(--bx-display); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
@@ -267,38 +257,6 @@
 .bx-peek header h3 { flex: 1; font-size: var(--bx-fs-l); font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bx-peek .body { overflow: auto; padding: 14px 16px 24px; display: grid; gap: 14px; align-content: start; }
 .bx-peek .pos { color: var(--bx-text-3); font-size: var(--bx-fs-s); font-variant-numeric: tabular-nums; }
-
-/* ── charts ───────────────────────────────────────────────────────────────────────────────────────────────────── */
-.bx-chart { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; }
-.bx-plot { position: relative; min-width: 0; width: 100%; overflow: hidden; }
-.bx-chart-head { display: flex; align-items: flex-start; gap: 8px; }
-.bx-chart-head .t { flex: 1; min-width: 0; display: grid; gap: 1px; }
-.bx-chart-head h3 { font-size: var(--bx-fs-m); font-weight: 650; }
-.bx-chart-head .note { color: var(--bx-text-3); font-size: var(--bx-fs-s); }
-.bx-chart svg { display: block; overflow: visible; }
-.bx-chart svg text { fill: var(--bx-text-3); font: 11px var(--bx-font); font-variant-numeric: tabular-nums; }
-.bx-chart svg text.v { fill: var(--bx-text-2); font-weight: 600; }
-.bx-chart svg text.lbl { fill: var(--bx-text-2); }
-.bx-chart svg .grid { stroke: var(--bx-border); stroke-width: 1; shape-rendering: crispEdges; }
-.bx-chart svg .base { stroke: var(--bx-border-2); stroke-width: 1; shape-rendering: crispEdges; }
-.bx-chart svg .bar { transition: opacity 120ms; }
-.bx-chart svg .hit { fill: transparent; }
-.bx-chart svg g.dim .bar { opacity: 0.35; }
-.bx-chart svg g.on .bar { opacity: 1; }
-.bx-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--bx-fs-s); color: var(--bx-text-2); }
-.bx-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.bx-legend i { width: 10px; height: 10px; border-radius: 3px; }
-.bx-tip { position: fixed; z-index: 1800; pointer-events: none; padding: 7px 9px; border-radius: var(--r-l); background: var(--tooltip-bg, #232731); color: #fff; font-size: var(--bx-fs-s); box-shadow: var(--bx-shadow); max-width: 280px; display: grid; gap: 2px; }
-.bx-tip b { font-weight: 650; }
-.bx-tip .row { display: flex; align-items: center; gap: 6px; }
-.bx-tip .row i { width: 8px; height: 8px; border-radius: 2px; }
-.bx-tip .row .v { margin-left: auto; padding-left: 12px; font-variant-numeric: tabular-nums; }
-.bx-datatable { width: 100%; border-collapse: collapse; font-size: var(--bx-fs-s); }
-.bx-datatable th, .bx-datatable td { padding: 4px 8px; border-top: 1px solid var(--bx-border); text-align: left; }
-.bx-datatable td.num, .bx-datatable th.num { text-align: right; font-variant-numeric: tabular-nums; }
-.bx-spark { display: flex; align-items: flex-end; gap: 3px; height: 40px; }
-.bx-spark i { flex: 1; min-height: 2px; border-radius: 2px 2px 0 0; background: var(--bx-cat-1); opacity: 0.8; }
-.bx-spark i.today { background: var(--bx-cat-2); opacity: 1; }
 
 /* ── markdown ─────────────────────────────────────────────────────────────────────────────────────────────────── */
 .bx-md { color: var(--bx-md); font-size: var(--bx-fs-m); line-height: 1.6; overflow-wrap: anywhere; min-width: 0; user-select: text; }
@@ -650,7 +608,7 @@
 .dv-pr-head h3 { flex: 1; min-width: 0; }
 .qa-bug { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 
-/* ── Qualità: four metrics, each with its source ─────────────────────────────────────────────────────────────── */
+/* ── Qualità: three metrics, each with its source ────────────────────────────────────────────────────────────── */
 .bx-q { display: grid; gap: 8px; align-content: start; }
 .bx-q-v { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .bx-q-v .u { color: var(--bx-text-2); font-size: var(--bx-fs-m); }
@@ -692,7 +650,6 @@
 .bx-pattern-facts dd { margin: 0; min-width: 0; color: var(--bx-text-2); }
 .bx-pattern-chats { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .bx-pattern-chats .bx-go { margin-left: 6px; font-size: var(--bx-fs-s); }
-.bx-stat-discuss { display: grid; gap: 6px; }
 .bx-raw { font-family: var(--bx-mono); font-size: var(--bx-fs-s); white-space: pre-wrap; overflow-wrap: anywhere; }
 .bx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 

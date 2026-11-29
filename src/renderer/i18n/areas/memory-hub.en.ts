@@ -8,7 +8,7 @@ export const memoryHubEn: typeof memoryHubIt = {
   'mh.pulse.proposals': 'Proposals to decide', 'mh.pulse.proposalsHelp': 'The proposals waiting for your yes or no: they open in Proposals.',
   'mh.pulse.working': 'Agents at work', 'mh.pulse.workingHelp': 'The open work chats running right now (the Orchestrator left out).',
   'mh.pulse.waiting': 'Waiting for you', 'mh.pulse.waitingHelp': 'The chats stopped on an answer of yours: a question or a permission.',
-  'mh.pulse.changes': 'Changes in 24 hours', 'mh.pulse.changesHelp': 'What the brain changed in the last 24 hours (skills, rules, memory, roles, scripts), undone ones left out: the details are in Trends → Learning.',
+  'mh.pulse.changes': 'Changes in 24 hours', 'mh.pulse.changesHelp': 'What the brain changed in the last 24 hours (skills, rules, memory, roles, scripts), undone ones left out: the details are in the Log.',
 
   'mh.activity': 'Latest changes',
   'mh.activityEmpty': 'No change yet: they show up here as soon as the maintenance or you change something.',
@@ -30,9 +30,4 @@ export const memoryHubEn: typeof memoryHubIt = {
   'mb.emptySearch': 'Nothing matches the search.',
   'mb.open': 'Open in the viewer', 'mb.truncated': 'The file is long: here is its first part, the viewer opens it whole.',
   'mb.noBrain': 'Choose the brain folder first.', 'mb.loadError': 'The memory did not load:',
-  'mh.ctx.title': 'Context right now',
-  'mh.ctx.note': 'How full each open chat’s context is: a long context makes every message cost more.',
-  'mh.ctx.noteLong': (p: N) => (p.n === 1 ? '1 chat above the threshold in Settings: restarting from a summary costs less.' : `${p.n} chats above the threshold in Settings: restarting from a summary costs less.`),
-  'mh.q.appErrors': 'App and tool errors',
-  'mh.q.appErrorsNote': 'The ones seen in this session (limits, network, login, full context, tools), grouped by cause, with what to do.',
 };

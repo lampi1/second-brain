@@ -22,7 +22,7 @@ const entry = (group: ProposalGroup, decision: 'approve' | 'reject', x: Partial<
 const many = (n: number, group: ProposalGroup, decision: 'approve' | 'reject' = 'approve', x: Partial<DecisionEntry> = {}) => Array.from({ length: n }, () => entry(group, decision, x));
 const card = (x: Partial<Proposal> = {}): Proposal => ({
   id: 'research:r1', source: 'research', group: 'rule', applied: false, title: 'Artisan lancia i test', content: '> lancia i test prima di dire fatto',
-  ask: { kind: 'research', finding: 'rule', adds: 'una regola', removes: '', why: 'tre correzioni', expected: '', risk: '', evidence: [], sources: [] },
+  ask: { kind: 'research', finding: 'skill', adds: 'una regola', removes: '', why: 'tre correzioni', expected: '', risk: '', evidence: [], sources: [] },
   facts: [], provenance: { who: { kind: 'maintenance', id: 'research' }, at: new Date(NOW).toISOString(), evidence: [] }, canApprove: true, canReject: true, ...x,
 });
 
@@ -79,7 +79,6 @@ describe('proposals policy (ADR 0193)', () => {
     expect(autoNow(card(), auto)).toBe(true);
     const nope: [Partial<Proposal>, string][] = [
       [{ group: 'issue', ask: { ...card().ask, finding: 'app-bug' } as Proposal['ask'] }, 'external'],
-      [{ ask: { ...card().ask, finding: 'app-idea' } as Proposal['ask'] }, 'external'],
       [{ source: 'setting', group: 'setting', ask: { kind: 'setting', label: 'x', before: '1', after: '2' } }, 'setting'],
       [{ source: 'tier', group: 'role', ask: { kind: 'tier', roles: ['scout'], skills: [] } }, 'permissions'],
       [{ source: 'trial', group: 'role', applied: true, ask: { kind: 'trial', role: 'scout', version: 2, baseline: 1 } }, 'permissions'],
@@ -138,7 +137,7 @@ describe('proposals policy (ADR 0193)', () => {
     expect(textNever(`${'x'.repeat(30_000)}\nInvoke-Sql -Server PROD_DB`)).toBe('production');
   });
 
-  it('scripts and queries, revert cards, lint removals, role-tied findings, brain and note cards always ask', () => {
+  it('scripts and queries, revert cards, lint removals, role-tied findings and note cards always ask', () => {
     const auto = groupPolicy('rule', many(60, 'rule'));
     const research = card().ask as Extract<Proposal['ask'], { kind: 'research' }>;
     const cases: [Partial<Proposal>, string][] = [
@@ -147,7 +146,6 @@ describe('proposals policy (ADR 0193)', () => {
       [{ group: 'fact', never: 'forget' }, 'forget'],
       [{ group: 'skill', never: 'role' }, 'role'],
       [{ group: 'skill', never: 'unread' }, 'unread'],
-      [{ group: 'brain', ask: { kind: 'candidate', items: [], files: 1, checks: [], replay: { state: 'skipped', note: '' } } }, 'brain'],
       [{ group: 'note' }, 'note'],
     ];
     for (const [x, what] of cases) {
@@ -241,15 +239,25 @@ describe('proposals policy (ADR 0193)', () => {
     expect(new DecisionLedger(odd).all()).toHaveLength(1);
   });
 
-  it('the data pack has a «decisions» section with each group\'s counts and policy', () => {
+  it('the data pack has a «decisions» section with the skill and forget groups\' counts and policy', () => {
     expect(PACK_SECTIONS).toContain('decisions');
-    const ledger = [...many(52, 'rule'), ...many(3, 'issue', 'reject'), entry('skill', 'approve', { undoneAt: NOW })];
-    const pack = buildPack({ now: NOW, runs: [], roles: [], past: [], appVersion: '1.0.0', state: { skills: [], rules: [], memory: [], changes: [], lastRun: null } as never, decisions: allPolicies(ledger) });
-    expect(pack.decisions).toContain('- rule from research: applied by itself, with Annulla · 52 decisions: approved 52, rejected 0');
-    expect(pack.decisions).toContain('- issue from research: always asked (never applied by itself) · 3 decisions: approved 0, rejected 3');
-    expect(pack.decisions).toContain('- skill from research: asked · 1 decisions: approved 0, rejected 0, undone after approval 1');
-    expect(pack.decisions).toContain('brain, note');
-    expect(pack.decisions).not.toContain('- fact:');
-    expect(buildPack({ now: NOW, runs: [], roles: [], past: [], appVersion: '1.0.0', state: { skills: [], rules: [], memory: [], changes: [], lastRun: null } as never }).decisions).toContain('no decision recorded yet');
+    const ledger = [...many(52, 'rule'), ...many(3, 'forget', 'reject'), entry('skill', 'approve', { undoneAt: NOW })];
+    const pack = buildPack({ now: NOW, runs: [], past: [], appVersion: '1.0.0', state: { skills: [], rules: [], memory: [], changes: [], lastRun: null } as never, decisions: allPolicies(ledger) });
+    expect(pack.decisions).toContain('- forget from research: always asked · 3 decisions: approved 0, rejected 3');
+    expect(pack.decisions).toContain('- skill from research: applied by itself, with Annulla · 1 decisions: approved 0, rejected 0, undone after approval 1');
+    expect(pack.decisions).not.toContain('- rule');
+    expect(buildPack({ now: NOW, runs: [], past: [], appVersion: '1.0.0', state: { skills: [], rules: [], memory: [], changes: [], lastRun: null } as never }).decisions).toContain('no decision recorded yet');
   });
+
+  it('a skill from the research goes by itself from the first card, until the user undoes too many (ADR 0379)', () => {
+    const research = card({ group: 'skill' });
+    expect(groupPolicy('skill', [], 'research').mode).toBe('auto');
+    expect(autoNow(research, groupPolicy('skill', [], 'research'))).toBe(true);
+    // other sources of skill cards still build trust first
+    expect(groupPolicy('skill', [], 'change').mode).toBe('ask');
+    // one undo in the last 20 auto cards: back to asking, counting only the decisions after it
+    const undone = [...many(18, 'skill', 'approve', { by: 'auto', source: 'research' }), ...many(2, 'skill', 'approve', { by: 'auto', source: 'research', undoneAt: NOW - 10 })];
+    expect(groupPolicy('skill', undone, 'research').mode).toBe('ask');
+  });
+
 });

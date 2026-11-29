@@ -2,7 +2,7 @@
 
 Numbered 0068 until 2026-10-29, when duplicate ADR numbers were removed.
 
-Date: 2026-10-17. Status: accepted (SPEC 23, S1).
+Date: 2026-10-17. Status: partly superseded by ADR 0379 (the themes are removed); accepted (SPEC 23, S1).
 
 The brain is searched by many callers (Ctrl+K, the brain pages' /api/search, the agents) and all of them found only
 exact substrings: a paraphrase, the other language (Italian notes, English questions) or a typo found nothing. SPEC 23
@@ -36,6 +36,9 @@ asks for one search, by words and by meaning, local and offline, that still work
   MCP server's auth: a later step (S3), proposed to the brain as a patch.
 
 ## Themes (2026-10-17, SPEC 23 b)
+
+> Removed 2026-11-29 by [ADR 0379](0379-andamento-cleanup.md): nothing in the app showed the themes any more;
+> `search/hybrid/error-lines.ts` keeps only the error lines the recall needs.
 
 The Dashboard's Temi tab groups ai-errors.md and ideas.md by meaning (`search/hybrid/themes.ts`, `/api/themes`):
 

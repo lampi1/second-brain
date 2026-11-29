@@ -32,13 +32,12 @@ async function settled(): Promise<void> {
   await page.waitForTimeout(250);
 }
 
-
 test.beforeAll(async () => {
   brain = fixtureBrain();
   ({ app, page } = await launch({ SB_BRAIN: brain }));
   await page.emulateMedia({ colorScheme: "dark" }); // the app default; one light shot at the end
   await expect(page.getByTestId('app')).toBeVisible();
-  await open('costi', true);
+  await open('andamento', true);
 });
 test.afterAll(async () => { await app?.close(); });
 
@@ -61,23 +60,7 @@ test('Fatto e standup is gone: its old links open the Log', async () => {
   await expect(page.getByTestId('brain-page-log')).toBeVisible();
 });
 
-test('Costi: KPIs, savings, charts by day / kind / model / area, chats table; period switch', async () => {
-  await open('costi');
-  const p = page.getByTestId('brain-page-andamento');
-  await settled();
-  await expect(p.getByTestId('bx-lead')).toContainText('in 7 giorni');
-  await expect(p.getByTestId('bx-advice')).toContainText('Chat lunghe');
-  for (const c of ['spesa-giorni-7', 'spesa-tipo-7', 'spesa-modello-7', 'spesa-area-7']) await expect(p.getByTestId(`bx-chart-${c}`).locator('svg[role=img]')).toBeVisible();
-  await expect(p.getByTestId('bx-cost-chats')).toContainText('Orchestrator');
-  await expect(p.getByTestId('bx-cost-live')).toContainText('Adesso'); // today's chats by cost, live, above the history
-  await shot(page, 'brain-costi');
-  await p.getByTestId('bx-chart-spesa-chat-7').scrollIntoViewIfNeeded();
-  await shot(page, 'brain-costi-chat');
-  await p.getByRole('button', { name: '30 giorni' }).click();
-  await expect(p.getByTestId('bx-lead')).toContainText('in 30 giorni');
-});
-
-test('Qualità: three metrics with their source (errors caught, PRs, reopened bugs) and proposals in one row', async () => {
+test('Qualità: three metrics with their source (errors caught, PRs, reopened bugs), nothing else', async () => {
   await open('qualita');
   const p = page.getByTestId('brain-page-andamento');
   await settled();
@@ -85,7 +68,7 @@ test('Qualità: three metrics with their source (errors caught, PRs, reopened bu
   await expect(p.getByTestId('bx-q-tornati')).toHaveCount(0); // the rules left (ADR 0248)
   // no DevOps in this run: the PRs card says so, the reopened bugs one says the read is off
   await expect(p.getByTestId('bx-q-riaperti')).toContainText('lettura DevOps spenta');
-  await expect(p.getByTestId('bx-q-proposte')).toContainText('Proposte di miglioramento: 34');
+  await expect(p.getByTestId('bx-q-proposte')).toHaveCount(0); // the proposals row left (ADR 0379)
   for (const gone of ['lodi', 'taccuini', 'misure', 'bug']) await expect(p.getByTestId(`bx-tab-${gone}`)).toHaveCount(0);
   await shot(page, 'brain-qualita');
 });

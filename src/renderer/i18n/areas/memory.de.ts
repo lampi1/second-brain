@@ -24,7 +24,7 @@ export const memoryDe: typeof memoryIt = {
   'mm.done.stopped': 'Wartung vor dem Ende gestoppt',
   'mm.done.capped': 'Wartung beim Ausgabenlimit gestoppt',
   'mm.done.label': 'Wartung fertig', 'mm.done.title': 'Dein Brain ist in Ordnung',
-  'mm.done.open': 'Memoria öffnen',
+  'mm.done.open': 'Wartung öffnen',
 
   // the one-click maintenance (ADR 0132, 0153)
 };

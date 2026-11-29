@@ -40,12 +40,10 @@ export function parseSuccess(v: unknown): SuccessCriterion | undefined {
   return { metric, ...(role ? { role } : {}), ...(logKey && metric === 'fewer-log-errors' ? { logKey } : {}), ...(skill && metric === 'skill-used' ? { skill } : {}), ...(n !== undefined && metric === 'skill-used' ? { n } : {}) };
 }
 
-/** The criterion a brain change gets when the research declared none: a skill is used, a role's or every role's
- *  corrections go down. A forget card or an app card has none (nothing is applied to measure). */
+/** The criterion a skill change gets when the research declared none: the skill is used. A forget card or an app card
+ *  has none (nothing is applied to measure). */
 export function defaultSuccess(change: ResearchChange | undefined): SuccessCriterion | undefined {
-  if (!change) return undefined;
-  if (change.target === 'skill' && change.name) return { metric: 'skill-used', skill: change.name, n: DEFAULT_USES };
-  return { metric: 'fewer-corrections', ...(change.role ? { role: change.role } : {}) };
+  return change ? { metric: 'skill-used', skill: change.name, n: DEFAULT_USES } : undefined;
 }
 
 const WORDS = {

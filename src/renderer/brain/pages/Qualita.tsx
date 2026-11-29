@@ -1,21 +1,16 @@
-// Qualità: three numbers about how well the AI works, each with its source and the dates it covers, and the next step
-// (the user, 2026-10-13: "la sezione qualità sia veramente utile e veritiera"; few, true, actionable). 1) corrections he
-// had to make per 100 turns (his messages the app recognised as corrections, «Correggi il pensiero», after-report
-// corrections, ai-errors.md rows he saw: ADR 0197, with «Come lo conto»; ÷ the app's finished turns, same days only); 2) his
-// active PRs held by a failed build or QA; 3) his resolved bugs sent back to an open state. The rules whose error came
-// back left with the rules (ADR 0248).
-// The improvement proposals are one row. Praise, notebooks and measures are gone until they have real data. Below the
-// numbers, the errors that repeat, grouped by pattern (ADR 0037: count, last seen, chats, this week against the
-// one before; no rule line since ADR 0248). Every number and every pattern has its reading and the discussion bar ("Discuti", to the Orchestrator).
-// Data: /api/tables (the brain: tables.errors, tables.quality, proposals) and /api/quality (main: turns, PRs, reopened
-// bugs); computations in lib/quality.ts and lib/stats.ts. Since the Dashboard left (ADR 0122), below the patterns: the
-// app's and the tools' own errors of this session (dashboard/AppErrors.tsx) and the errors grouped by meaning
-// (dashboard/Themes.tsx), the two parts of its Errori and Temi tabs Qualità did not have. A tab of Andamento since ADR
-// 0202 (`embedded`: no title and no lead, which only repeated the four cards' numbers). The Classificatori
-// section that closed the page left with ADR 0291.
-import { lazy, Suspense, type ReactNode } from 'react';
+// Qualità: three numbers about how well the AI works, side by side, each with its source and the dates it covers, and
+// the next step (the user, 2026-10-13: "la sezione qualità sia veramente utile e veritiera"; few, true, actionable). 1)
+// corrections he had to make per 100 turns (his messages the app recognised as corrections, «Correggi il pensiero»,
+// after-report corrections, ai-errors.md rows he saw: ADR 0197, with «Come lo conto»; ÷ the app's finished turns, same
+// days only); 2) his active PRs held by a failed build or QA; 3) his resolved bugs sent back to an open state. Below
+// the numbers, the errors that repeat, grouped by pattern (ADR 0037: count, last seen, chats, this week against the one
+// before). Nothing else (owner, 2026-11-29, ADR 0379: the proposals row, the human feedback, the errors' themes and the
+// app's own errors left). Every number and every pattern has its reading and the discussion bar ("Discuti", to the
+// Orchestrator). Data: /api/tables (the brain: tables.errors, tables.quality) and /api/quality (main: turns, PRs,
+// reopened bugs); computations in lib/quality.ts and lib/stats.ts. A tab of Andamento since ADR 0202 (`embedded`: no
+// title and no lead, which only repeated the cards' numbers).
+import type { ReactNode } from 'react';
 import { normAppQuality, normTables } from '../types';
-import { FeedbackOrigins } from '../components/FeedbackOrigins';
 import { useBrain } from '../api';
 import { fmt } from '../lib/format';
 import { ownerOf, short } from '../lib/text';
@@ -29,9 +24,6 @@ import { ErrorPatterns, PatternsHelp, Reading } from '../components/Stats';
 import { ExtLink, Section, type Navigate } from '../components/ui';
 import { locale, t as tr } from '../../i18n';
 import '../../styles/memory-hub.css';
-// app-side parts (they read the app's live store and actions): loaded when shown, so the brain pages stay importable alone
-const AppErrors = lazy(() => import('../../dashboard/AppErrors').then(m => ({ default: m.AppErrors })));
-const ThemesPanel = lazy(() => import('../../dashboard/Themes').then(m => ({ default: m.ThemesPanel })));
 
 const range = (from: string | null | undefined, to: string | null | undefined) => (from && to ? (from === to ? tr('brainText.qualita.rangeOne', { day: fmt.day(from) }) : tr('brainText.qualita.rangeSpan', { from: fmt.day(from), to: fmt.day(to) })) : tr('brainText.qualita.noData'));
 const num = (n: number) => n.toLocaleString(locale());
@@ -85,8 +77,6 @@ export function Qualita({ nav, embedded = false }: { arg?: string; nav: Navigate
     ? trend(weeks.cur, weeks.prev, { what: tr('brainText.qualita.per100'), now: tr('brainText.common.last7'), before: tr('brainText.common.prev7') }) : null;
   const patterns = d ? errorPatterns(d.errors, d.today, ownerOf(d.ideas)) : null;
   const errReading = patterns && patterns.to ? trend(patterns.week, patterns.prevWeek, { what: tr('brainText.qualita.errLogged', { n: patterns.week }), now: tr('brainText.common.last7'), before: tr('brainText.common.prev7') }) : null;
-  const applied = d?.proposals.filter(p => p.stato === 'applicata').length ?? 0;
-  const measured = d?.proposals.filter(p => /confermata|inutile|peggiorata/.test(p.stato)).length ?? 0;
 
   return (
     <>
@@ -99,7 +89,7 @@ export function Qualita({ nav, embedded = false }: { arg?: string; nav: Navigate
         {() => d && (
           <div className="bx-section" data-testid="bx-quality">
             {!q && <p className="bx-warnline" role="note">{tr('brainText.qualita.noQuality')}</p>}
-            <div className="bx-grid-2 bx-q-grid">
+            <div className="bx-q-grid">
               {q && <Metric id="trovati" title={tr('brainText.qualita.caught.title')}
                 help={tr('brainText.qualita.caught.help')}
                 value={caught?.per100 != null ? num(caught.per100) : '—'} unit={tr('brainText.qualita.per100')} tone={caught?.per100 ? 'warn' : undefined}
@@ -174,21 +164,9 @@ export function Qualita({ nav, embedded = false }: { arg?: string; nav: Navigate
                 <ErrorPatterns p={patterns} nav={nav} />
               </Section>
             )}
-
-            <Suspense fallback={null}><ThemesPanel kind="errors" /></Suspense>
-
-            <FeedbackOrigins rows={d.wins} />
-            <p className="bx-q-row" data-testid="bx-q-proposte">
-              <b>{tr('brainText.qualita.proposals')}</b>{tr('brainText.qualita.proposalsRest', { n: d.proposals.length, applied, measured })}
-              {' '}<button type="button" className="bx-go" onClick={() => nav('memoria/proposte')}>{tr('brainText.qualita.openProposals')}</button>
-            </p>
           </div>
         )}
       </Async>
-      {/* the app's and the tools' own errors need no brain data: they show even when the brain's server is not there */}
-      <Suspense fallback={null}>
-        <Section title={tr('mh.q.appErrors')} note={tr('mh.q.appErrorsNote')} testId="bx-q-app-errors"><AppErrors /></Section>
-      </Suspense>
     </>
   );
 }

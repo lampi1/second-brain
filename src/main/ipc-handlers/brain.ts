@@ -54,6 +54,7 @@ export function brainHandlers({ s, emitter, research, requireReviewRoot, search,
     'maintenance:run': () => research().runAll(),
     'maintenance:status': () => research().status(),
     'maintenance:stop': () => research().stop(),
+    'maintenance:overview': () => research().overview(),
     'brainmodel:rollback': a => s.brainModel.rollback(String(a?.id ?? '')),
     // the brain's saved queries (ADR 0124); a delete is a ChangeLog entry, undone with brainmodel:rollback
     'queries:list': () => s.queries?.list() ?? { root: null, dir: 'queries', queries: [] },

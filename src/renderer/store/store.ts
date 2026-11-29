@@ -179,21 +179,6 @@ export async function loadItems(chatId: string): Promise<void> {
   try { dispatch({ type: 'items', chatId, items: await sb.invoke('chat:items', { chatId, limit: CHAT_WINDOW_ITEMS, maxBytes: CHAT_WINDOW_BYTES }) }); } catch { /* the tile shows its empty state */ }
 }
 
-/** «Errori» on the Qualità page counts the closed chats' errors too: after a start, the chats closed in an earlier run
- *  have no items here (they load on demand), so their errors are read once, one chat at a time, keeping only the error
- *  items (state.ts closedErrors). Once per run; a chat whose items are already here is skipped. */
-let closedErrorsRead = false;
-export async function loadClosedErrors(): Promise<void> {
-  if (closedErrorsRead) return;
-  closedErrorsRead = true;
-  for (const c of Object.values(app.get().chats)) {
-    const s = app.get();
-    if (!c.closedAt || s.items[c.id] || s.closedErrors[c.id]) continue;
-    try { dispatch({ type: 'closedErrors', chatId: c.id, items: await sb.invoke('chat:items', { chatId: c.id, limit: CHAT_WINDOW_ITEMS, maxBytes: CHAT_WINDOW_BYTES }) }); } catch { /* left out */ }
-    await new Promise(r => setTimeout(r, 30)); // one read at a time, the window keeps its frames
-  }
-}
-
 export async function refreshInfo(): Promise<void> {
   try { dispatch({ type: 'info', info: await sb.invoke('app:info', undefined) }); } catch { /* keep the old one */ }
 }

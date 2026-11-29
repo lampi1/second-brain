@@ -20,7 +20,6 @@ import { startHangWatch } from './hang-watch';
 import { startStallWatch } from './perf';
 import { runtimePerformance } from './runtime-performance';
 import { RendererErrors } from './renderer-errors';
-import { demoUseCounts, useCounts } from './use-counter';
 import { cleanMoves } from '../shared/chess';
 import { ChessEngine, ENGINE_JS, scriptedProc, spawnStockfish } from './chess/engine';
 import { DEMO_CHESS_GAMES, chessGames } from './chess/store';
@@ -125,9 +124,6 @@ app.whenReady().then(async () => {
   // engines' Job Objects (ADR 0026): the helper loads while the services start; engines started before it is ready wait
   if (process.env.SB_DEMO !== '1') jobGuard.start(path.join(app.getPath('userData'), 'jobguard'));
   const s = await createServices({ emitter, window: () => win, userData: app.getPath('userData') });
-  // the usage counter (ADR 0202): local, zero tokens; after the services, so the agent runs' store opened app.db first;
-  // the demo counts in memory only, from two fake weeks
-  useCounts.init(process.env.SB_DEMO === '1' ? { userData: null, seed: demoUseCounts(process.env.SB_DEMO_FREEZE === '1' ? FROZEN_EPOCH : Date.now()), ...(process.env.SB_DEMO_FREEZE === '1' ? { now: () => FROZEN_EPOCH } : {}) } : { userData: app.getPath('userData') });
   setUiLangSource(() => { const l = s.brain.settings().language; return isLang(l) ? l : systemLang(); });
   // the Log page (ADR 0111): the app's own events, readable and live, kept 7 days at most; zero tokens
   const activity = attachActivity({ userData: app.getPath('userData'), emitter, chats: () => s.chats.list(), brainRoot: () => s.brain.info().brainRoot });
@@ -206,7 +202,7 @@ app.whenReady().then(async () => {
   const chessScript = process.env.SB_TEST === '1' ? cleanMoves((process.env.SB_CHESS_SCRIPT ?? '').split(/\s+/).filter(Boolean)) : null;
   const chessEngine = new ChessEngine({ start: () => (chessScript?.length ? scriptedProc(chessScript) : spawnStockfish(path.join(outDir, 'chess-engine', ENGINE_JS))) });
   chessGames.init(demo ? { userData: null, seed: DEMO_CHESS_GAMES, ...(process.env.SB_DEMO_FREEZE === '1' ? { now: () => FROZEN_EPOCH } : {}) } : { userData: app.getPath('userData') });
-  app.on('will-quit', () => { recordings.dispose(); voice.dispose(); useCounts.close(); chessEngine.stop(); chessGames.close(); });
+  app.on('will-quit', () => { recordings.dispose(); voice.dispose(); chessEngine.stop(); chessGames.close(); });
   // Memoria → Artifact (ADR 0328): only what an agent declares with artifact_save (a report, a document, a plan the
   // user asked for), indexed where it is; no folder is looked through and no chat's answer is read for links
   // the demo's artifacts live in its throwaway brain (or a folder of its own profile when it runs without one)
@@ -289,7 +285,7 @@ app.whenReady().then(async () => {
       roles: { list: () => s.agents.list().profiles, resolveTrial: (id: string, decision: 'keep' | 'rollback') => call('agents:trialDecide', { id, decision }) },
       ...(s.agentLifecycle ? { lifecycle: { read: () => s.agentLifecycle!.read({}), decide: (key: string, decision: 'approve' | 'dismiss') => call('agents:lifecycleDecide', { key, decision }) } } : {}),
       policies: { status: async () => { const r = await call('brain:api', { path: '/api/improve' }); return r.ok ? r.data : null; }, act: a => call('learn:act', a) },
-      ...(s.research ? { research: { list: () => s.research!.cards(), approve: (id: string) => s.research!.approve(id), reject: (id: string) => s.research!.reject(id), repo: () => s.research!.repo(), candidates: () => s.research!.candidateCards() } } : {}),
+      ...(s.research ? { research: { list: () => s.research!.cards(), approve: (id: string) => s.research!.approve(id), reject: (id: string) => s.research!.reject(id), repo: () => s.research!.repo() } } : {}),
     },
     ...(s.research ? { clickAt: () => s.research!.clickAt() } : {}),
   });

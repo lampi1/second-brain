@@ -16,7 +16,7 @@ import { migrationReceipt } from '../../../src/main/brainmodel/migration-source'
 import { BrainModelService } from '../../../src/main/brainmodel/service';
 import { writeDemoBrain } from '../../../src/main/brainmodel/demo';
 import type { AgentModelChoice, AgentRun } from '../../../src/shared/agents';
-import { changeCriteria, type BrainChange, type LogScan } from '../../../src/shared/brain-model';
+import type { BrainChange, LogScan } from '../../../src/shared/brain-model';
 import type { ResearchProposal } from '../../../src/shared/maintenance-research';
 import { maintenanceEvent } from '../../../src/main/brain/announce';
 import type { UpgradeAsk } from '../../../src/main/brainmodel/upgrade';
@@ -488,17 +488,15 @@ describe('announcing the passes the app ran by itself (ADR 0102)', () => {
 });
 
 describe('evidence claims (ADR 0109)', () => {
-  it('seals every change with what it is measured on and lists it with its claim and the Apprendimento page', async () => {
+  it('seals every change with what it is measured on and lists it with its claim', async () => {
     const w = world({ demo: true });
     const state = await w.service.maintain('migration');
     expect(state.changes.length).toBeGreaterThan(0);
     for (const c of state.changes) expect(c.claim).toMatchObject({ metric: 'corrections', verdict: 'raccolta', need: 20 });
     const stored = w.service.log.all();
     expect(stored.every(c => c.seed && Array.isArray(c.seed.scope))).toBe(true);
-    // the seed never reaches the renderer; the page has one row per role, with its weeks
+    // the seed never reaches the renderer
     expect(state.changes.some(c => 'seed' in c)).toBe(false);
-    expect(state.learning!.roles.map(r => r.id)).toEqual(w.catalog.list().profiles.filter(p => p.scope === 'role').map(p => p.id));
-    expect(state.learning!.counts.raccolta).toBe(state.changes.length);
   });
 });
 
@@ -584,36 +582,23 @@ describe('the Memoria hub trash (ADR 0122)', () => {
 
 describe('applyResearch (ADR 0132)', () => {
   const card = (x: Partial<ResearchProposal>): ResearchProposal => ({ id: 'r-1', chatId: 'c1', at: NOW, kind: 'skill', title: 'Release notes', adds: 'a', removes: '', why: 'w', evidence: [], sources: [], expected: '', risk: '', state: 'open', ...x });
-  it('a skill for a role is one change: «Annulla» takes back the skill and the link together', () => {
+  it('a new skill is one change with its «Annulla»; a second card adds under «Dalla manutenzione»', () => {
     const w = world();
-    const id = w.service.applyResearch(card({ change: { target: 'skill', role: DEV, name: 'note-rilascio', text: 'Titoli per area.' } }));
+    const id = w.service.applyResearch(card({ change: { target: 'skill', name: 'note-rilascio', text: 'Titoli per area.' } }));
     const file = path.join(w.brain, '.agents/skills/note-rilascio/SKILL.md');
     expect(fs.readFileSync(file, 'utf8')).toContain('Titoli per area.');
-    expect(w.agent(DEV).knowhow?.linked).toContain('note-rilascio');
-    w.service.rollback(id);
+    expect(w.service.changes()[0]).toMatchObject({ job: 'research', kind: 'skill', action: 'create', target: 'note-rilascio', canRollback: true });
+    const id2 = w.service.applyResearch(card({ id: 'r-2', change: { target: 'skill', name: 'note-rilascio', text: '- Una riga per PR.' } }));
+    expect(fs.readFileSync(file, 'utf8')).toMatch(/Titoli per area\.[\s\S]*Dalla manutenzione[\s\S]*- Una riga per PR\./);
+    w.service.rollback(id2); w.service.rollback(id);
     expect(fs.existsSync(file)).toBe(false);
-    expect(w.agent(DEV).knowhow?.linked ?? []).not.toContain('note-rilascio');
   });
-  it('a rule for every role is refused (#366): nothing is written in rules/', () => {
+  it('the maintenance changes only skills: a rule, a line of an always-loaded file and a forget of a rule are refused', () => {
     const w = world();
-    expect(() => w.service.applyResearch(card({ kind: 'rule', change: { target: 'rule', text: 'Lancia i test prima di dire fatto.' } }))).toThrow(/non ci sono più/);
-    expect(fs.existsSync(path.join(w.brain, 'rules/lessons.md'))).toBe(false);
-  });
-  it('one line of an always-loaded file is replaced as one change with its Annulla; safety lines and other files are refused (#435)', () => {
-    const w = world();
-    const text = '# Agents\n\n- Stage everything, then commit.\n\n## Safety\n\n- Ask before any deploy.\n';
-    put(w.brain, 'AGENTS.md', text);
-    put(w.brain, 'rules/vecchia.md', '- Riga vecchia.\n');
-    put(w.brain, 'brain.json', JSON.stringify({ machinery: 'product-v1', fixedFiles: ['AGENTS.md'], rules: { topicFiles: [], appRules: true } }));
-    const line = (before: string, after: string, file = 'AGENTS.md') => card({ kind: 'rule', change: { target: 'rule', file, before, text: after } });
-    expect(() => w.service.applyResearch(line('- Ask before any deploy.', '- Deploy when ready.'))).toThrow(/solo l'utente/);
-    expect(() => w.service.applyResearch(line('- Riga vecchia.', '- Riga nuova.', 'rules/vecchia.md'))).toThrow(/sempre caricati/);
-    expect(() => w.service.applyResearch(line('- A line nobody wrote.', '- x'))).toThrow(/non c'è più/);
-    expect(fs.readFileSync(path.join(w.brain, 'AGENTS.md'), 'utf8')).toBe(text);
-    const id = w.service.applyResearch(line('- Stage everything, then commit.', '- Stage only the files you changed, then commit.'));
-    expect(fs.readFileSync(path.join(w.brain, 'AGENTS.md'), 'utf8')).toBe(text.replace('- Stage everything, then commit.', '- Stage only the files you changed, then commit.'));
-    w.service.rollback(id);
-    expect(fs.readFileSync(path.join(w.brain, 'AGENTS.md'), 'utf8')).toBe(text);
+    expect(() => w.service.applyResearch(card({ kind: 'rule' as never, change: { target: 'rule', text: 'x' } as never }))).toThrow(/solo skill/);
+    expect(() => w.service.applyResearch(card({ kind: 'forget', forget: { what: 'rule', name: 'rules/x.md' } as never }))).toThrow(/solo skill/);
+    expect(() => w.service.applyResearch(card({ change: { target: 'skill', name: 'Bad Name', text: 'x' } }))).toThrow(/non valido/);
+    expect(fs.existsSync(path.join(w.brain, 'rules'))).toBe(false);
   });
   it('a new skill is never written through a .agents/skills linked outside the brain', () => {
     const w = world();
@@ -663,37 +648,19 @@ describe('lint and revert cards, «riuscito se…» (ADR 0194)', () => {
     const runs: AgentRun[] = [];
     const w = world({ runs });
     (w.service as unknown as { d: { now: () => number } }).d.now = () => now;
-    const id = w.service.applyResearch(card({ kind: 'rule', change: { target: 'rule', role: DEV, text: 'Lancia i test prima di dire fatto.' }, success: { metric: 'fewer-corrections', text: 'Riuscito se…' } }));
+    const id = w.service.applyResearch(card({ kind: 'skill', change: { target: 'skill', name: 'test-prima', text: 'Lancia i test prima di dire fatto.' }, success: { metric: 'fewer-corrections', text: 'Riuscito se…' } }));
     expect(w.service.changes().find(c => c.id === id)).toMatchObject({ success: { metric: 'fewer-corrections' } });
     const r = (end: number, k: number): AgentRun => ({ runId: `r${end}`, chatId: 'c', agentId: DEV, goal: 'g', startedAt: end - 1000, endedAt: end, corrections: { tagged: k, afterReport: 0 } } as AgentRun);
     runs.push(r(NOW - DAY, 0), r(NOW - 2 * DAY, 0), r(NOW - 3 * DAY, 1), r(NOW + DAY, 2), r(NOW + 2 * DAY, 3), r(NOW + 3 * DAY, 2));
     expect(w.service.checkOutcomes()).toEqual([]); // the week after is not over
     now = NOW + 8 * DAY;
     const worse = w.service.checkOutcomes();
-    expect(worse).toEqual([expect.objectContaining({ changeId: id, kind: 'agent', check: expect.objectContaining({ verdict: 'worse', nBefore: 3, nAfter: 3 }) })]);
+    expect(worse).toEqual([expect.objectContaining({ changeId: id, kind: 'skill', check: expect.objectContaining({ verdict: 'worse', nBefore: 3, nAfter: 3 }) })]);
     expect(w.service.checkOutcomes()).toEqual([]); // checked once
     // the revert card's approval is the change log's Annulla
     w.service.applyResearch(card({ kind: 'revert', revert: worse[0]! }));
     expect(w.service.changes().find(c => c.id === id)).toMatchObject({ canRollback: false });
-    expect(fs.existsSync(path.join(w.brain, 'rules/lessons.md'))).toBe(false); // it created the file: Annulla takes it away
-  });
-  it('a candidate brain keeps every member\'s criterion; each is checked and a worse one offers the undo', () => {
-    const DAY = 86_400_000;
-    let now = NOW;
-    const runs: AgentRun[] = [];
-    const w = world({ runs });
-    (w.service as unknown as { d: { now: () => number } }).d.now = () => now;
-    const id = w.service.applyCandidate({ kind: 'rule', summary: 'Versione candidata', reason: 'r', evidence: [], target: 'candidate:bc-1',
-      successes: [{ metric: 'skill-used', skill: 'nessuna', n: 1 }, { metric: 'fewer-corrections', text: 'Riuscito se…' }] }, [{ file: path.join(w.brain, 'rules/x.md'), text: '- una regola\n' }], []);
-    expect(w.service.changes().find(c => c.id === id)).toMatchObject({ successes: [{ metric: 'skill-used' }, { metric: 'fewer-corrections' }] });
-    const r = (end: number, k: number): AgentRun => ({ runId: `r${end}`, chatId: 'c', agentId: DEV, goal: 'g', startedAt: end - 1000, endedAt: end, corrections: { tagged: k, afterReport: 0 } } as AgentRun);
-    runs.push(r(NOW - DAY, 0), r(NOW - 2 * DAY, 0), r(NOW - 3 * DAY, 1), r(NOW + DAY, 2), r(NOW + 2 * DAY, 3), r(NOW + 3 * DAY, 2));
-    now = NOW + 8 * DAY;
-    const worse = w.service.checkOutcomes();
-    // the first criterion (the skill never used, a busy week) is worse already: its card carries that criterion
-    expect(worse).toEqual([expect.objectContaining({ changeId: id, criterion: expect.objectContaining({ metric: 'skill-used' }), check: expect.objectContaining({ verdict: 'worse' }) })]);
-    expect(w.service.changes().find(c => c.id === id)!.successChecks).toHaveLength(2);
-    expect(changeCriteria({ success: { metric: 'fewer-corrections' } })).toEqual([{ metric: 'fewer-corrections' }]);
+    expect(fs.existsSync(path.join(w.brain, '.agents/skills/test-prima/SKILL.md'))).toBe(false); // it created the skill: Annulla takes it away
   });
 });
 

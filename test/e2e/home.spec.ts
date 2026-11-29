@@ -18,7 +18,7 @@ for (const lang of ['it', 'en']) test(`Home is the default Grindhouse and keeps 
     await shot(page, `home-${lang}`);
     await expect(page.getByTestId('nav-home')).toHaveAttribute('aria-label', 'Grindhouse');
     await expect(page.getByTestId('nav-workspace')).toHaveCount(0);
-    // Agenti is in the Brain group (ADR 0077), Andamento (Costi, Qualità… as tabs, ADR 0202) in its group; Confronto
+    // Agenti is in the Brain group (ADR 0077), Andamento (Manutenzione and Qualità as tabs, ADR 0379) in its group; Confronto
     // (ADR 0201) and Idee (ADR 0340) are gone
     await page.getByTestId('nav-menu-btn').click(); // the pages sit in the rail's ☰ menu (ADR 0366)
     for (const id of ['agenti', 'andamento']) await expect(page.getByTestId(`nav-${id}`)).toBeVisible();
