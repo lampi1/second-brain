@@ -1,14 +1,14 @@
 // The Orchestrator column's restyled parts (ADR 0367), rendered: a result is one thin row (head, title, one-line
 // outcome, ›) folded by default; «Finito quello che aspettavi» for a waited result; the credentials card shows the mask
-// and no value before main answers; «Stai aspettando» chips are a dot and coloured text; the command card is one line
+// and no value before main answers (the «Stai aspettando» row is gone, ADR 0375: the topic tabs say it); the command card is one line
 // of head, one mono line with Copia, one sentence and Esegui / No; a yes/no card has Sì / No / «Cosa cambia?»; the
-// user's bubble keeps his words and the estimate is a closed chip under it.
+// user's bubble keeps his words and never draws the estimate (ADR 0375).
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import type { ChatItem, ChatSummary, PendingRequest } from '../../src/shared/contract';
+import type { ChatItem, PendingRequest } from '../../src/shared/contract';
 
 const state = { chats: {} as Record<string, unknown>, items: {}, pending: [] };
 vi.mock('../../src/renderer/sb', () => ({ sb: { invoke: vi.fn(() => Promise.resolve(null)) } }));
@@ -18,7 +18,6 @@ vi.mock('../../src/renderer/components/AgentAvatar', () => ({ AgentAvatar: () =>
 vi.mock('../../src/renderer/brain/components/ui', () => ({ copyText: vi.fn(() => Promise.resolve(true)) }));
 import { ResultRow, resultRowOf } from '../../src/renderer/components/ResultRow';
 import { CredentialCard } from '../../src/renderer/components/CredentialCard';
-import { WaitingChips } from '../../src/renderer/components/WaitingRow';
 import { CommandCard, QuestionCard, commandHead } from '../../src/renderer/components/OrchAskCard';
 import { credentialCardItem } from '../../src/main/appctl/credential-card-tool';
 
@@ -66,24 +65,10 @@ describe('the credentials card', () => {
   });
 });
 
-describe('«Stai aspettando»', () => {
-  it('is a dot or a ✓ and coloured text per chat, never a box', () => {
-    const chats = [
-      { id: 'a', title: 'Controllo DB di test', state: 'idle', pending: 0, userWait: { since: 1, doneAt: 2 } },
-      { id: 'b', title: 'Refactoring', state: 'running', pending: 0, userWait: { since: 1 }, plan: { steps: [{ state: 'done' }, { state: 'todo' }] } },
-    ] as unknown as ChatSummary[];
-    const out = html(createElement(WaitingChips, { chats }));
-    expect(out).toContain('Stai aspettando');
-    expect(out).toContain('oc-t-done');
-    expect(out).toContain('✓');
-    expect(out).toContain('· finito');
-    expect(out).toContain('· passo 1 di 2');
-    expect(html(createElement(WaitingChips, { chats: [] }))).toBe('');
-  });
-  it('the header\'s state word has no box either (owner, 2026-11-27)', () => {
+describe('the header\'s state word', () => {
+  it('has no box (owner, 2026-11-27)', () => {
     const css = readFileSync(path.resolve('src/renderer/styles/orch-chat.css'), 'utf8');
     expect(css).toMatch(/\.pill\[data-testid="orchestrator-state"\] \{[^}]*background: none/);
-    expect(css).toMatch(/\.oc-wchip \{[^}]*background: none/);
   });
 });
 

@@ -154,7 +154,7 @@ export const reqKey = (r: Pick<PendingRequest, 'chatId' | 'id'>) => `${r.chatId}
 
 // ---------------------------------------------------------------- places, history, links
 
-const samePlace = (a: Place | undefined, b: Place) => !!a && a.page === b.page && (a.arg ?? null) === (b.arg ?? null) && (a.element ?? null) === (b.element ?? null);
+const samePlace = (a: Place | undefined, b: Place) => !!a && a.page === b.page && (a.arg ?? null) === (b.arg ?? null) && (a.element ?? null) === (b.element ?? null) && (a.chat ?? null) === (b.chat ?? null);
 
 /** A brain target ("esplora/now.md", "costi/30", "mappa/tutto") or a page id → a place. */
 export function placeOf(target: string): Place | null {
@@ -238,16 +238,40 @@ export function reveal(element: string): void {
   highlight(element);
 }
 
+/** The chat open on the Grindhouse became `chat` (null = the strips): a place of its own in the back/forward history
+ *  (ADR 0375), pushed only while the Grindhouse is the page on screen and only when it differs from where we are (a
+ *  step back or forward that shows it again pushes nothing). Called by AgentStrips.tsx. */
+export function noteOpenChat(chat: string | null): void {
+  const u = ui.get();
+  if (u.page !== 'home' || u.map) return;
+  const here = u.history[u.hist];
+  if (here?.page === 'home' && (here.chat ?? null) === chat) return;
+  const target: Place = { page: 'home', ...(chat ? { chat } : {}) };
+  ui.set(s => {
+    const history = [...s.history.slice(0, s.hist + 1), target].slice(-50);
+    return { ...s, history, hist: history.length - 1 };
+  });
+}
+
+/** Show a place of the history: its page, and on the Grindhouse the chat it had open (or the strips). */
+function showPlace(p: Place): void {
+  go(p, { push: false });
+  if (p.page !== 'home') return;
+  const want = p.chat ?? null, open = ui.get().prefs.chatExpanded;
+  for (const [id, on] of Object.entries(open)) if (on && id !== want) setChatExpanded(id, false);
+  if (want && app.get().chats[want] && !app.get().chats[want]!.closedAt) setChatExpanded(want, true);
+}
+
 export function back(): void {
   if (ui.get().hist <= 0) return;
   ui.set(s => ({ ...s, hist: s.hist - 1 }));
-  go(ui.get().history[ui.get().hist]!, { push: false });
+  showPlace(ui.get().history[ui.get().hist]!);
 }
 export function forward(): void {
   const u = ui.get();
   if (u.hist >= u.history.length - 1) return;
   ui.set(s => ({ ...s, hist: s.hist + 1 }));
-  go(ui.get().history[ui.get().hist]!, { push: false });
+  showPlace(ui.get().history[ui.get().hist]!);
 }
 
 /** The recent distinct places, newest first (palette "Recenti"). */

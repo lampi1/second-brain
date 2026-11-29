@@ -261,7 +261,8 @@ describe('the Orchestrator\'s topics in the chat manager', () => {
     const gate = new Promise<void>(r => { open = r; });
     let answer = 'NEW: Restyle';
     const store = new OrchestratorTopicStore(null);
-    const f = fixture({ store, closeGate: gate, classify: async () => answer });
+    // a new topic is named by the light model too (ADR 0375): the first one keeps the name the rules gave it
+    const f = fixture({ store, closeGate: gate, classify: async (_s: string, p: string) => p.includes('air-mcp-test') ? 'NEW: Air-mcp-test 401' : answer });
     const o = await f.m.create({ harness: 'opencode', cwd: f.cwd, orchestrator: true, prompt: 'controlla perché air-mcp-test risponde 401' });
     const air = own(f.m, o.id)[0]!.topic!;
     f.setContext(ROLLOVER_POLICY.acp!.budget + 1);

@@ -1,7 +1,7 @@
 # ADR 0366 · The Grindhouse becomes strips grouped by Strategist; a quieter, dark-only shell
 
 Date: 2026-11-27 · Status: accepted (owner, restyle mockup `restyle-2026-11-27/nuova-ui.html`: «mi piace moltissimo solo
-gli angoli un pelino più arrotondati», issue #491) · Supersedes: ADR 0311, 0312, 0313 and 0353 (the benches, the
+gli angoli un pelino più arrotondati», issue #491); partly superseded by ADR 0375 (the strip's flex row and plan dots, the open chat's team tabs) · Supersedes: ADR 0311, 0312, 0313 and 0353 (the benches, the
 workshop picture, the helpers at the bench) · Amends: ADR 0075 (a start on the new version is no banner any more)
 
 Closes #491

@@ -26,7 +26,8 @@ export const placeLabel = (p: Place): string => {const file=p.page==='file'||p.p
 /** A place in the app: a brain page (the Grindhouse, 'home', holds the agents) or the full-screen map. `arg` is what the page shows inside
  *  ("esplora" → a file, "costi" → a period; "mappa" → "tutto", "flat" or a piece to focus); `element` = what to
  *  highlight there (a chat or tab strip in the Grindhouse). */
-export interface Place { page: 'mappa' | 'esplora' | BrainPageId; arg?: string | null; element?: string | null }
+/** chat = the chat open on the Grindhouse ('home') in place of the strips (ADR 0375: back and forward go through it) */
+export interface Place { page: 'mappa' | 'esplora' | BrainPageId; arg?: string | null; element?: string | null; chat?: string | null }
 
 /** What an agent window shows (ADR 0287): its chat, chat and browser side by side, or the browser with the input. */
 export type AgentView = 'chat' | 'split' | 'browser';

@@ -19,6 +19,7 @@ export const IconStop = (p: P) => <Svg {...p}><rect x="6.5" y="6.5" width="11" h
 export const IconMaximize = (p: P) => <Svg {...p}><path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5" /></Svg>;
 export const IconMinimize = (p: P) => <Svg {...p}><path d="M4 14h6v6M20 10h-6V4M10 14l-6.5 6.5M14 10l6.5-6.5" /></Svg>;
 export const IconMore = (p: P) => <Svg {...p}><circle cx="5.5" cy="12" r="1.3" fill="currentColor" /><circle cx="12" cy="12" r="1.3" fill="currentColor" /><circle cx="18.5" cy="12" r="1.3" fill="currentColor" /></Svg>;
+export const IconChevronLeft = (p: P) => <Svg {...p}><path d="m14.5 6-6 6 6 6" /></Svg>;
 export const IconChevronRight = (p: P) => <Svg {...p}><path d="m9.5 6 6 6-6 6" /></Svg>;
 export const IconChevronDown = (p: P) => <Svg {...p}><path d="m6 9.5 6 6 6-6" /></Svg>;
 export const IconCheck = (p: P) => <Svg {...p}><path d="m5 12.5 4.5 4.5L19 7.5" /></Svg>;

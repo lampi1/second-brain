@@ -260,9 +260,11 @@ export const ChatTile = memo(function ChatTile({ chatId, index, focus, embedded,
         {/* a finished plan stays on its row only when its result is not the planned one (blocked or partial) */}
         {(row !== 'done' || planOutcome(chat.plan)) && <PlanDots id={chatId} plan={chat.plan} />}
         {/* the engine's own sub-agents as a count (their details in the ⓘ), a permission mode other than the default */}
-        <SubCount id={chatId} agents={chat.agentChildren} />
-        {perm && <span className="th-badge gs-perm" data-testid={`strip-perm-${chatId}`}>{perm}</span>}
-        {longContext && row !== 'done' && <ContextMeter chat={chat} warn={warn} />}
+        <span className="gs-extra">
+          <SubCount id={chatId} agents={chat.agentChildren} />
+          {perm && <span className="th-badge gs-perm" data-testid={`strip-perm-${chatId}`}>{perm}</span>}
+          {longContext && row !== 'done' && <ContextMeter chat={chat} warn={warn} />}
+        </span>
         <span className="gs-state">{stateEl}</span>
         <span className="gs-meta"><StripMeta chat={chat} workMs={work} figures /></span>
         <GrindInfo chat={chat} />

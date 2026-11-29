@@ -1,6 +1,7 @@
 // The Orchestrator's topics on disk and at run time (ADR 0369): topics, the topic of each message found again after a
 // restart by its text and time, chats joining a topic, an unreadable file never overwritten; the service's rules,
-// the lightest model only when unsure (its move never undoes the user's own), and the user's move.
+// the lightest model only when unsure (its move never undoes the user's own), and the user's move; ADR 0375: every new
+// topic gets a clear name from the lightest model, a name already taken makes two topics one, old ones are named once.
 import fs from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OrchestratorTopicStore, TOPIC_OPEN_MS, textKey } from '../../../src/main/agents/orchestrator-topic-store';
@@ -155,6 +156,52 @@ describe('the topic service', () => {
     await new Promise(r => setImmediate(r));
     expect(none).toEqual([]);
     expect(emitted.length).toBeGreaterThan(3);
+  });
+
+  it('names a new topic clearly; a name already taken makes the two one; the items follow (ADR 0375)', async () => {
+    const store = new OrchestratorTopicStore(null, () => NOW);
+    let answer = 'NEW: Air su Linux · prestazioni';
+    const classify = vi.fn(async () => answer);
+    const renames: [string, string][] = [];
+    const svc = new OrchestratorTopicService({ store, classify, now: () => NOW });
+    svc.setRenamed((from, to) => renames.push([from, to]));
+    const moved: string[] = [];
+    // no open topic yet: still named by the model, never left as the message's first words
+    const a = svc.assign('o', 'E secondo te in performance ne guadagnamo o peggioriamo andando su linux?', NOW, world, t => moved.push(t));
+    expect(a.by).toBe('new');
+    await new Promise(r => setImmediate(r));
+    expect(store.openLabels()).toEqual(['Air su Linux · prestazioni']);
+    expect(renames).toEqual([[a.topic, 'Air su Linux · prestazioni']]);
+    expect(store.recall('E secondo te in performance ne guadagnamo o peggioriamo andando su linux?', NOW)?.topic).toBe('Air su Linux · prestazioni');
+    expect(moved).toEqual([]);
+    // the model names a second subject with the same name: one topic
+    const b = svc.assign('o', 'quanto costa un nodo di test per misurarlo', NOW + 1, { ...world, items: [] }, t => moved.push(t));
+    await new Promise(r => setImmediate(r));
+    expect(store.openLabels()).toEqual(['Air su Linux · prestazioni']);
+    expect(renames.at(-1)).toEqual([b.topic, 'Air su Linux · prestazioni']);
+    // a named topic is never renamed again by the app; the user's own tag is his name
+    answer = 'NEW: Altro nome';
+    svc.assign('o', '#Fatture ottobre manda il riepilogo', NOW + 2, world, t => moved.push(t));
+    await new Promise(r => setImmediate(r));
+    expect(store.rename('Fatture ottobre', 'Altro')).toBeNull();
+    expect(store.unnamed()).toEqual([]);
+  });
+
+  it('names the old first-words topics once, from their gist', async () => {
+    const store = new OrchestratorTopicStore(null, () => NOW);
+    store.touch('Secondo performance guadagnamo', NOW, 'e secondo te in performance ne guadagnamo su linux?', 'provisional');
+    store.mark('e secondo te in performance ne guadagnamo su linux?', NOW, 'Secondo performance guadagnamo', 'new', 'u1');
+    store.touch('Fatture', NOW, 'le fatture', 'user');
+    const classify = vi.fn(async () => '«Air su Linux · prestazioni»');
+    const svc = new OrchestratorTopicService({ store, classify, now: () => NOW });
+    const renames: [string, string][] = [];
+    svc.setRenamed((from, to) => renames.push([from, to]));
+    expect(await svc.nameOld('o')).toBe(1);
+    expect(classify).toHaveBeenCalledTimes(1);
+    expect(renames).toEqual([['Secondo performance guadagnamo', 'Air su Linux · prestazioni']]);
+    expect(store.recall('x', NOW, 'u1')?.topic).toBe('Air su Linux · prestazioni');
+    expect(await svc.nameOld('o')).toBe(0);
+    expect(classify).toHaveBeenCalledTimes(1);
   });
 
   it('tags a chat\'s mail and results with that chat\'s topic, replies with the turn\'s, his old messages by their mark', () => {

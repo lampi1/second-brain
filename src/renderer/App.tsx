@@ -211,11 +211,21 @@ function PageFrame({ id }: { id: (typeof BRAIN_PAGES)[number]['id'] }) {
   );
 }
 
+/** The mouse's side buttons go back and forward like a browser (ADR 0375, the owner 2026-11-29: «come faccio già nel
+ *  browser da tutta la vita»): button 3 back, 4 forward, on release; the press is swallowed so nothing else takes it. */
+function onSideButton(e: MouseEvent): void {
+  if (e.button !== 3 && e.button !== 4) return;
+  e.preventDefault();
+  if (e.type === 'mouseup') { if (e.button === 3) back(); else forward(); }
+}
+
 export function App() {
   useEffect(() => {
     window.addEventListener('keydown', onKey);
     window.addEventListener('paste', onPaste);
-    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('paste', onPaste); };
+    window.addEventListener('mousedown', onSideButton);
+    window.addEventListener('mouseup', onSideButton);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('paste', onPaste); window.removeEventListener('mousedown', onSideButton); window.removeEventListener('mouseup', onSideButton); };
   }, []);
   useHighlight();
   useBrainToastRelay();

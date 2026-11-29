@@ -1,5 +1,5 @@
 // The parts of a Grindhouse strip (ADR 0366, issue #491) that ChatTile.tsx puts on its closed row: a Strategist's plan
-// as one small dot per step and «n/m» (PlanDots), the engine's own sub-agents as a small count (SubCount), and the ⓘ
+// as one thin bar of steps with its percentage and «n/m» (PlanDots, ADR 0375), the engine's own sub-agents as a small count (SubCount), and the ⓘ
 // that holds what the row no longer shows (GrindInfo): the model and effort, the estimate from similar jobs, the skills
 // it used (no more chips on the row), its project and each sub-agent with what it does. The ⓘ opens under the pointer
 // or the keyboard focus (agent-strips.css .gs-info); Enter or Space pins it open, Esc closes it, a click on it never
@@ -88,15 +88,17 @@ export function planOutcome(plan: StrategyPlan | undefined): 'tree.plan.blocked'
   return plan.steps.some(s => s.state === 'partial') ? 'tree.plan.partial' : null;
 }
 
-/** A plan with steps: one dot per step (done green, the one under way accent, a blocked one amber, the rest empty),
- *  «done/total» and the outcome when a step is blocked or partial (planOutcome), with a progress bar for screen
- *  readers. Nothing while it still asks or has no step. */
+/** A plan with steps (ADR 0375, owner's pick 2B): one thin bar over the row's width, a segment per step (done green, the
+ *  one under way accent, a blocked one amber, the rest empty), the percentage done, «done/total» and the outcome when a
+ *  step is blocked or partial (planOutcome), with a progress bar for screen readers. Nothing while it still asks or has
+ *  no step. */
 export function PlanDots({ id, plan }: { id: string; plan: StrategyPlan | undefined }) {
   if (!plan || !plan.steps.length || plan.phase === 'asking' || plan.phase === 'revising') return null;
   const { done, total } = planCount(plan);
   const note = planOutcome(plan);
   return <span className="gs-plan" data-testid={`plan-${id}`} data-phase={plan.phase}>
     <span className="gs-steps" aria-hidden="true">{plan.steps.map((s, i) => <i key={i} className={`is-${s.state}`} />)}</span>
+    <b className="gs-pct" data-testid={`plan-pct-${id}`} aria-hidden="true">{total ? Math.round((done / total) * 100) : 0}%</b>
     <small data-testid={`plan-percent-${id}`} aria-hidden="true">{done}/{total}</small>
     {note && <small className="gs-plan-note" data-testid={`plan-note-${id}`}>{t(note)}</small>}
     <span className="sr-only" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label={t('tree.plan.progress', { done, total })} />

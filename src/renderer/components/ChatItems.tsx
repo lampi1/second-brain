@@ -12,14 +12,14 @@
 // behind one "Ragionamento" row, and an emoji-only reply sticks to the user's bubble as a reaction (lib/chat-view.ts); a "sta scrivendo… / sta pensando…" line follows the turn; the list follows the bottom ONLY when the
 // user is already there (scrolled up to read, it never jumps: a "nuove righe" pill appears instead). ADR 0367: a result
 // from another agent is one thin row (ResultRow.tsx), a credentials card draws CredentialCard.tsx, and the app's routing
-// estimate is a closed chip under the user's bubble, never in his words. Used by ChatTile and OrchestratorTile.
+// estimate is never drawn: not in his words, not under them (ADR 0375). Used by ChatTile and OrchestratorTile.
 import { readToolOutput, toolOutputLoader } from '../lib/tool-output';
 import { sb } from '../sb';
 import { t as auditText } from '../i18n';
 import {useFollowBottom} from '../lib/use-follow-bottom';
 import '../styles/follow-bottom.css';
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { ChatItem, EstimateMeta, FileDiff } from '@shared/contract';
+import type { ChatItem, FileDiff } from '@shared/contract';
 import { splitEstimate } from '@shared/task-estimate';
 import { ResultRow } from './ResultRow';
 import { CredentialCard } from './CredentialCard';
@@ -320,18 +320,6 @@ function CorrectionBubble({ quote, fix }: { quote: string; fix: string }) {
   );
 }
 
-/** The app's routing estimate under the user's bubble: a small closed chip; a click shows its line (ADR 0367). */
-function EstimateChip({ estimate }: { estimate: EstimateMeta }) {
-  const [open, setOpen] = useState(false);
-  const known = (['self', 'one-agent', 'tree'] as const).find(p => p === estimate.path);
-  const what = known ? t(`chat.estimate.path.${known}`) : estimate.path;
-  return (
-    <button type="button" className={`oc-est${open ? ' oc-open' : ''}`} onClick={() => setOpen(o => !o)} aria-expanded={open} title={t('chat.estimate.tip')} data-testid="msg-estimate">
-      {t('chat.estimate.chip', { what })}{open && estimate.why ? <span className="oc-est-why"> · {estimate.why}</span> : null}
-    </button>
-  );
-}
-
 function ReplyButton({ text }: { text: string }) {
   const chatId = useContext(ChatIdCtx);
   const readOnly = useContext(ReadOnlyCtx);
@@ -355,8 +343,9 @@ export const Item = memo(function Item({ item, beforeAsk, refs, marks, reaction 
       if (f && !item.thumbs?.length && !item.images) return <ForeignMsg item={item} f={f} />;
       // "Strategist" (or an older "Nuova chat"): the line for the Orchestrator is hidden, a badge says it; an older
       // "Veloce" line is only hidden (ADR 0201)
-      // the app's estimate is metadata, never the user's words (ADR 0367): an older or echoed item still has the line
-      const est = item.from ? { text: item.text } : item.estimate ? { text: item.text, estimate: item.estimate } : splitEstimate(item.text);
+      // the app's estimate is metadata, never the user's words and never drawn under them (owner 2026-11-29): an older or
+      // echoed item still has the line, taken out here
+      const est = item.from || item.estimate ? { text: item.text } : splitEstimate(item.text);
       const nc = item.from ? null : splitMode(est.text);
       // notes riding on the user's message (Mandato / Copiato / Non serve): a muted line under the bubble
       const own = item.from ? { text: withoutLabel(item.text), notes: [] } : splitNotes(nc?.text ?? est.text);
@@ -374,7 +363,6 @@ export const Item = memo(function Item({ item, beforeAsk, refs, marks, reaction 
         {nc?.mode && <div className="msg-newchat" data-testid={`item-${item.id}-mode`} data-tip={t(`chat.items.modeTip.${nc.mode}`)}>{nc.mode === 'plan' ? <IconBranch size={11} /> : nc.mode === 'fast' ? <IconBolt size={11} /> : <IconPlus size={11} />}{t(`chat.mode.${nc.mode}`)}</div>}
         {(item.topic || tagged) && <TopicChip chatId={chipChat} itemId={item.id} topic={item.topic ?? tagged!.topic} testid={`item-${item.id}-topic`} />}
         {fix ? <CorrectionBubble quote={fix.quote} fix={fix.fix} /> : bodyText && <div className="bubble">{bodyText}</div>}
-        {est.estimate && <EstimateChip estimate={est.estimate} />}
         {!fix && bodyText && <ReplyButton text={text} />}
         {reaction && <div className="msg-react" data-testid={`item-${item.id}-reaction`} data-reaction="">{reaction}</div>}
         {own.notes.length > 0 && <div className="msg-notes" data-testid={`item-${item.id}-notes`} title={own.notes.join('\n')}><IconCheck size={11} /> {own.notes.join(' · ')}</div>}

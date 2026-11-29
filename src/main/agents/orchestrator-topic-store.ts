@@ -19,7 +19,9 @@ const RECALL_MS = 5 * 60_000;
 
 /** provisional = opened by the app's guess (a new subject the rules named, a new label of the light model), never by
  *  the user: only such a topic may be dropped once no message is filed under it (dropIfEmpty) */
-interface StoredTopic { label: string; createdAt: number; lastAt: number; chatIds: string[]; gist?: string; provisional?: true }
+/** named = its label is a name the light model or the user gave (never the message's first words): never renamed again
+ *  by the app (ADR 0375) */
+interface StoredTopic { label: string; createdAt: number; lastAt: number; chatIds: string[]; gist?: string; provisional?: true; named?: true }
 /** One message's topic: the fingerprint of its text, its time, the topic, how it was chosen, and the id of the item it
  *  was given to (two equal messages a minute apart, «sì» and «sì», keep a mark each). */
 interface Mark { key: string; at: number; topic: string; by: TopicSource; id?: string }
@@ -42,7 +44,7 @@ function readStored(value: unknown): Stored {
     const r = t as Record<string, unknown>, label = cleanTopic(String(r?.label ?? '')), createdAt = num(r?.createdAt), lastAt = num(r?.lastAt);
     if (!label || createdAt === null || lastAt === null) return [];
     const chatIds = Array.isArray(r.chatIds) ? r.chatIds.filter((c): c is string => typeof c === 'string' && c.length <= 100).slice(-50) : [];
-    return [{ label, createdAt, lastAt, chatIds, ...(typeof r.gist === 'string' ? { gist: r.gist.slice(0, GIST) } : {}), ...(r.provisional === true ? { provisional: true as const } : {}) }];
+    return [{ label, createdAt, lastAt, chatIds, ...(typeof r.gist === 'string' ? { gist: r.gist.slice(0, GIST) } : {}), ...(r.provisional === true ? { provisional: true as const } : {}), ...(r.named === true ? { named: true as const } : {}) }];
   }).slice(-MAX_TOPICS) : [];
   const marks = Array.isArray(o.marks) ? o.marks.flatMap((m): Mark[] => {
     const r = m as Record<string, unknown>, at = num(r?.at), topic = cleanTopic(String(r?.topic ?? ''));
@@ -95,10 +97,10 @@ export class OrchestratorTopicStore {
     if (!clean) throw new Error('Argomento non valido.');
     let t = this.find(clean);
     if (!t) {
-      t = { label: clean, createdAt: at, lastAt: at, chatIds: [], ...(origin === 'provisional' ? { provisional: true as const } : {}) };
+      t = { label: clean, createdAt: at, lastAt: at, chatIds: [], ...(origin === 'provisional' ? { provisional: true as const } : origin === 'user' ? { named: true as const } : {}) };
       this.data.topics.push(t);
       if (this.data.topics.length > MAX_TOPICS) this.data.topics.sort((a, b) => a.lastAt - b.lastAt).splice(0, this.data.topics.length - MAX_TOPICS);
-    } else if (origin === 'user') delete t.provisional;
+    } else if (origin === 'user') { delete t.provisional; t.named = true; }
     t.lastAt = Math.max(t.lastAt, at);
     if (gist) t.gist = gist.replace(/\s+/g, ' ').trim().slice(0, GIST);
     this.save();
@@ -154,6 +156,39 @@ export class OrchestratorTopicStore {
     this.data.topics.splice(i, 1);
     this.save();
     return true;
+  }
+
+  /** The topics the app named from the message's first words (ADR 0369) and nobody named since: the open ones, most
+   *  recent first, with their gist (what the light model names them from, ADR 0375). */
+  unnamed(max = 8): { label: string; gist: string }[] {
+    const now = this.now();
+    return [...this.data.topics].filter(t => t.provisional && !t.named && t.gist && now - t.lastAt <= TOPIC_OPEN_MS)
+      .sort((a, b) => b.lastAt - a.lastAt).slice(0, max).map(t => ({ label: t.label, gist: t.gist! }));
+  }
+
+  /** A topic gets a clear name (ADR 0375): its label, its messages' marks and its chats move to `to`. When `to` is
+   *  already another topic the two become one (the older times, the chats of both, the newer gist). A topic the user
+   *  named or opened himself is never renamed by the app. Returns the label it now has (null = unknown or refused). */
+  rename(from: string, to: string): string | null {
+    const t = this.find(from), clean = cleanTopic(to);
+    if (!t || !clean) return null;
+    if (sameTopic(t.label, clean)) { if (t.label !== clean) t.label = clean; t.named = true; this.save(); return t.label; }
+    if (!t.provisional) return null;
+    const into = this.find(clean);
+    if (into) {
+      into.createdAt = Math.min(into.createdAt, t.createdAt);
+      if (t.lastAt > into.lastAt) { into.lastAt = t.lastAt; if (t.gist) into.gist = t.gist; }
+      into.chatIds = [...new Set([...into.chatIds, ...t.chatIds])].slice(-50);
+      this.data.topics.splice(this.data.topics.indexOf(t), 1);
+    } else {
+      t.label = clean;
+      t.named = true;
+    }
+    const label = into?.label ?? clean;
+    for (const m of this.data.marks) if (sameTopic(m.topic, from)) m.topic = label;
+    for (const [id, c] of Object.entries(this.data.chats)) if (sameTopic(c, from)) this.data.chats[id] = label;
+    this.save();
+    return label;
   }
 
   /** A chat (and its plan) belongs to this topic from now on. */

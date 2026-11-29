@@ -252,25 +252,39 @@
 .grind-team.has-kids > .agent-pane > .agent-pane-content > .chat-tile.is-strip { border-bottom:1px solid var(--border); border-radius:var(--r-l) var(--r-l) 0 0; }
 .grind .chat-tile.is-strip { border:0; border-radius:var(--r-l); background:transparent; overflow:visible; }
 .grind .chat-tile.is-strip:hover, .grind .chat-tile.is-strip:focus-within, .grind .chat-tile.is-strip.focused { background:var(--surface-2); }
-/* the row: person, title over «Role · what it does now», plan dots, state, time · cost, ⓘ; controls over the figures on hover */
-.chat-tile.is-strip > .tile-head.gs-row { position:relative; display:flex; flex-direction:row; align-items:center; text-align:left; gap:10px; min-width:0; min-height:60px; padding:2px 10px 2px 8px; border-bottom:0; }
-.gs-row > .strip-face { flex:none; display:inline-flex; align-items:flex-end; }
-.gs-txt { flex:1 1 0; min-width:0; display:flex; flex-direction:column; line-height:1.3; }
+/* the row: person, title over «Role · what it does now», extras, state, time · cost, ⓘ, the plan under it; controls over the figures on hover */
+/* one grid at every width (ADR 0375, the owner 2026-11-29: «qualcosa di pulito e standard per ogni dimensione»): fixed
+   columns that never overlap; a plan is a thin bar on a second line over the row's width. Narrower (the page's own width,
+   .agent-strips is the container): the extras and the cost leave first, then the row becomes a two-line list row. */
+.chat-tile.is-strip > .tile-head.gs-row { position:relative; display:grid; grid-template-columns:auto minmax(0,1fr) auto 120px 136px 18px; grid-template-areas:"face txt extra state meta info" "face plan plan plan plan plan";
+  align-items:center; text-align:left; column-gap:12px; row-gap:0; min-width:0; min-height:60px; padding:4px 10px 4px 8px; border-bottom:0; }
+.gs-row > .strip-face { grid-area:face; display:inline-flex; align-items:flex-end; align-self:center; }
+.gs-row > .gs-txt { grid-area:txt; }
+.gs-row > .gs-extra { grid-area:extra; display:inline-flex; align-items:center; gap:8px; min-width:0; }
+.gs-row > .gs-extra:empty { display:none; }
+.gs-row > .gs-state { grid-area:state; }
+.gs-row > .gs-meta { grid-area:meta; }
+.gs-row > .gs-info { grid-area:info; }
+.gs-row > .gs-plan { grid-area:plan; margin:4px 0 2px; }
+.gs-txt { min-width:0; display:flex; flex-direction:column; line-height:1.3; }
 .gs-txt > .th-title { flex:none; max-width:100%; margin:0; font-size:13.5px; font-weight:600; color:var(--text); overflow:hidden; }
 .gs-now { display:flex; min-width:0; font-size:12px; color:var(--text-2); white-space:nowrap; overflow:hidden; }
 .gs-now > .gs-role { flex:none; color:var(--text-2); }
 .gs-now > .gs-role + .chat-strip-line:not(:empty)::before { content:" · "; color:var(--text-3); white-space:pre; }
 .chat-tile.is-strip .gs-now > .chat-strip-line { flex:1 1 0; min-width:0; display:block; padding:0; overflow:hidden; text-overflow:ellipsis; color:var(--text-2); font-size:12px; }
 .gs-now .typing { padding:0; font-size:12px; color:var(--text-2); }
-.gs-plan { flex:none; display:inline-flex; align-items:center; gap:6px; color:var(--text-3); font-size:11px; font-variant-numeric:tabular-nums; }
-.gs-plan > .gs-plan-note { color:var(--amber); }
-.gs-steps { display:inline-flex; gap:3px; }
-.gs-steps > i { width:7px; height:7px; border-radius:50%; background:var(--border-3); }
+.gs-plan { min-width:0; display:flex; align-items:center; gap:10px; color:var(--text-3); font-size:11px; font-variant-numeric:tabular-nums; }
+.gs-plan > .gs-plan-note { color:var(--amber); white-space:nowrap; }
+.gs-plan > small { white-space:nowrap; }
+.gs-pct { flex:none; color:var(--text); font:600 12.5px var(--font); font-variant-numeric:tabular-nums; }
+/* the plan's steps (owner's pick 2B): one thin bar, a segment per step */
+.gs-steps { flex:1 1 auto; min-width:0; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:2px; }
+.gs-steps > i { height:4px; min-width:2px; border-radius:1px; background:var(--border-3); }
 .gs-steps > i.is-done { background:var(--green); }
 .gs-steps > i.is-now, .gs-steps > i.is-check { background:var(--accent); }
 .gs-steps > i.is-blocked, .gs-steps > i.is-partial { background:var(--amber); }
 .gs-steps > i.is-cancelled { background:transparent; box-shadow:inset 0 0 0 1px var(--border-3); }
-.gs-state { flex:none; display:inline-flex; min-width:88px; }
+.gs-state { display:inline-flex; min-width:0; overflow:hidden; }
 /* a state: a dot and coloured words on the strip itself (the owner, 2026-11-27: no box, no padding, as «Finita») */
 .gs-state :is(.pill, .strip-state, .strip-wait) { height:auto; padding:0; border:0; border-radius:0; background:none; box-shadow:none; font-size:11.5px; font-weight:600; gap:6px; }
 .gs-state .strip-state::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
@@ -278,7 +292,10 @@
 .gs-state .strip-state.tone-off { color:var(--text-3); }
 .gs-state .strip-wait { color:var(--amber); cursor:pointer; }
 .gs-state .strip-wait:hover { text-decoration:underline; text-underline-offset:2px; }
-.gs-meta { flex:none; display:inline-flex; justify-content:flex-end; width:136px; font:11.5px var(--mono); color:var(--text-3); white-space:nowrap; }
+.gs-meta { display:inline-flex; justify-content:flex-end; min-width:0; overflow:hidden; font:11.5px var(--mono); color:var(--text-3); white-space:nowrap; }
+/* a lead strip (a Strategist's, a chat alone): its title and its time first */
+.grind-team > .agent-pane .gs-txt > .th-title { font-size:14.5px; }
+.grind-team > .agent-pane .gs-meta .strip-meta > span:first-child { color:var(--text); font:600 12.5px var(--font); font-variant-numeric:tabular-nums; }
 .gs-meta .strip-meta { display:inline-flex; gap:6px; height:auto; padding:0; border:0; background:none; font:inherit; color:var(--text-3); }
 .gs-info { position:relative; flex:none; display:inline-grid; place-items:center; width:18px; height:18px; color:var(--text-3); font-size:13px; cursor:default; outline:none; border-radius:var(--r-s); }
 .gs-info:hover, .gs-info:focus-visible { color:var(--text); }
@@ -295,6 +312,8 @@
 /* shown under the pointer or the focus; never pointer-events:none: a pointer on the strip already shows them, and a
    control that refuses its click while hidden-by-opacity would swallow it into the row instead */
 .chat-tile.is-strip:hover > .gs-row > .chat-header-actions, .chat-tile.is-strip:focus-within > .gs-row > .chat-header-actions, .gs-row > .chat-header-actions:has([aria-expanded="true"]) { opacity:1; }
+/* the controls take the figures' place while shown: the figures under them step aside, nothing reads twice */
+.chat-tile.is-strip:is(:hover, :focus-within) > .gs-row > .gs-meta { visibility:hidden; }
 .chat-tile.is-strip .gs-row > .chat-header-actions > .icon-btn { opacity:1; width:26px; height:26px; }
 @media (prefers-reduced-motion: reduce) { .gs-row > .chat-header-actions { transition:none; } }
 /* what needs words under a row: the machine's queue, an error and its one action, the auto close */
@@ -332,30 +351,43 @@
 .grind-team .agent-pane-wrap.grind-tab { margin:4px 12px 8px 30px; }
 /* a browser of its own: a row after the sections */
 .grind-row { min-width:0; }
-@container (max-width: 600px) { .gs-meta { display:none; } .gs-plan > small:not(.gs-plan-note) { display:none; } }
-@container (max-width: 480px) { .gs-plan { display:none; } .gs-state { min-width:0; } }
-/* the open chat in place of the strips: the bar (back, the team as tabs), then the chat filling the page */
-.agent-strips.bench-open { display:flex; flex-direction:column; min-height:360px; height:calc(100vh - var(--topbar-h, 52px) - 112px); padding-bottom:0; }
-.bench-bar { flex:none; display:flex; align-items:stretch; gap:8px; min-width:0; border-bottom:1px solid var(--border); margin-bottom:6px; }
-.bench-back { all:unset; flex:none; display:inline-flex; align-items:center; gap:6px; padding:8px 10px; color:var(--accent); font:600 12.5px var(--font); cursor:pointer; border-radius:var(--r-s); }
-.bench-back:hover { background:var(--surface-2); }
-.bench-back:focus-visible { outline:2px solid var(--focus); }
-.bench-tabs { display:flex; min-width:0; overflow-x:auto; }
-.bench-tab { all:unset; display:flex; align-items:center; gap:7px; min-width:0; max-width:260px; padding:8px 12px; font-size:12px; color:var(--text-3); border-bottom:2px solid transparent; cursor:pointer; }
-.bench-tab > span:last-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.bench-tab > b { color:var(--text); font-weight:600; flex:none; white-space:nowrap; }
-.bench-tab { flex:none; }
-.bench-tab:hover { background:var(--surface-2); }
-.bench-tab.on { border-bottom-color:var(--accent); background:var(--surface); }
-.bench-tab:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
-.bench-dot { flex:none; width:7px; height:7px; border-radius:50%; background:var(--text-4); }
-.bench-dot.tone-run { background:var(--accent); }
-.bench-dot.tone-wait { background:var(--amber); }
-.bench-dot.tone-done { background:var(--green); }
-.bench-dot.tone-err { background:var(--red); }
+@container (max-width: 820px) {
+  .chat-tile.is-strip > .tile-head.gs-row { grid-template-columns:auto minmax(0,1fr) 112px 64px 18px; grid-template-areas:"face txt state meta info" "face plan plan plan plan"; }
+  .gs-row > .gs-extra { display:none; }
+  .gs-meta .strip-meta > span:not(:first-child) { display:none; }
+  .gs-meta .strip-meta i { display:none; }
+}
+@container (max-width: 540px) {
+  .chat-tile.is-strip > .tile-head.gs-row { grid-template-columns:auto minmax(0,1fr) auto; grid-template-areas:"face txt meta" "face txt state" "face plan plan"; column-gap:10px; }
+  .gs-row > .gs-info { display:none; }
+  .gs-row > .gs-state { justify-self:end; }
+  .gs-row > .gs-meta { align-self:end; }
+  .gs-plan > small:not(.gs-plan-note) { display:none; }
+}
+/* the open chat in place of the strips (ADR 0375, owner's pick 3A): one thin bar (‹ › and the path), then the chat whole
+   as the Orchestrator beside it: the page's own bar and scroll step aside, no card around the chat, one scroll inside it */
+.page-frame:has(.agent-strips.bench-open) > .page-bar { display:none; }
+.page-body:has(.agent-strips.bench-open), .bx-page:has(.agent-strips.bench-open) { overflow:hidden; }
+.page-body:has(.agent-strips.bench-open) { position:relative; }
+.agent-strips.bench-open { position:absolute; inset:0; display:flex; flex-direction:column; min-height:0; padding:0; }
+.bench-bar { flex:none; display:flex; align-items:center; gap:4px; min-width:0; padding:6px 12px; border-bottom:1px solid var(--border); }
+.bench-nav-btn { flex:none; display:inline-grid; place-items:center; width:26px; height:26px; border:1px solid var(--border-2); border-radius:var(--r-m); background:none; color:var(--text-2); cursor:pointer; }
+.bench-nav-btn:hover:not(:disabled) { background:var(--surface-2); color:var(--text); }
+.bench-nav-btn:disabled { opacity:.4; cursor:default; }
+.bench-nav-btn:focus-visible { outline:2px solid var(--focus); }
+.bench-crumbs { display:flex; align-items:center; min-width:0; margin:0 0 0 8px; padding:0; list-style:none; font-size:12.5px; color:var(--text-3); overflow:hidden; }
+.bench-crumbs > li { display:flex; align-items:center; min-width:0; flex:0 1 auto; }
+.bench-crumbs > li:first-child { flex:none; }
+.bench-crumbs > li + li::before { content:"/"; flex:none; margin:0 6px; color:var(--text-4); }
+.bench-crumb { all:unset; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-3); cursor:pointer; border-radius:var(--r-s); }
+.bench-crumb:hover { color:var(--text); text-decoration:underline; text-underline-offset:2px; }
+.bench-crumb:focus-visible { outline:2px solid var(--focus); }
+.bench-crumb.is-here { color:var(--text-2); cursor:default; text-decoration:none; }
 .bench-open-chat { flex:1; min-height:0; display:flex; flex-direction:column; }
 .bench-open-chat > .agent-pane { flex:1; height:auto; margin:0; }
 .bench-open-chat > .delegation-card { flex:1; min-height:0; overflow:auto; }
+/* no card around the open chat: it sits on the page like the Orchestrator's own column */
+.bench-open-chat .chat-tile.is-expanded { border:0; border-radius:0; background:transparent; box-shadow:none; }
 .agent-strips.bench-open .child-strips { flex:none; }
 .agent-strips { container-type:inline-size; }
 

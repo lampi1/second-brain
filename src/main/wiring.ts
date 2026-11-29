@@ -948,6 +948,10 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
     const r = await oneShot.runOnce({ agentId: 'artisan', purpose: 'topic', light: true, system, prompt, maxOutputTokens: 40, timeoutMs: 60_000 });
     return r.ok ? r.text : null;
   });
+  // a topic's clear name (ADR 0375): the Orchestrator's items follow; the topics named from their first words before it
+  // get theirs once, a little after the start (never in a test run: the classifier is unset there)
+  orchestratorTopics.setRenamed((from, to) => { manager.renameTopicItems(from, to); });
+  if (!process.env.SB_TEST) setTimeout(() => { void orchestratorTopics.nameOld(manager.orchestratorId()); }, 45_000).unref?.();
   // the little people's lines of the day (ADR 0305): three light one-shots a day per language on the Artisan's engine
   // (twice when the first try was not whole), when the setting is on; never in a test run
   const quips = new DailyQuipsService({ file: path.join(ctx.userData, 'quips-daily.json'), runOnce: r => oneShot.runOnce(r), on: () => !process.env.SB_TEST && brain.settings().quipsDaily !== false });
