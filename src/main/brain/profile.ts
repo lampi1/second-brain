@@ -18,6 +18,14 @@ const MAX_BYTES = 256 * 1024;
 const BOM = String.fromCharCode(0xfeff), BOM_START = new RegExp('^' + BOM);
 const PLACEHOLDER = '- **Main work**: (one line per area; the agents learn the rest from `now.md` and the journal)';
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** the role a fresh brain wrote before ADR 0378 («Tu, Da conoscere insieme. Language: …»): never the owner's words, so
+ *  the next rewrite of the Who line drops it; a role the owner wrote stays as written */
+const OLD_PLACEHOLDER_ROLES = ['Da conoscere insieme', 'To discover together', 'Gemeinsam herauszufinden'];
+const withoutPlaceholderRole = (line: string, name: string): string => {
+  const rest = line.slice(name.length);
+  const role = OLD_PLACEHOLDER_ROLES.find(r => rest.startsWith(`, ${r}. Language: `));
+  return role ? name + rest.slice(role.length + 2) : line;
+};
 
 interface Parsed {
   lines: string[];
@@ -154,7 +162,7 @@ export function patchProfile(text: string, fields: Partial<ProfileFields>, templ
     const line = lines[p.whoAt]!, lang = line.lastIndexOf('. Language: ');
     const rest = line.slice(lang + 12), stop = rest.indexOf(' in chat');
     const tail = stop >= 0 ? rest.slice(stop) : rest.slice(rest.indexOf(p.language) + p.language.length);
-    edits.push({ at: p.whoAt, end: p.whoAt + 1, with: [`${line.slice(0, lang)}. Language: ${fields.language}${tail}`] });
+    edits.push({ at: p.whoAt, end: p.whoAt + 1, with: [withoutPlaceholderRole(`${line.slice(0, lang)}. Language: ${fields.language}${tail}`, p.name)] });
   }
   edits.sort((a, b) => b.at - a.at);
   for (const e of edits) { lines.splice(e.at, e.end - e.at, ...e.with); cr.splice(e.at, e.end - e.at, ...e.with.map(() => crNew)); }
@@ -163,7 +171,7 @@ export function patchProfile(text: string, fields: Partial<ProfileFields>, templ
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]!;
       if (/^# /.test(line) && line.slice(2).trim() === from) lines[i] = `# ${to}`;
-      else if ((line.startsWith(from + '. Language: ') || line.startsWith(from + ', ')) && line.includes('. Language: ')) lines[i] = to + line.slice(from.length);
+      else if ((line.startsWith(from + '. Language: ') || line.startsWith(from + ', ')) && line.includes('. Language: ')) lines[i] = withoutPlaceholderRole(to + line.slice(from.length), to);
       else if (line === `## How to work with ${from}`) lines[i] = `## How to work with ${to}`;
       else if (line.includes(from)) lines[i] = renameLine(line, from, to, owner) ?? line;
     }

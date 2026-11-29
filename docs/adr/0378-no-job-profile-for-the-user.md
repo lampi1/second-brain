@@ -1,4 +1,4 @@
-# ADR 0378 · The app never asks the user's job: no work profile, no role in me.md
+# ADR 0378 · The app never asks what the user's job is: no work profile, no role in me.md
 
 Date: 2026-11-29 · Status: accepted (owner, 2026-11-29: «in fase di setup togli tutto il discorso profilo dell'utente,
 non serve sapere se è dev QA PO CTO ecc., tieni semplice, niente refusi» and «anche dalle impostazioni ovviamente») ·
@@ -21,7 +21,9 @@ role profiles on the horizon.
 2. **No role in me.md.** A new brain writes «Name. Language: x in chat.»; the template, `install.mjs` (`--role`),
    the stored template values (`ROLE`), Settings → Il mio profilo and app_config's profile area have no role. A brain
    made before keeps its «Name, role. Language: …» line as written: the app reads the language from it, a rename or a
-   language change keeps the rest of the line, and the role is never shown or written.
+   language change keeps the rest of the line, and the role is never shown or written. Only the placeholder a fresh
+   brain wrote there («Da conoscere insieme», «To discover together», «Gemeinsam herauszufinden») is dropped at the
+   next rewrite of that line: it was never the owner's words.
 3. **The setup keeps only what it asks**: its moment, the engines, the name and the chat language. A `setup.json`
    saved before drops the old fields (work, goals, tools, reply style, role, work areas) when read, without refusing
    the file.
@@ -34,5 +36,5 @@ jobs, not the user's.
 
 - Fewer fields and strings, and nothing to keep in sync with the rail's pages.
 - The agents learn what the user does from their requests, `now.md` and the journal, as they already did.
-- An old me.md keeps its role text until the user or the brain-edit skill removes it; the app does not rewrite
-  the user's file for it.
+- An old me.md keeps a role its owner wrote until the user or the brain-edit skill removes it; the app does not
+  rewrite the user's file for it.

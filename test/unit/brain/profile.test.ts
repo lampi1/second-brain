@@ -83,6 +83,9 @@ describe('patchProfile', () => {
     expect(patchProfile(who('A. Language: en in chat.'), { language: 'it' })).toBe(who('A. Language: it in chat.'));
     // a brain made before ADR 0378: the role written there stays as it is, only the language changes
     expect(patchProfile(who('A, dev. Language: en in chat.'), { language: 'it' })).toBe(who('A, dev. Language: it in chat.'));
+    // …but the placeholder a fresh brain wrote there is dropped at the next rewrite of the line, by a language change or a rename
+    expect(patchProfile('# Tu\n\n## Who\n\nTu, Da conoscere insieme. Language: italiano in chat.\n', { language: 'English' })).toBe('# Tu\n\n## Who\n\nTu. Language: English in chat.\n');
+    expect(patchProfile('# Du\n\n## Who\n\nDu, Gemeinsam herauszufinden. Language: Deutsch in chat.\n', { name: 'Anna' })).toBe('# Anna\n\n## Who\n\nAnna. Language: Deutsch in chat.\n');
   });
   it('adds a missing Reply style rule first in the list and refuses a field the layout does not hold', () => {
     const bare = '# A\n\n## Who\n\nA. Language: en in chat.\n\n## How to work with A\n\n- **Other**: x\n';

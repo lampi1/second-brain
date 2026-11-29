@@ -29,7 +29,7 @@ export type ProfileResult = { ok: true; profile: OwnerProfile } | { ok: false; r
 export interface ProfileSave { revision: string; fields: Partial<ProfileFields> }
 /** limits of the editable fields, shared by the form and main's checks */
 export const PROFILE_LIMITS = { name: 80, language: 40, area: 160, areas: 12, replyStyle: 600 } as const;
-/** text a field may not carry, shared with the interview: the name heads the file and sits in headings, name and
+/** text a field may not carry, shared with the setup: the name heads the file and sits in headings, name and
  * language share the "Name. Language: x in chat" line */
 export const PROFILE_FORBIDDEN = { name: /[#*`[\]<>|_\\]/, language: / in chat|\. Language: / } as const;
 /** what a brain created before the owner introduced themselves says (default-brain.ts, install.mjs): "not known yet" */

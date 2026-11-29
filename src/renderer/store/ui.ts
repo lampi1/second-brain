@@ -149,7 +149,7 @@ export function loadPrefs(raw: string | null, at = Date.now()): Prefs {
     // Retired and dropped: orchestratorRect (the floating panel before ADR 0028); view, cols, rows, browserZone (the Mosaico and
     // Corsie views); navCollapsed (the icon-only sidebar); orchestratorPlacement, orchestratorTopHeight (the Orchestrator at the top);
     // browsersHidden (the retired "hide browsers" switch, #82: an opened browser always shows); feedOpen (the Orchestrator's
-    // "Novità" feed, replaced by "N novità in attesa", #88); role and workProfile (a composition of pages for a dev, QA, PO or CTO, ADR 0378);
+    // "Novità" feed, replaced by "N novità in attesa", #88); role (pages and agents, later workProfile) and workProfile (the pages of a Dev, QA, PO or CTO, ADR 0378);
     // pairSplit (focus mode's one split, now agentSplit per chat) and browserOpen (now agentView: an opened one is 'split'), ADR 0287;
     // theme (the app is dark only, ADR 0366).
     const { orchestratorRect: _a, view: _b, cols: _c, rows: _d, browserZone: _e, navCollapsed: _f, orchestratorPlacement: _g, orchestratorTopHeight: _h, browsersHidden: _i, feedOpen: _j, role: _k, pairSplit: _l, theme: _m, workProfile: _n, browserOpen, ...p } =

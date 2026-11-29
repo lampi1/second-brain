@@ -11,8 +11,8 @@ What this means for every change:
 - **Agent-first.** The unit of the product is the agent: who it is (real name and icon, never a generic "Agente" or
   "Titolare"), what it is good for, which model it runs, what it costs and how long it takes. Model choice and
   behaviour live in the agent's profile, not in global switches.
-- **Adapts by talking, not by profile.** The app never asks the person's job (dev, QA, PO, CTO, ...) nor keeps a
-  profile of it (ADR 0378): the person adapts agents, pages and defaults by talking to the AI. Adapting the app to its
+- **Adapts by talking, not by profile.** The app never asks what the person's job is (dev, QA, PO, CTO, ...) nor keeps
+  a profile of it (ADR 0378): the person adapts agents, pages and defaults by talking to the AI. Adapting the app to its
   user is the product's real power.
 - **Simple by default, deep on demand.** A non-technical person sees only essential controls. Settings are a few groups
   (accounts and tools, workspace, appearance and language, notifications); technical detail appears in context, only
