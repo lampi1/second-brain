@@ -1,39 +1,7 @@
-// Chart math (lib/chart.ts) and the map's data logic (lib/map.ts).
+// The map's data logic (lib/map.ts); the chart math left with the Costi page (ADR 0379).
 import { describe, expect, it } from 'vitest';
-import { catColor, labelStep, moneyEntries, niceMax, niceScale, tickLabel, ticks, topN } from '../../../src/renderer/brain/lib/chart';
 import { byLayer, centerId, defaultKinds, fileName, findNode, groupIndex, mix, nodeSize, pickView, relFile, weakPoints } from '../../../src/renderer/brain/lib/map';
 import type { MapData } from '../../../src/renderer/brain/types';
-
-describe('chart', () => {
-  it('round axes: 0,10…50 for 45; 0,20…80 for 63; 0,2…8 for 7; 1 for nothing', () => {
-    expect(ticks(45)).toEqual([0, 10, 20, 30, 40, 50]);
-    expect(ticks(63)).toEqual([0, 20, 40, 60, 80]);
-    expect(ticks(7)).toEqual([0, 2, 4, 6, 8]);
-    expect(niceMax(0)).toBe(1);
-    expect(niceScale(0.5)).toEqual({ top: 0.5, step: 0.1 });
-    expect(niceMax(270)).toBe(300);
-  });
-  it('tick labels keep the decimals of their step', () => {
-    expect(tickLabel(12.5, false, 2.5)).toBe('12,5');
-    expect(tickLabel(0.25, false, 0.25)).toBe('0,25');
-    expect(tickLabel(1250, true, 250)).toBe('1,25k $');
-    expect(tickLabel(40, true, 10)).toBe('40 $');
-    expect(ticks(12).map(v => tickLabel(v, false, niceScale(12).step))).toEqual(['0', '2,5', '5', '7,5', '10', '12,5']);
-  });
-  it('palette in fixed order, grey past 8', () => {
-    expect(catColor(0)).toBe('var(--bx-cat-1)');
-    expect(catColor(7)).toBe('var(--bx-cat-8)');
-    expect(catColor(8)).toBe('var(--bx-cat-other)');
-  });
-  it('topN sums the rest into "altro"; labelStep thins crowded labels', () => {
-    expect(topN([['a', 1], ['b', 5], ['c', 2], ['d', 1]], 2)).toEqual([['b', 5], ['c', 2], ['altro', 2]]);
-    expect(labelStep(30, 600, 60)).toBe(3);
-    expect(labelStep(7, 600, 60)).toBe(1);
-  });
-  it('moneyEntries drops zeros and the synthetic model', () => {
-    expect(moneyEntries({ '<synthetic>': { usd: 3 }, a: { usd: 0 }, b: { usd: 2 }, c: { usd: 5 } })).toEqual([['c', 5], ['b', 2]]);
-  });
-});
 
 const map: MapData = {
   generated: '', root: 'C:/brains/demo', warnings: [], problems: ['un file non esiste'],

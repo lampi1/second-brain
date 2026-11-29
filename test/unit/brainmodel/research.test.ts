@@ -1,8 +1,8 @@
-// The one-click maintenance (ADR 0132, 0153, brainmodel/research.ts): one click runs the cleanup then the research with
-// the app's best choice and ends in one notice; starting checks the options, the tools work only for the running
-// research and check every card (caps, duplicates, private data out of issues), the cost cap stops the chat, the free
-// cleanup cards log bugs and unused skills, approve applies through the brain or opens the issue, an app idea lands in
-// Idee too.
+// The one-click maintenance (ADR 0132, 0153, 0379, brainmodel/research.ts): one click runs the cleanup then the
+// research with the app's best choice and ends in one notice; starting checks the options, the tools work only for the
+// running research and take only skills (new, changed, to forget), checking every card (caps, duplicates, permissions),
+// the free cleanup cards log bugs and unused skills, approve applies through the brain or opens a log bug's issue (private
+// data out), the user's repeated requests reach the pack and the overview.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -35,7 +35,6 @@ function setup(over: Partial<ResearchDeps> = {}, createState: ChatSummary['state
   let skills: BrainSkill[] = [];
   let runs: AgentRun[] = [];
   const opened: { repo: string; title: string }[] = [];
-  const ideas: string[] = [];
   const done: MaintenanceDone[] = [];
   let maintained = 0;
   const deps: ResearchDeps = {
@@ -46,7 +45,6 @@ function setup(over: Partial<ResearchDeps> = {}, createState: ChatSummary['state
     brain: { state: () => state(skills), apply: p => { applied.push(p.id); return `chg-${applied.length}`; }, noise: k => { noise.push(k); },
       maintain: async () => { maintained++; return { ...state(skills), lastRun: { at: NOW, jobs: [], cards: { bugs: 1, forget: 0 } } }; } },
     issues: { open: async (repo, issue) => { opened.push({ repo, title: issue.title }); return { url: `https://github.com/${repo}/issues/${opened.length}`, via: 'gh' }; } },
-    saveIdea: async i => { ideas.push(i.title); },
     done: d => { done.push(d); },
     chats: {
       create: async req => { created.push(req); const c = { id: `c${created.length}`, state: createState, costUsd: 0 } as ChatSummary; chats.set(c.id, c); return c; },
@@ -56,10 +54,11 @@ function setup(over: Partial<ResearchDeps> = {}, createState: ChatSummary['state
     ...over,
   };
   const svc = new ResearchService(deps);
-  return { svc, deps, chats, created, applied, noise, stopped, opened, ideas, done, maintained: () => maintained, setSkills: (s: BrainSkill[]) => { skills = s; }, setRuns: (r: AgentRun[]) => { runs = r; } };
+  return { svc, deps, chats, created, applied, noise, stopped, opened, done, maintained: () => maintained, setSkills: (s: BrainSkill[]) => { skills = s; }, setRuns: (r: AgentRun[]) => { runs = r; } };
 }
 const opts = { harness: 'claude' as const, model: 'opus', effort: 'high' as const, web: true, capUsd: 5, prompt: 'Studia il brain.' };
-const idea = { kind: 'app-idea', title: 'Search in Log page', adds: 'A search box.', why: '12 runs looked for a log line.', issue: { title: 'Log: search box', body: 'Seen in /home/user/x by mario@example.com' } };
+const sk = (name: string, x: Record<string, unknown> = {}) => ({ kind: 'skill', title: `Skill ${name}`, adds: `Steps of ${name}.`, why: 'Asked 4 times in 3 chats.', change: { name, text: `## Steps\n1. ${name}` }, ...x });
+const boom = (key = 'k1', sample = 'boom in /home/user/x by mario@example.com'): LogScan => ({ since: null, files: [], groups: [{ key, lvl: 'error', scope: 's', msg: 'boom', cause: '', count: 2, sample }] });
 
 describe('scrub, issuesUrlOf, repoOf', () => {
   it('removes home folders, the user name, e-mails and tokens', () => {
@@ -90,26 +89,22 @@ describe('scrub, issuesUrlOf, repoOf', () => {
 });
 
 describe('ResearchService', () => {
-  it('attaches a private issue draft to a brain card and does not publish it on approval', async () => {
+  it('a skill card carries no issue and approving it never opens one', async () => {
     const t = setup();
     await t.svc.start(opts);
-    const p = t.svc.propose('c1', { kind: 'rule', title: 'Keep the chosen repository', adds: 'Preserve the repository in the handoff.', why: 'Three repeated requests.', evidence: ['chat1/u1, chat2/u2, chat3/u3: 3 corrections'], change: { role: 'artisan', text: 'Keep the selected repository in the handoff.' } });
-    expect(t.svc.store.get(p.id)?.issue).toMatchObject({ repo: null, dedup: { status: 'unverified' } });
-    expect(t.svc.store.get(p.id)?.issue?.body).toContain('chat1/u1');
-    await t.svc.approve(p.id);
+    const p = t.svc.propose('c1', sk('handoff-repo', { evidence: ['chat1/u1, chat2/u2, chat3/u3: 3 requests'] }));
+    expect(t.svc.store.get(p.id)?.issue).toBeUndefined();
+    expect(await t.svc.approve(p.id)).toBe('chg-1');
     expect(t.opened).toHaveLength(0);
   });
-  it('rejects an already-open issue and checks again before publishing an approved card', async () => {
+  it('checks a log bug\'s issue again before publishing it', async () => {
     let issues: { number: number; title: string; body: string; url: string }[] = [];
     const t = setup({ openIssues: async repo => ({ repo, at: NOW, status: 'checked', note: 'Read', issues }) });
-    await t.svc.start(opts);
-    const p = t.svc.propose('c1', idea);
-    issues = [{ number: 4, title: idea.issue.title, body: '', url: 'https://github.com/lampi1/second-brain/issues/4' }];
-    await expect(t.svc.approve(p.id)).rejects.toThrow(/già aperta/);
+    t.svc.afterPass(boom());
+    const bug = t.svc.cards().find(isAppCard)!;
+    issues = [{ number: 4, title: bug.issue!.title, body: '', url: 'https://github.com/lampi1/second-brain/issues/4' }];
+    await expect(t.svc.approve(bug.id)).rejects.toThrow(/già aperta/);
     expect(t.opened).toHaveLength(0);
-    await t.svc.stop();
-    await t.svc.start(opts);
-    expect(() => t.svc.propose('c2', { ...idea, title: 'Different wording' })).toThrow(/Duplicate issue/);
   });
   it('falls back to the pre-filled browser page when the open issues cannot be read again', async () => {
     const reviews: (boolean | undefined)[] = [];
@@ -117,18 +112,20 @@ describe('ResearchService', () => {
       openIssues: async repo => ({ repo, at: NOW, status: 'unverified', note: 'dedup da verificare: GitHub HTTP 403', issues: [] }),
       issues: { open: async (repo, _issue, o) => { reviews.push(o?.review); return { url: `https://github.com/${repo}/issues/new?title=x`, via: 'browser' }; } },
     });
-    await t.svc.start(opts);
-    const p = t.svc.propose('c1', idea);
-    expect(await t.svc.approve(p.id)).toBe('https://github.com/lampi1/second-brain/issues/new?title=x');
+    t.svc.afterPass(boom());
+    const bug = t.svc.cards().find(isAppCard)!;
+    expect(await t.svc.approve(bug.id)).toBe('https://github.com/lampi1/second-brain/issues/new?title=x');
     expect(reviews).toEqual([true]);
-    expect(t.svc.store.get(p.id)).toMatchObject({ state: 'approved' });
+    expect(t.svc.store.get(bug.id)).toMatchObject({ state: 'approved' });
   });
-  it('limits the combined research families to seven ranked cards', async () => {
-    const t = setup(); await t.svc.start(opts);
-    for (let n = 0; n < 5; n++) t.svc.propose('c1', { kind: 'rule', title: `Unique ${n}`, adds: `Rule ${n}`, why: 'Evidence', change: { role: 'artisan', text: `Rule ${n}` } });
-    for (let n = 0; n < 2; n++) t.svc.propose('c1', { ...idea, title: `Issue ${n}`, issue: { title: `Issue ${n}`, body: 'Evidence' } });
+  it('limits a research to five skill cards and three to forget, ranked', async () => {
+    const t = setup(); t.setSkills([skill('a1', NOW), skill('a2', NOW), skill('a3', NOW), skill('a4', NOW)].map(x => ({ ...x, home: 'brain' as const })));
+    await t.svc.start(opts);
+    for (let n = 0; n < 5; n++) t.svc.propose('c1', sk(`unique-${n}`));
+    expect(() => t.svc.propose('c1', sk('sixth'))).toThrow(/at most 5/);
+    for (let n = 1; n <= 2; n++) t.svc.propose('c1', { kind: 'forget', title: `Forget a${n}`, removes: 'old', why: 'unused', forget: { what: 'skill', name: `a${n}` } });
     expect(t.svc.cards().map(p => p.rank)).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    expect(() => t.svc.propose('c1', { ...idea, title: 'Eighth', issue: { title: 'Eighth', body: 'Evidence' } })).toThrow(/at most 7/);
+    expect(() => t.svc.propose('c1', { kind: 'forget', title: 'Forget a3', removes: 'old', why: 'unused', forget: { what: 'skill', name: 'a3' } })).toThrow(/at most 7/);
   });
   it('checks the choices and opens one research chat with the prompt and the frame', async () => {
     const t = setup();
@@ -145,25 +142,19 @@ describe('ResearchService', () => {
     expect(t.svc.status()).toMatchObject({ running: true, research: { chatId: 'c1', capUsd: 5 } });
   });
 
-  it('counts once a log card the research rewrites, and waits for the ideas being saved', async () => {
-    let release = () => {};
-    const t = setup({ saveIdea: () => new Promise<void>(r => { release = r; }) });
+  it('runs the cleanup then the research, and counts the log cards and the skill cards in the end notice', async () => {
+    const t = setup();
     t.deps.brain.maintain = async () => {
-      t.svc.afterPass({ since: null, files: [], groups: [{ key: 'k1', lvl: 'error', scope: 's', msg: 'boom', cause: '', count: 2, sample: 'boom' }] });
+      t.svc.afterPass(boom());
       return { ...state([]), lastRun: { at: NOW, jobs: [], cards: { bugs: 1, forget: 0 } } };
     };
     await t.svc.runAll();
     // the click's research: extra-high effort and the 20 $ cap (ADR 0258)
     expect(t.created[0]).toMatchObject({ effort: 'xhigh' });
     expect(t.svc.status().research).toMatchObject({ capUsd: 20, effort: 'xhigh' });
-    t.svc.propose('c1', { kind: 'app-bug', title: 'Boom on save', removes: 'The crash.', why: 'Seen twice.', logKey: 'k1', issue: { title: 'Save crashes', body: 'Steps…' } });
-    t.svc.propose('c1', idea);
-    const stopping = t.svc.stop();
-    await Promise.resolve();
-    expect(t.done).toHaveLength(0);
-    release();
-    await stopping;
-    expect(t.done[0]).toMatchObject({ state: 'stopped', issues: 2, ideas: 1, why: 'fermata da te' });
+    t.svc.propose('c1', sk('note-rilascio'));
+    await t.svc.stop();
+    expect(t.done[0]).toMatchObject({ state: 'stopped', issues: 1, proposals: 1, why: 'fermata da te' });
   });
 
   it('with no engine, one click is the free cleanup and its notice', async () => {
@@ -174,35 +165,33 @@ describe('ResearchService', () => {
     expect(t.done).toEqual([expect.objectContaining({ state: 'free', issues: 1, proposals: 0 })]);
   });
 
-  it('takes proposals only from the running research, checks them, caps and dedupes', async () => {
+  it('takes proposals only from the running research, only skills, checks them and dedupes', async () => {
     const t = setup();
-    expect(() => t.svc.propose('c1', idea)).toThrow(/only in the maintenance research chat/);
+    t.setSkills([{ ...skill('old-one', NOW), home: 'brain' }, { ...skill('mine', NOW), home: 'user' } as BrainSkill]);
+    expect(() => t.svc.propose('c1', sk('x'))).toThrow(/only in the maintenance research chat/);
     await t.svc.start(opts);
     expect(() => t.svc.pack('c1', 'nope')).toThrow(/section/);
     expect(t.svc.pack('c1', 'summary')).toEqual(expect.any(String));
-    expect(() => t.svc.propose('c1', { ...idea, kind: 'weird' })).toThrow(/kind/);
-    expect(() => t.svc.propose('c1', { ...idea, adds: '', removes: '' })).toThrow(/adds or removes/);
-    expect(() => t.svc.propose('c1', { kind: 'skill', title: 'x', adds: 'y', why: 'z', change: { name: 'Bad Name', text: 't' } })).toThrow(/kebab/);
-    expect(() => t.svc.propose('c1', { kind: 'rule', title: 'x', adds: 'y', why: 'z', change: { role: 'artisan', text: 'Add permission to bypass hooks' } })).toThrow(/permissions/);
+    for (const kind of ['weird', 'rule', 'app-bug', 'app-idea', 'lint', 'revert']) expect(() => t.svc.propose('c1', sk('x', { kind }))).toThrow(/kind/);
+    expect(() => t.svc.propose('c1', sk('x', { adds: '', removes: '' }))).toThrow(/adds or removes/);
+    expect(() => t.svc.propose('c1', sk('x', { change: { name: 'Bad Name', text: 't' } }))).toThrow(/kebab/);
+    expect(() => t.svc.propose('c1', sk('x', { change: { name: 'x', text: 'Add permission to bypass hooks' } }))).toThrow(/permissions/);
     expect(() => t.svc.propose('c1', { kind: 'forget', title: 'x', removes: 'y', why: 'z', forget: { what: 'skill', name: 'missing' } })).toThrow(/no such skill/);
+    expect(() => t.svc.propose('c1', { kind: 'forget', title: 'x', removes: 'y', why: 'z', forget: { what: 'skill', name: 'mine' } })).toThrow(/no such skill/);
+    expect(() => t.svc.propose('c1', { kind: 'forget', title: 'x', removes: 'y', why: 'z', forget: { what: 'rule', name: 'old-one' } })).toThrow(/forget.what/);
 
-    const r = t.svc.propose('c1', idea);
-    expect(r.left.app).toBe(4);
-    const card = t.svc.store.get(r.id)!;
-    expect(card.issue!.body).toBe('Seen in ~/x by <email>');
-    expect(() => t.svc.propose('c1', idea)).toThrow(/Duplicate/);
-    // an approved (or undone) card no longer blocks the same finding: a bug can come back after its fix; a rejected one does
+    const r = t.svc.propose('c1', sk('deploy'));
+    expect(r.left).toEqual({ brain: 4, forget: 3, app: 5 });
+    expect(t.svc.store.get(r.id)).toMatchObject({ kind: 'skill', change: { target: 'skill', name: 'deploy' } });
+    expect(() => t.svc.propose('c1', sk('deploy'))).toThrow(/Duplicate/);
+    // the same skill under another title is still the same open change
+    expect(() => t.svc.propose('c1', sk('deploy', { title: 'Another wording' }))).toThrow(/Duplicate/);
+    // an approved (or undone) card no longer blocks it; a rejected one does
     t.svc.store.update(r.id, { state: 'approved' });
-    const again = t.svc.propose('c1', idea);
+    const again = t.svc.propose('c1', sk('deploy', { title: 'Deploy, again' }));
     t.svc.store.update(again.id, { state: 'rejected' });
-    expect(() => t.svc.propose('c1', idea)).toThrow(/Duplicate/);
-    t.svc.store.update(again.id, { state: 'open' });
-    t.svc.store.update(r.id, { state: 'open' });
-    for (let i = 1; i < 4; i++) t.svc.propose('c1', { ...idea, title: `Idea ${i}`, issue: { ...idea.issue, title: `Issue ${i}` } });
-    expect(() => t.svc.propose('c1', { ...idea, title: 'Idea 6' })).toThrow(/Limit/);
-    expect(t.svc.cards().filter(isAppCard)).toHaveLength(5);
-    expect(t.svc.cards().map(c => c.rank)).toEqual([...t.svc.cards().map(c => c.rank)].sort((a, b) => (a ?? 0) - (b ?? 0))); // one research: by rank
-    expect(t.svc.cards().filter(c => !isAppCard(c))).toHaveLength(0);
+    expect(() => t.svc.propose('c1', sk('deploy', { title: 'Deploy, again' }))).toThrow(/Duplicate/);
+    expect(t.svc.cards().every(c => !isAppCard(c))).toBe(true);
   });
 
   it('cards new log groups and unused brain skills at zero tokens, once', () => {
@@ -225,59 +214,46 @@ describe('ResearchService', () => {
     expect(t.applied).toEqual([]); // Finding an obsolete skill never authorizes deleting it.
   });
 
-  it('makes no bug card for a user who turned the last issue cards down; an idea is still taken (owner, 2026-11-13)', async () => {
+  it('makes no bug card for a user who turned the last issue cards down (owner, 2026-11-13)', () => {
     const t = setup();
     const no = Array.from({ length: 5 }, (_, i) => ({ id: `e${i}`, card: `research:${i}`, at: NOW - DAY + i, source: 'research', group: 'issue', ask: 'research', title: 't', applied: false, reversible: false, evidence: false, size: 10, decision: 'reject', by: 'user' }));
     fs.writeFileSync(path.join(t.deps.userData, 'proposal-decisions.json'), JSON.stringify({ entries: no }));
-    const logs: LogScan = { since: null, files: [], groups: [{ key: 'k1', lvl: 'error', scope: 's', msg: 'boom', cause: '', count: 4, sample: 'boom' }] };
-    expect(t.svc.afterPass(logs)).toMatchObject({ bugs: 0 });
-    await t.svc.start(opts);
-    expect(t.created[0]!.prompt).toContain('propose NO app-bug');
-    expect(() => t.svc.propose('c1', { kind: 'app-bug', title: 'Boom on save', removes: 'The crash.', why: 'Seen twice.', evidence: ['log k1 ×4'], issue: { title: 'Save crashes', body: 'Steps…' } })).toThrow(/turned down the last issue cards/);
-    expect(t.svc.propose('c1', { kind: 'app-idea', title: 'A calmer save', adds: 'An autosave.', why: 'Seen twice.', evidence: ['chat c9'], issue: { title: 'Autosave', body: 'Context…' } }).id).toBeTruthy();
+    expect(t.svc.afterPass(boom('k1', 'boom'))).toMatchObject({ bugs: 0 });
     // with the answers gone the cards are made again
     fs.rmSync(path.join(t.deps.userData, 'proposal-decisions.json'));
-    expect(t.svc.afterPass(logs)).toMatchObject({ bugs: 1 });
-  });
-
-  it('lets a research rewrite the log step\'s card of the same group', async () => {
-    const t = setup();
-    t.svc.afterPass({ since: null, files: [], groups: [{ key: 'k1', lvl: 'error', scope: 's', msg: 'boom', cause: '', count: 2, sample: 'boom' }] });
-    await t.svc.start(opts);
-    const r = t.svc.propose('c1', { kind: 'app-bug', title: 'Boom on save', removes: 'The crash.', why: 'Seen twice.', logKey: 'k1', issue: { title: 'Save crashes', body: 'Steps…' } });
-    const items = t.svc.cards();
-    expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ id: r.id, title: 'Boom on save', chatId: 'c1', logKey: 'k1' });
+    expect(t.svc.afterPass(boom('k1', 'boom'))).toMatchObject({ bugs: 1 });
   });
 
   it('approves through the brain, rejects, and refuses a decided card', async () => {
     const t = setup();
     await t.svc.start(opts);
-    const { id } = t.svc.propose('c1', { kind: 'rule', title: 'Check the port', adds: 'Dev server on 5173.', why: 'Asked 4 times.', change: { role: 'artisan', text: 'Dev server runs on 5173.' } });
+    const { id } = t.svc.propose('c1', sk('dev-server', { title: 'Dev server port', adds: 'Dev server on 5173.' }));
     expect(t.svc.cards().map(c => c.id)).toEqual([id]);
     expect(t.applied).toEqual([]); // Research proposes exact text; only the following user decision applies it.
     expect(await t.svc.approve(id)).toBe('chg-1');
     expect(t.svc.store.get(id)).toMatchObject({ state: 'approved', changeId: 'chg-1' });
     await expect(t.svc.approve(id)).rejects.toThrow(/non più aperta/);
-    const b = t.svc.propose('c1', { kind: 'rule', title: 'Other', adds: 'x', why: 'y', change: { role: 'artisan', text: 'x' } });
+    const b = t.svc.propose('c1', sk('other', { title: 'Other' }));
     t.svc.reject(b.id);
     expect(t.svc.cards()).toHaveLength(0);
-    expect(() => t.svc.propose('c1', { kind: 'rule', title: 'Other', adds: 'x', why: 'y', change: { role: 'artisan', text: 'x' } })).toThrow(/Duplicate/);
+    expect(() => t.svc.propose('c1', sk('other', { title: 'Other' }))).toThrow(/Duplicate/);
   });
 
-  it('opens an approved app card\'s issue at once, never the brain', async () => {
+  it('opens an approved log bug\'s issue at once, never the brain, without private data', async () => {
     const t = setup();
-    await t.svc.start(opts);
-    const a = t.svc.propose('c1', { ...idea, issue: { title: 'Log: search box', body: 'b', labels: ['enhancement'] } });
+    t.svc.afterPass(boom());
+    const a = t.svc.cards().find(isAppCard)!;
+    expect(a.issue!.body).not.toContain('/home/user');
+    expect(a.issue!.body).not.toContain('mario@example.com');
     expect(t.opened).toEqual([]);
     expect(await t.svc.approve(a.id)).toBe('https://github.com/lampi1/second-brain/issues/1');
-    expect(t.opened).toEqual([{ repo: 'lampi1/second-brain', title: 'Log: search box' }]);
+    expect(t.opened).toEqual([{ repo: 'lampi1/second-brain', title: a.issue!.title }]);
     expect(t.svc.store.get(a.id)).toMatchObject({ state: 'approved', issueUrl: 'https://github.com/lampi1/second-brain/issues/1' });
     expect(t.applied).toEqual([]);
     // no known repository: the card cannot be approved
     const u = setup({ issuesUrl: () => null });
-    await u.svc.start(opts);
-    const x = u.svc.propose('c1', idea);
+    u.svc.afterPass(boom());
+    const x = u.svc.cards().find(isAppCard)!;
     expect(u.svc.repo()).toBeNull();
     await expect(u.svc.approve(x.id)).rejects.toThrow(/Repository/);
     expect(u.svc.store.get(x.id)!.state).toBe('open');
@@ -302,26 +278,26 @@ describe('ResearchService guards', () => {
     expect(again.status().running).toBe(false);
     expect(again.store.runs().at(-1)).toMatchObject({ state: 'stopped', why: expect.stringMatching(/app chiusa/) });
   });
-  it('removes the brain\'s folder from the issues wherever it is', async () => {
+  it('removes the brain\'s folder from the issues wherever it is', () => {
     const t = setup({ root: () => 'D:\\Clienti\\Acme\\brain' });
-    await t.svc.start(opts);
-    const r = t.svc.propose('c1', { ...idea, issue: { title: 'x', body: 'see D:/Clienti/Acme/brain/rules/a.md and D:\\Clienti\\Acme\\brain\\x' } });
-    expect(t.svc.store.get(r.id)!.issue!.body).toBe('see <brain>/rules/a.md and <brain>\\x');
+    t.svc.afterPass(boom('k1', 'see D:/Clienti/Acme/brain/rules/a.md and D:\\Clienti\\Acme\\brain\\x'));
+    const body = t.svc.cards().find(isAppCard)!.issue!.body;
+    expect(body).toContain('<brain>/rules/a.md and <brain>\\x');
+    expect(body).not.toContain('Acme');
   });
 });
 
 describe('the lint, «riuscito se…» and revert cards (ADR 0194)', () => {
   const put = (root: string, rel: string, text: string) => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), text); };
-  it('a brain change carries its criterion in words; the research cannot propose the app\'s own lint and revert kinds', async () => {
+  it('a skill change carries its criterion in words; the research cannot propose the app\'s own lint and revert kinds', async () => {
     const t = setup();
     await t.svc.start(opts);
     const a = t.svc.propose('c1', { kind: 'skill', title: 'Note di rilascio', adds: 'x', why: 'y', change: { name: 'note-rilascio', text: 't' } });
     expect(t.svc.store.get(a.id)!.success).toEqual({ metric: 'skill-used', skill: 'note-rilascio', n: 3, text: 'Riuscito se la skill «note-rilascio» viene usata almeno 3 volte nella settimana dopo.' });
-    const b = t.svc.propose('c1', { kind: 'rule', title: 'Test prima', adds: 'x', why: 'y', change: { role: 'artisan', text: 't' }, success: { metric: 'more-verified', role: 'artisan' } });
+    const b = t.svc.propose('c1', sk('test-prima', { success: { metric: 'more-verified', role: 'artisan' } }));
     expect(t.svc.store.get(b.id)!.success).toMatchObject({ metric: 'more-verified', role: 'artisan' });
-    expect(() => t.svc.propose('c1', { kind: 'rule', title: 'z', adds: 'x', why: 'y', change: { role: 'artisan', text: 't' }, success: { metric: 'vibes' } })).toThrow(/success.metric/);
+    expect(() => t.svc.propose('c1', sk('z', { success: { metric: 'vibes' } }))).toThrow(/success.metric/);
     expect(() => t.svc.propose('c1', { kind: 'lint', title: 'z', adds: 'x', why: 'y' })).toThrow(/kind/);
-    expect(t.svc.store.get(t.svc.propose('c1', idea).id)!.success).toBeUndefined();
   });
   it('the free cleanup cards the lint once, asks the human question, and dismisses a card whose problem is gone', () => {
     const root = fs.realpathSync(tmp());
@@ -375,8 +351,8 @@ describe('ResearchStore', () => {
     let now = NOW;
     const s = new ResearchStore(d, () => now);
     s.setClickAt(NOW - 5);
-    s.setLastDone({ at: NOW, state: 'done', proposals: 2, ideas: 1, issues: 0, costUsd: 1 });
-    const base = { chatId: null, kind: 'rule' as const, title: 't', adds: 'a', removes: '', why: 'w', evidence: [], sources: [], expected: '', risk: '' };
+    s.setLastDone({ at: NOW, state: 'done', proposals: 2, issues: 0, costUsd: 1 });
+    const base = { chatId: null, kind: 'skill' as const, title: 't', adds: 'a', removes: '', why: 'w', evidence: [], sources: [], expected: '', risk: '' };
     const a = s.add(base), b = s.add({ ...base, title: 'u' });
     s.update(a.id, { state: 'rejected', decidedAt: now });
     now += 91 * DAY;
@@ -385,6 +361,19 @@ describe('ResearchStore', () => {
     expect(again.clickAt()).toBe(NOW - 5);
     expect(again.lastDone()).toMatchObject({ state: 'done', proposals: 2 });
     expect(again.all().map(p => p.id)).toEqual([b.id]);
+  });
+  it('drops the open cards of an older version it cannot carry out: candidate brain, role link, rule (ADR 0379)', () => {
+    const d = tmp();
+    const base = { chatId: null, kind: 'skill', title: 't', adds: 'a', removes: '', why: 'w', evidence: [], sources: [], expected: '', risk: '', state: 'open', at: NOW };
+    fs.writeFileSync(path.join(d, 'maintenance-research.json'), JSON.stringify({ version: 1, runs: [], proposals: [
+      { ...base, id: 'ok', change: { target: 'skill', name: 'a', text: 'x' } },
+      { ...base, id: 'held', candidateId: 'c1', change: { target: 'skill', name: 'b', text: 'x' } },
+      { ...base, id: 'role', change: { target: 'skill', name: 'c', text: 'x', role: 'artisan' } },
+      { ...base, id: 'rule', change: { target: 'rule', text: 'x' } },
+      { ...base, id: 'forget-rule', kind: 'forget', forget: { what: 'rule', name: 'rules/x.md' } },
+      { ...base, id: 'decided', state: 'approved', decidedAt: NOW, candidateId: 'c1', change: { target: 'skill', name: 'd', text: 'x' } },
+    ] }));
+    expect(new ResearchStore(d, () => NOW).all().map(p => p.id)).toEqual(['ok', 'decided']);
   });
 });
 
@@ -417,7 +406,6 @@ describe('the research reads the chats since the previous maintenance and the no
     });
     await t.svc.start(opts);
     expect(since).toEqual([NOW - 30 * DAY]);
-    expect(t.created[0]!.prompt).toContain('Skills (the main job of this pass)');
     expect(t.created[0]!.prompt).toContain('Skill-writing standard');
     const conv = t.svc.pack('c1', 'conversations');
     expect(conv).toContain('since the previous maintenance (2026-09-23)');
@@ -477,5 +465,37 @@ describe('the research reads the chats since the previous maintenance and the no
     await t.svc.start(opts);
     expect(t.svc.pack('c1', 'lessons')).toBe('No lines noted since the previous maintenance.');
     await end(t, 'c1');
+  });
+});
+
+// ADR 0379 (owner, 2026-11-29): the user's repeated requests reach the research and the Manutenzione tab at zero tokens
+describe('«Richieste che ripeti» and the Manutenzione overview', () => {
+  const ask = (i: number, text: string) => ({ text, chatId: `o${i % 2}`, chatTitle: 'Orchestrator', at: NOW - i * DAY });
+  const asks = [ask(1, 'Controlla le pipeline di deploy fallite stanotte'), ask(2, 'controlla pipeline deploy fallite di ieri'), ask(3, 'Controllami le pipeline di deploy fallite'), ask(1, 'ok procedi')];
+  it('puts the groups in the pack, scrubbed, and the overview lists them with what the maintenance changed', async () => {
+    const t = setup({ userMessages: () => [...asks, ask(2, 'apri /home/user/x e controlla pipeline deploy fallite')] });
+    await t.svc.start(opts);
+    const pack = t.svc.pack('c1', 'repeats');
+    expect(pack).toContain('pipeline');
+    expect(pack).not.toContain('/home/user');
+    const changes = [
+      { id: 'chg-a', at: NOW - 2 * DAY, job: 'research', kind: 'skill', action: 'create', target: 'deploy-check', summary: 'Nuova skill «deploy-check»', reason: 'r', evidence: [], canRollback: true },
+      { id: 'chg-b', at: NOW - 40 * DAY, job: 'research', kind: 'skill', action: 'create', target: 'old', summary: 's', reason: 'r', evidence: [], canRollback: true },
+      { id: 'chg-c', at: NOW - DAY, job: 'corrections', kind: 'rule', action: 'update', target: 'rules/x.md', summary: 's', reason: 'r', evidence: [], canRollback: true },
+      { id: 'chg-d', at: NOW - DAY / 2, job: 'user', kind: 'skill', action: 'update', target: 'mine', summary: 's', reason: 'r', evidence: [], canRollback: true },
+      { id: 'chg-e', at: NOW - DAY / 3, job: 'upgrade', kind: 'memory', action: 'update', target: 'now.md', summary: 's', reason: 'r', evidence: [], canRollback: false },
+    ];
+    t.deps.brain.state = () => ({ ...state([]), changes } as BrainModelState);
+    t.setRuns([{ runId: 'r1', agentId: 'artisan', startedAt: NOW - DAY, endedAt: NOW - DAY, tags: { skills: ['deploy-check'] } } as unknown as AgentRun]);
+    const o = t.svc.overview();
+    expect(o.repeats[0]).toMatchObject({ count: 4, days: 3, chats: 2 });
+    expect(o.changes).toEqual([expect.objectContaining({ changeId: 'chg-c', kind: 'rule', uses: null }), expect.objectContaining({ changeId: 'chg-a', kind: 'skill', name: 'deploy-check', action: 'create', uses: 1, canRollback: true })]);
+    expect(o.waiting).toBe(0);
+  });
+  it('without the user\'s messages the section says so', async () => {
+    const t = setup();
+    await t.svc.start(opts);
+    expect(t.svc.pack('c1', 'repeats')).toMatch(/^No request of the user came back/);
+    expect(t.svc.overview().repeats).toEqual([]);
   });
 });

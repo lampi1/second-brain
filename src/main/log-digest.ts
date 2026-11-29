@@ -7,7 +7,7 @@
 // summarized and again at each day's rollover (log.ts housekeep), always before the raw files of that day may be
 // deleted. Each line is bounded (DIGEST_LINE_MAX). Reads stream the files line by line (async: a big day never freezes
 // the window). Imports no app module but fs (log.ts imports it). Used by log.ts (build, rotation),
-// brainmodel/log-scan.ts (groups of days whose raw file is gone), brainmodel/research.ts (the pack's digest section) and
+// brainmodel/log-scan.ts (groups of days whose raw file is gone: the maintenance's log bugs) and
 // activity/wiring.ts (the journal keeps a day until it is summarized); tests: test/unit/log-digest.test.ts.
 import fs from 'node:fs';
 import path from 'node:path';

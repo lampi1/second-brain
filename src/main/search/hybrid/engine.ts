@@ -162,7 +162,7 @@ export class Engine {
     });
   }
 
-  /** Every embedded chunk under `prefix` (themes, error recall). */
+  /** Every embedded chunk under `prefix` (error recall). */
   vectors(prefix: string): (ChunkRow & { v: Float32Array })[] { return this.embedder ? this.store.vectors(this.embedder.id, prefix) : []; }
 
   status(): { docs: number; chunks: number; vectors: number; vec: boolean } {

@@ -2,7 +2,8 @@
 // or the free cleanup proposed (open, approved with its change or its issue's link, rejected; issue-asked and dismissed
 // from the old «Idee dell'app» tab), the last researches with their cost and the last click's end (the button shows it,
 // and the time of the last click holds back the cards other parts of the app propose, ADR 0153). Decided
-// cards older than 90 days are dropped; at most 400 cards and 30 runs. Used by research.ts; tests:
+// cards older than 90 days are dropped, and so are the open cards of an older version this one cannot carry out
+// (legacyOpen); at most 400 cards and 30 runs. Used by research.ts; tests:
 // test/unit/brainmodel/research.test.ts.
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -16,6 +17,17 @@ const MAX_RUNS = 30;
 
 interface Data { version: 1; proposals: ResearchProposal[]; runs: ResearchRunInfo[]; lastDone?: MaintenanceDone; clickAt?: number }
 
+/** An open card of an older version that this one cannot carry out as it was asked (ADR 0379): a finding held for the
+ *  removed candidate brain (it would go by itself, one by one, never decided), a skill tied to a role (the role link is
+ *  gone), a change to anything but a skill, or a rule to forget. It is dropped when the file is read; decided cards
+ *  stay as history. */
+function legacyOpen(p: ResearchProposal): boolean {
+  if (p.state !== 'open') return false;
+  const old = p as ResearchProposal & { candidateId?: unknown; change?: { role?: unknown } };
+  if (old.candidateId !== undefined || old.change?.role !== undefined) return true;
+  return (p.kind === 'skill' && !!p.change && p.change.target !== 'skill') || (p.kind === 'forget' && !!p.forget && p.forget.what !== 'skill');
+}
+
 export const researchId = (now: number): string => `r-${now.toString(36)}-${randomBytes(3).toString('hex')}`;
 
 export class ResearchStore {
@@ -28,7 +40,7 @@ export class ResearchStore {
     catch (e) { log.warn('brain', 'maintenance findings not read', { cause: errText(e), hint: 'the file is kept as it is; new findings start a new list' }); }
     this.data = {
       version: 1,
-      proposals: Array.isArray(raw?.proposals) ? raw.proposals.filter(p => !!p && typeof p.id === 'string' && (RESEARCH_KINDS as readonly string[]).includes(p.kind)) : [],
+      proposals: Array.isArray(raw?.proposals) ? raw.proposals.filter(p => !!p && typeof p.id === 'string' && (RESEARCH_KINDS as readonly string[]).includes(p.kind) && !legacyOpen(p)) : [],
       runs: Array.isArray(raw?.runs) ? raw.runs.filter(r => !!r && typeof r.chatId === 'string') : [],
       ...(raw?.lastDone && typeof raw.lastDone.at === 'number' ? { lastDone: raw.lastDone } : {}),
       ...(typeof raw?.clickAt === 'number' ? { clickAt: raw.clickAt } : {}),
@@ -44,26 +56,14 @@ export class ResearchStore {
   get(id: string): ResearchProposal | undefined { const p = this.data.proposals.find(x => x.id === id); return p ? structuredClone(p) : undefined; }
   add(p: Omit<ResearchProposal, 'id' | 'at' | 'state'>): ResearchProposal {
     const at = this.now(), card: ResearchProposal = { ...p, id: researchId(at), at, state: 'open' };
-    card.issue ??= { title: card.title, body: `## Context\n\n${card.why}\n\n## Proposal\n\n${card.adds}\n${card.removes}\n\n## Evidence\n\n${card.evidence.map(e => `- ${e}`).join('\n')}\n\n## Verification\n\n${card.expected}`, repo: null };
-    card.issue.dedup ??= { status: 'unverified', at, note: 'dedup da verificare: nessun inventario verificato per questa proposta', count: 0 };
     this.data.proposals.push(card);
     this.save();
     return structuredClone(card);
   }
-  /** A research's better version of an open card (an app bug the log step wrote from a log group): same id, new words. */
-  replace(id: string, p: Omit<ResearchProposal, 'id' | 'at' | 'state'>): ResearchProposal | undefined {
-    const i = this.data.proposals.findIndex(x => x.id === id && x.state === 'open');
-    if (i < 0) return undefined;
-    this.data.proposals[i] = { ...p, id, at: this.now(), state: 'open' };
-    this.save();
-    return structuredClone(this.data.proposals[i]);
-  }
-  update(id: string, patch: Partial<Pick<ResearchProposal, 'state' | 'decidedAt' | 'changeId' | 'issueUrl' | 'ideaSaved' | 'candidateId'>>): ResearchProposal | undefined {
+  update(id: string, patch: Partial<Pick<ResearchProposal, 'state' | 'decidedAt' | 'changeId' | 'issueUrl'>>): ResearchProposal | undefined {
     const p = this.data.proposals.find(x => x.id === id);
     if (!p) return undefined;
     Object.assign(p, patch);
-    // a field set to undefined is gone (a finding released from the candidate brain, ADR 0195)
-    for (const k of Object.keys(patch) as (keyof typeof patch)[]) if (patch[k] === undefined) delete p[k];
     this.save();
     return structuredClone(p);
   }

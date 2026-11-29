@@ -289,6 +289,12 @@ export function seed(E: number): Seed {
       { kind: 'result', id: 'review-r1', at: E - 120 * MIN, costUsd: 2.4, durationMs: 9 * MIN, turns: 6, isError: false },
     ],
     report: [
+      // the same request every week: Andamento → Manutenzione shows it under «Richieste che ripeti» (ADR 0379)
+      { kind: 'user', id: 'report-u3', at: E - 15 * 24 * 60 * MIN, text: 'Fammi il report settimanale delle PR e dei bug chiusi.' },
+      { kind: 'assistant', id: 'report-a3', at: E - 15 * 24 * 60 * MIN + 4 * MIN, text: 'Report pronto: 7 PR, 2 bug chiusi.' },
+      { kind: 'user', id: 'report-u2', at: E - 8 * 24 * 60 * MIN, text: 'Report settimanale delle PR e dei bug chiusi, come la volta scorsa.' },
+      { kind: 'assistant', id: 'report-a2', at: E - 8 * 24 * 60 * MIN + 4 * MIN, text: 'Report pronto: 11 PR, 4 bug chiusi.' },
+      { kind: 'user', id: 'report-u1', at: E - 26 * 60 * MIN - 4 * MIN, text: 'Fammi il report settimanale: PR e bug chiusi.' },
       { kind: 'assistant', id: 'report-a1', at: E - 26 * 60 * MIN, text: 'Report pronto: 9 PR, 3 bug chiusi.' },
     ],
     note: [

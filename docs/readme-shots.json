@@ -146,7 +146,7 @@
       ]
     },
     "voice": {
-      "test": "README showcase: voice, Log, recordings, quality, news, costs, trends, the maintenance notice",
+      "test": "README showcase: voice, Log, recordings, quality, news, trends, the maintenance notice",
       "sources": [
         "src/renderer/components/VoiceSettings.tsx",
         "src/renderer/components/SettingsPage.tsx",
@@ -154,7 +154,7 @@
       ]
     },
     "voice-talk": {
-      "test": "README showcase: voice, Log, recordings, quality, news, costs, trends, the maintenance notice",
+      "test": "README showcase: voice, Log, recordings, quality, news, trends, the maintenance notice",
       "sources": [
         "src/renderer/components/OrchestratorOverlay.tsx",
         "src/renderer/components/OrchestratorTile.tsx",
@@ -163,44 +163,35 @@
       ]
     },
     "log": {
-      "test": "README showcase: voice, Log, recordings, quality, news, costs, trends, the maintenance notice",
+      "test": "README showcase: voice, Log, recordings, quality, news, trends, the maintenance notice",
       "sources": [
         "src/renderer/components/LogPage.tsx",
         "src/renderer/styles/log.css"
       ]
     },
     "recordings": {
-      "test": "README showcase: voice, Log, recordings, quality, news, costs, trends, the maintenance notice",
+      "test": "README showcase: voice, Log, recordings, quality, news, trends, the maintenance notice",
       "sources": [
         "src/renderer/components/RecordingsPage.tsx",
         "src/renderer/styles/recordings.css"
       ]
     },
     "quality": {
-      "test": "README showcase: voice, Log, recordings, quality, news, costs, trends, the maintenance notice",
+      "test": "README showcase: voice, Log, recordings, quality, news, trends, the maintenance notice",
       "sources": [
         "src/renderer/brain/pages/Qualita.tsx",
         "src/renderer/brain/lib/quality.ts"
       ]
     },
-    "costs": {
-      "test": "README showcase: voice, Log, recordings, quality, news, costs, trends, the maintenance notice",
-      "sources": [
-        "src/renderer/brain/pages/Costi.tsx",
-        "src/renderer/components/LiveCosts.tsx",
-        "src/renderer/components/ContextNow.tsx",
-        "src/renderer/brain/lib/cost-facts.ts"
-      ]
-    },
     "trends": {
-      "test": "README showcase: voice, Log, recordings, quality, news, costs, trends, the maintenance notice",
+      "test": "README showcase: voice, Log, recordings, quality, news, trends, the maintenance notice",
       "sources": [
         "src/renderer/components/andamento/",
         "src/renderer/styles/andamento.css"
       ]
     },
     "maintenance": {
-      "test": "README showcase: voice, Log, recordings, quality, news, costs, trends, the maintenance notice",
+      "test": "README showcase: voice, Log, recordings, quality, news, trends, the maintenance notice",
       "sources": [
         "src/renderer/components/brain-model/MaintenanceButton.tsx",
         "src/renderer/components/brain-model/MaintenancePanel.tsx",
@@ -209,7 +200,7 @@
       ]
     },
     "news": {
-      "test": "README showcase: voice, Log, recordings, quality, news, costs, trends, the maintenance notice",
+      "test": "README showcase: voice, Log, recordings, quality, news, trends, the maintenance notice",
       "sources": [
         "src/renderer/components/impara/news/",
         "src/renderer/components/impara/ImparaPage.tsx",

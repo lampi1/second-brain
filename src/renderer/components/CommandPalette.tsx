@@ -11,7 +11,6 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { SearchHit, SearchIndexStatus, SearchResult } from '@shared/contract';
 import { sb } from '../sb';
 import { locale, t, type TextKey } from '../i18n';
-import { track } from '../lib/use-counter';
 import { recorder, toggleCall } from '../lib/recorder';
 import { chatName } from '@shared/orchestrator';
 import { fuzzyScore } from '../lib/fuzzy';
@@ -234,7 +233,6 @@ export function CommandPalette() {
   // the highlighted row by id: full-text results arriving reshape the list, the choice stays on its row
   const [activeId, setActiveId] = useState<string | null>(null);
   const all = useMemo(buildCommands, []);
-  useEffect(() => { track('palette'); }, []); // the local usage counter (ADR 0202): one open
   const found = useFound(q);
   const model = useSearchModel();
   const quick = useMemo(() => {

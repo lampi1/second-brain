@@ -2,20 +2,6 @@
 import type { brainLibIt } from './brainLib.it';
 
 export const brainLibEn: typeof brainLibIt = {
-  // Charts.tsx
-  'brainLib.charts.dataToggle': 'Data',
-  'brainLib.charts.dataToggleTitle': 'Show numbers as a table',
-  'brainLib.charts.csvDownloadTitle': 'Download chart numbers as CSV',
-  'brainLib.charts.voiceLabel': 'Item',
-  'brainLib.charts.valueLabel': 'value',
-  'brainLib.charts.csvVoiceHeader': 'item',
-  'brainLib.charts.noData': 'No data.',
-  'brainLib.charts.nValuesMax': (p: { n: number; max: string; values: string }) => `${p.n} values; highest ${p.max}: ${p.values}`,
-  'brainLib.charts.nBarsRange': (p: { n: number; from: string; to: string }) => `${p.n} bars; from ${p.from} to ${p.to}.`,
-  'brainLib.charts.firstLabel': (p: { n: number; first: string; value: string }) => `${p.n} items; first: ${p.first}, ${p.value}.`,
-
-  // record-discuss.ts
-
   // stats.ts
   'brainLib.stats.trendStable': 'stable',
   'brainLib.stats.trendUp': 'increasing',

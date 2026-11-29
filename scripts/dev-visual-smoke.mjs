@@ -234,15 +234,12 @@ try {
   // saved fact's source is checked through the read-only review API, without resurrecting the retired approval path.
   const records = await page.evaluate(() => window.sb.invoke('memory:reviewList', undefined));
   if (!records.some(record => record.memoryId === 'synthetic-visual-memory' && record.sourceRunId === 'synthetic-run')) throw new Error('Synthetic memory provenance missing');
-  // The learning view is a tab of Andamento (once a Memoria tab); captured without running an evaluation.
+  // Andamento → Manutenzione (ADR 0379): the repeated requests and the maintenance changes, captured without running it.
   await page.getByTestId('nav-menu-btn').click(); // the pages live in the ☰ menu (ADR 0366)
   await page.getByTestId('nav-andamento').click();
-  await page.getByTestId('an-tab-apprendimento').click();
-  const learning = page.getByTestId('learning-page');
-  await learning.getByTestId('lr-counter').waitFor();
-  await learning.scrollIntoViewIfNeeded();
-  await capture('learning-cold-start-synthetic');
-  manifest.reviewFixture = 'Real services; synthetic saved fact read through the review API and empty learning history in Andamento → Apprendimento; no decisions, replay or provider launched';
+  await page.getByTestId('mt-tab').waitFor();
+  await capture('maintenance-cold-start-synthetic');
+  manifest.reviewFixture = 'Real services; synthetic saved fact read through the review API and an empty maintenance history in Andamento → Manutenzione; no decisions, replay or provider launched';
   if (manifest.rendererErrors.length) throw new Error('Renderer errors; inspect manifest.json');
   console.log(`Captured ${manifest.captures.length} dev views in ${output}`);
 } catch (error) {

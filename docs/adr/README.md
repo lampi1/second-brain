@@ -94,7 +94,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0091](0091-review-independence-is-a-clean-session.md) A review's independence is its clean session; roles without a model follow the table; untouched roles follow the chosen engine — accepted; amended by 0210, 0309
 - [0092](0092-cursor-effort-and-effective-effort-label.md) Cursor takes an effort; the tiles show the effort in use — accepted
 - [0093](0093-task-reader-in-the-app-and-remembered-connectors.md) The Task page's DevOps reader ships with the app; connector verification is remembered — accepted
-- [0094](0094-hybrid-brain-search.md) Hybrid brain search: BM25 + a local multilingual embedding model — accepted
+- [0094](0094-hybrid-brain-search.md) Hybrid brain search: BM25 + a local multilingual embedding model — accepted, partly superseded by 0379
 - [0095](0095-classifier-outcomes-from-the-ledger.md) Classifier outcomes come from the ledger too; verified and unverified stay apart — accepted, partly superseded by 0291; amended by 0100
 - [0096](0096-scripts-saved-without-the-orchestrator.md) Scripts are saved where the command ran, not by the Orchestrator alone — accepted, partly superseded by 0263
 - [0097](0097-judge-router-in-use-and-orchestrator-standing.md) The Judge's samples run in the user's own app; the Orchestrator points to Router and Judge and levels up by its decisions — accepted; amended by 0100
@@ -106,7 +106,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0103](0103-safety-without-popups.md) Safety without popups: a checkpoint before every turn — accepted, partly superseded by 0254
 - [0104](0104-evidence-before-a-change-is-kept.md) Evidence before a change is kept: intervals, checkpoints, one primary metric — accepted
 - [0108](0108-strategist-plans-with-the-user.md) The Strategist plans with the user: questions, a short plan to approve, its steps on the strip — accepted
-- [0109](0109-evidence-claim-on-every-brain-change.md) An evidence claim on every brain change, and the Apprendimento page — accepted
+- [0109](0109-evidence-claim-on-every-brain-change.md) An evidence claim on every brain change, and the Apprendimento page — accepted, partly superseded by 0379
 - [0110](0110-conversation-results-and-evidence.md) Conversation continuity, canonical results and honest evidence — accepted
 - [0111](0111-the-log-page.md) One Log page for everything the app does; trees close as one — accepted; amended by 0134
 - [0112](0112-maintenance-reads-the-logs.md) One Manutenzione that reads the app logs and ends in the Orchestrator — accepted, partly superseded by 0132
@@ -147,7 +147,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0150](0150-decision-card-and-automatic-facts.md) One decision card with the chat's brief; memory facts need no approval — accepted; amended by 0327
 - [0151](0151-one-notice-card-and-sounds.md) One notice card, one sound per kind — accepted
 - [0152](0152-voice-mode.md) Voice mode: talk to the Orchestrator and Flash, hear the answers — accepted, partly superseded by 0296
-- [0153](0153-one-click-maintenance.md) One-click «Manutenzione»: proposals only on the user's click, issues opened from a card — accepted, partly superseded by 0258
+- [0153](0153-one-click-maintenance.md) One-click «Manutenzione»: proposals only on the user's click, issues opened from a card — accepted, partly superseded by 0258, 0379
 - [0154](0154-call-recordings.md) Call recordings: PC audio + microphone, transcribed on the PC, known to the Orchestrator — accepted
 - [0155](0155-app-owned-routine-runner.md) The app runs routines; the Orchestrator observes — accepted, partly superseded by 0179, 0325
 - [0156](0156-routine-package.md) A routine travels as one package: steps, cited files, rules, skills, roles, scripts and memory — accepted, partly superseded by 0179, 0325
@@ -180,22 +180,21 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0183](0183-one-read-only-file-viewer.md) One read-only in-app viewer for every file link — accepted
 - [0184](0184-user-pictures-for-roles.md) The user's own picture for a role — accepted
 - [0185](0185-impara-lessons.md) Impara: lessons on a blackboard — accepted; amended by 0230
-- [0186](0186-honest-classifiers-and-statistics.md) Honest classifiers and statistics: one taxonomy, one success, fewer numbers — accepted, partly superseded by 0284, 0285, 0291, 0352
+- [0186](0186-honest-classifiers-and-statistics.md) Honest classifiers and statistics: one taxonomy, one success, fewer numbers — accepted, partly superseded by 0284, 0379, 0285, 0291, 0352
 - [0187](0187-end-of-day-smoothness.md) Closing chats frees what they started; repeated work stops growing with the day — accepted
 - [0188](0188-impara-research-and-animated-board.md) Impara: research and verification before teaching, the animated board, the user's teacher — accepted; amended by 0206
 - [0189](0189-impara-subjects-and-spaced-review.md) Impara: subjects, verified review cards, spaced review — accepted
 - [0190](0190-impara-tutor-and-entry-points.md) Impara: a tutor that answers at once, and learning from where you are — accepted
 - [0191](0191-night-mode.md) Modalità notte: the user is away, the agents go on with the recommended choices — accepted
-- [0192](0192-logs-correlation-digest-and-page-errors.md) Logs: run correlation, interface errors, a page's error card and a 90-day daily digest — accepted
+- [0192](0192-logs-correlation-digest-and-page-errors.md) Logs: run correlation, interface errors, a page's error card and a 90-day daily digest — accepted, partly superseded by 0379
 - [0193](0193-proposals-ask-only-when-not-obvious.md) Proposte asks only when the answer is not obvious — accepted
 - [0194](0194-itemized-maintenance-lint-and-success-criteria.md) Maintenance quality: itemized changes, a brain lint and «riuscito se…» — accepted
-- [0195](0195-candidate-brain-and-role-reflection.md) The maintenance writes a candidate brain, and reflects on one role's text as a trial — accepted; amended by 0320
 - [0197](0197-corrections-kind-examples-and-ppi.md) The user's corrections counted by the app, the kind of work by examples, and PPI for role success — accepted, partly superseded by 0291
 - [0198](0198-developer-speed-typecheck-e2e-baseline-agents-map.md) Developer speed: TypeScript 7 typecheck, an e2e baseline of known reds, AGENTS.md as a map — accepted
 - [0199](0199-agent-runs-in-sqlite.md) The agent runs move from agent-runs.json to SQLite (userData/app.db) — accepted
 - [0200](0200-split-the-shared-files-by-area.md) Split the four shared files by area; ChatManager as a chain of layer classes — accepted
 - [0201](0201-cuts-battito-compare-cloud-suggest-veloce.md) Cuts: Battito, model comparison, cloud agents, the composer's model suggestions, Veloce — accepted
-- [0202](0202-andamento-and-usage-counter.md) «Andamento»: the four statistics pages in one, and a local usage counter — accepted, partly superseded by 0291
+- [0202](0202-andamento-and-usage-counter.md) «Andamento»: the four statistics pages in one, and a local usage counter — accepted, partly superseded by 0291, 0379
 - [0203](0203-nightly-sampled-reviews.md) Agent levels: a nightly sample of reviews under a daily cap — accepted
 - [0204](0204-impara-one-field-quiz-kinds-and-score.md) Impara: one start field, more question kinds with instant feedback, an honest score — accepted
 - [0205](0205-impara-studio-visuals-and-quality.md) Impara: the «Studio» column, a visual for each piece, and a quality gate — accepted; amended by 0230
@@ -300,7 +299,6 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0317](0317-link-a-site-to-a-credential-with-one-click.md) Link a sign-in page's site to a test account with one click — accepted
 - [0318](0318-a-chat-stops-showing-work-when-its-reply-is-complete.md) A chat stops showing work when its reply is complete — accepted
 - [0319](0319-artifacts-in-memoria.md) Artifacts in Memoria: every file the chats produce, indexed where it is — kinds, partly superseded by 0328; amended by 0323
-- [0320](0320-maintenance-fixes-one-line-of-an-always-loaded-file.md) The maintenance fixes one line of an always-loaded file — accepted
 - [0321](0321-a-routine-step-can-leave-the-login-page-unsigned.md) A routine step can leave the login page as it is (`relogin: false`) — accepted
 - [0323](0323-artifacts-light-paged-and-cleaned.md) Artifacts: twenty at a time, light pictures, and a daily cleanup of old screenshots — the, partly superseded by 0328
 - [0324](0324-retrigger-tags-and-entries-for-routine-packages.md) A routine package can run a work item again: retrigger tags and entries — accepted
@@ -351,6 +349,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0376](0376-questions-open-chat-details-and-phone.md) A question opens its chat, shows its details, and reaches the phone by itself — accepted
 - [0377](0377-the-orchestrator-manages-its-topics.md) The Orchestrator renames, merges and closes its topics — accepted
 - [0378](0378-no-job-profile-for-the-user.md) The app never asks what the user's job is: no work profile, no role in me.md — accepted
+- [0379](0379-andamento-cleanup.md) Andamento keeps only Manutenzione and Qualità; the maintenance makes skills only — accepted
 
 ## Replaced
 
@@ -371,6 +370,7 @@ Kept for the history only: the record named on each line holds the current decis
 - [0115](0115-fatto-lists-macro-tasks.md) Fatto lists the work the user asked for, with what it cost in all — superseded by 0181
 - [0133](0133-personal-browser.md) A personal browser for the user, apart from the agents' browsers — superseded by 0212
 - [0139](0139-delegated-writer-worktrees.md) Isolate delegated writers and stage integration — superseded by 0362
+- [0195](0195-candidate-brain-and-role-reflection.md) The maintenance writes a candidate brain, and reflects on one role's text as a trial — superseded by 0379
 - [0196](0196-guide-knows-when-stale.md) The Guida knows when it is stale, answers questions, draws from the code and picks cards for the user — superseded by 0340
 - [0218](0218-balanced-mode.md) 0218. «Balanced mode»: the engine, model and effort of a delegation follow the credits left — superseded by 0337
 - [0271](0271-project-maps.md) Project maps: a project drawn in place of its code, kept current by its agents — superseded by 0363
@@ -383,6 +383,7 @@ Kept for the history only: the record named on each line holds the current decis
 - [0312](0312-benches-of-one-height-helpers-with-name-tags.md) Benches of one height, helpers with name tags, a torch for who works, people who speak only where asked — superseded by 0366
 - [0313](0313-the-workshop-picture-and-people-in-full.md) The workshop picture behind the people, and every person in full — superseded by 0366
 - [0316](0316-maps-in-depth-and-a-readable-viewer.md) Maps in depth, key files in the viewer, and code read as in an editor — superseded by 0363
+- [0320](0320-maintenance-fixes-one-line-of-an-always-loaded-file.md) The maintenance fixes one line of an always-loaded file — superseded by 0379
 - [0322](0322-project-maps-told-as-a-line-of-phases.md) Project maps told as a line of phases and steps, with a richer and wider panel — superseded by 0363
 - [0326](0326-maps-tell-how-far-the-project-is.md) The maps tell how far the project is: a percentage, a progress card, the plan in the side panel — superseded by 0363
 - [0330](0330-maps-follow-their-chats.md) The maps follow their chats: a box says what its pieces say, a step that is ok is «fatto» — superseded by 0363

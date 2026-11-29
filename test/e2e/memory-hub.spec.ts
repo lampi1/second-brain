@@ -1,6 +1,6 @@
 // E2E of the Memoria hub (ADR 0122) on the frozen demo brain: the live top (the day's sentence, the counters, the latest
 // changes, the one «Manutenzione»), the tab bar in order with counts and arrow keys, a deep link memoria/<tab>, the old
-// pages' G-keys (G S, G T, G D; G J opens Andamento → Apprendimento since ADR 0202) landing on their tab with the rail free
+// pages' G-keys (G S, G T, G D) landing on their tab with the rail free
 // of them, and the four tabs only (ADR 0340). Screenshots of every tab dark and light: test-results/shots/hub-*.png.
 import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';

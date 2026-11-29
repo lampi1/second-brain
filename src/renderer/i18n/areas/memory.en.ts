@@ -24,7 +24,7 @@ export const memoryEn: typeof memoryIt = {
   'mm.done.stopped': 'Maintenance stopped before the end',
   'mm.done.capped': 'Maintenance stopped at the spending cap',
   'mm.done.label': 'Maintenance done', 'mm.done.title': 'Your brain is in order',
-  'mm.done.open': 'Open Memoria',
+  'mm.done.open': 'Open Maintenance',
 
   // the one-click maintenance (ADR 0132, 0153)
 };

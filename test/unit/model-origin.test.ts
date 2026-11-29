@@ -3,7 +3,6 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, it } from 'vitest';
 import { ModelOrigin } from '../../src/renderer/components/ModelOrigin';
-import { FeedbackOrigins } from '../../src/renderer/brain/components/FeedbackOrigins';
 import { normTables } from '../../src/renderer/brain/types';
 import { setLang, t } from '../../src/renderer/i18n';
 
@@ -30,14 +29,4 @@ it('preserves separate reporter and responsible episode data through the tables 
   expect(data.errors[0]?.responsibleEpisode).toBeUndefined();
   expect(show({ origin: data.errors[0]?.responsibleEpisode })).not.toContain('actual-event-model');
   expect(show({ origin: data.ideas[0]?.origin })).toContain('actual-event-model');
-});
-
-it('renders real human feedback without assigning the reporter AI model or inventing empty records', () => {
-  const data = normTables({ wins: [{ data: '2026-10-17', parole: 'Useful result', origin }] });
-  setLang('en');
-  const html = renderToStaticMarkup(createElement(FeedbackOrigins, { rows: data.wins }));
-  expect(html).toContain('Useful result');
-  expect(html).toContain('Human feedback');
-  expect(html).not.toContain('actual-event-model');
-  expect(renderToStaticMarkup(createElement(FeedbackOrigins, { rows: [] }))).toBe('');
 });

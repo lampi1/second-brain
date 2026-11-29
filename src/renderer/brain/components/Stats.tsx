@@ -3,7 +3,7 @@
 // detailed explanation (the app's HelpTip, wide); ErrorPatterns, the recurring AI errors of ai-errors.md grouped by pattern, each with
 // count, last seen, areas, the chats it came from ("Apri" when the chat is in the app; no rule line since ADR 0248), the last 7 days against the 7 before, and the discussion bar. Lines whose type cannot be read are one group,
 // "Formato non riconosciuto", with the raw lines visible (never a bare dash); patterns seen once and patterns quiet for
-// 30 days are one line each: nothing to act on there. Used by pages/Qualita.tsx and pages/Costi.tsx.
+// 30 days are one line each: nothing to act on there. Used by pages/Qualita.tsx.
 import { useContext, type ReactNode } from 'react';
 import type { ChatSummary } from '@shared/contract';
 import{ModelOrigin}from'../../components/ModelOrigin';

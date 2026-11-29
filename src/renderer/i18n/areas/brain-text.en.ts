@@ -102,9 +102,6 @@ export const brainTextEn: typeof brainTextIt = {
   'brainText.qualita.appError': (p: { error: string }) => `Turns, PRs and reopened bugs not read: ${p.error}`,
   'brainText.qualita.patterns.title': 'Errors that repeat',
   'brainText.qualita.patterns.note': (p: { range: string }) => `grouped by type, from ai-errors.md (${p.range}); this week's most frequent first`,
-  'brainText.qualita.proposals': 'Improvement proposals:',
-  'brainText.qualita.proposalsRest': (p: { n: number; applied: number; measured: number }) => ` ${p.n}, of which ${p.applied} applied, ${p.measured} measured (confirmed, useless or worse).`,
-  'brainText.qualita.openProposals': 'Decide in Memory',
 
   // components/Stats.tsx
   'brainText.stats.quiet': 'none in the last 2 weeks',
@@ -150,17 +147,9 @@ export const brainTextEn: typeof brainTextIt = {
   'brainText.stats.quiet30': (p: { n: number; list: string }) => `${p.n} ${p.n === 1 ? 'pattern' : 'patterns'} quiet for more than 30 days (${p.list}). `,
   'brainText.stats.openErrors': 'Open ai-errors.md',
 
-  // lib/tasks.ts
-
-  // lib/qa.ts
-
   // lib/brain-sections.ts
   'brainText.sections.today': 'Today',
   'brainText.sections.yesterday': 'Yesterday',
-
-  // components/FeedbackOrigins.tsx
-  'brainText.feedback.title': 'Human feedback',
-  'brainText.feedback.note': 'Recorded words, not a model performance score. Source: ai-wins.md.',
 
   // map/BrainMap.tsx, lib/map.ts, lib/live.ts
   'brainText.map.openInExplore': 'Open in Explore',
@@ -248,7 +237,7 @@ export const brainTextEn: typeof brainTextIt = {
   'brainText.live.innerBrowser': 'built-in browser',
   'brainText.live.inBrowser': 'in the browser',
 
-  // dashboard/parts.tsx, AppErrors.tsx, ContextNow.tsx (once the Dashboard's)
+  // dashboard/parts.tsx (once the Dashboard's)
   'brainText.dash.discuss': 'Discuss',
   'brainText.dash.source': 'Source',
   'brainText.dash.question': 'Can we analyse these data and the next step?',
@@ -258,25 +247,6 @@ export const brainTextEn: typeof brainTextIt = {
   'brainText.dash.updated': 'Updated',
   'brainText.dash.waiting': 'Waiting for data',
   'brainText.dash.refresh': 'Refresh',
-  'brainText.dash.turnError': 'Turn ended with an error',
-  'brainText.dash.notReported': 'Not reported',
-  'brainText.dash.overThreshold': 'above threshold',
-  'brainText.dash.context': 'context',
-
-  // dashboard/Themes.tsx
-  'brainText.themes.growingTip': 'Last 7 days vs the 7 before',
-  'brainText.themes.growing': 'growing',
-  'brainText.themes.showLess': 'Show less',
-  'brainText.themes.showAll': 'Show all',
-  'brainText.themes.errors': 'Error themes',
-  'brainText.themes.ideas': 'Idea themes',
-  'brainText.themes.entries': 'entries, grouped by meaning',
-  'brainText.themes.grouping': 'Grouping by meaning…',
-  'brainText.themes.unavailable': 'Themes unavailable.',
-  'brainText.themes.notReady': 'The search model is not ready yet: themes appear once it has read the brain.',
-  'brainText.themes.noThemes': 'No themes: the entries are not similar enough.',
-  'brainText.themes.noEntries': (p: { file: string }) => `No entries in ${p.file}.`,
-  'brainText.themes.duplicates': 'Likely duplicates',
 
   // dashboard/BrainNotesMap.tsx, Graph.tsx, graph-style.ts
   'brainText.notesMap.title': 'Your brain connections',

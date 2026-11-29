@@ -3,16 +3,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AgentProfile, AgentRun } from '../../shared/agents';
-import type { BrainModelState, LessonStub, MigrationReport, MaintenanceRun } from '../../shared/brain-model';
+import type { BrainModelState, MigrationReport, MaintenanceRun } from '../../shared/brain-model';
 import { ChangeLog } from './changes';
-import { claimOf, learningState, measurable, seal, type IntervalCache } from './evidence';
+import { claimOf, measurable, seal, type IntervalCache } from './evidence';
 import { coreSize, readMemory, readRules, readSkills, type SkillDir } from './model';
 import { canUndoMemoryTidy } from '../rules/memory-records';
 import { portableId } from '../agents/pack/flows';
 import { readLocal } from '../agents/local-store';
-import { errText, log } from '../log';
 
-export interface BrainViewInput { userData: string; root: string | null; home: string | null; profiles: AgentProfile[]; runs: AgentRun[]; now: number; lessons?: LessonStub[] }
+export interface BrainViewInput { userData: string; root: string | null; home: string | null; profiles: AgentProfile[]; runs: AgentRun[]; now: number }
 const optionalReport = <T>(file: string): T | null => { try { return (readLocal(file) as T | undefined) ?? null; } catch { return null; } };
 export function readBrainView(i: BrainViewInput, changes = new ChangeLog(i.userData), intervals: IntervalCache = new Map()): BrainModelState {
   let root: string | null = null;
@@ -30,14 +29,10 @@ export function readBrainView(i: BrainViewInput, changes = new ChangeLog(i.userD
     try { return { ...c, claim: claimOf(c, changes.seedOf(c.id) ?? seal(c, roles), measurableRuns, intervals) }; }
     catch { return c; } // malformed historical evidence must not hide the rest of Memoria
   });
-  let learning: BrainModelState['learning'];
-  try { learning = learningState(claims, roles, runs, i.now, i.lessons); }
-  catch (e) { log.warn('brain', 'learning page failed', { cause: errText(e), hint: 'the Apprendimento page shows no curves' }); }
   const core = coreSize(root);
   return { root, agents: roles.map(p => ({ id: p.id, name: p.name, role: p.purpose,
     skills: [...new Set([...p.skills, ...(p.knowhow?.linked ?? [])])], memory: root ? `agents/${portableId(p.id)}/memory.md` : null })),
     skills, rules: readRules(root), memory, changes: claims, ...(core ? { core } : {}),
     migration: optionalReport<MigrationReport>(path.join(i.userData, 'brain-migration.json')),
-    lastRun: optionalReport<MaintenanceRun>(path.join(i.userData, 'brain-maintenance.json')),
-    ...(learning ? { learning } : {}) };
+    lastRun: optionalReport<MaintenanceRun>(path.join(i.userData, 'brain-maintenance.json')) };
 }

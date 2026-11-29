@@ -3,7 +3,7 @@
 // button's, ADR 0153). No
 // approval anywhere: the jobs apply their changes and the user can take any of them back. The migration report (former
 // runbook and routine sections turned into skills) is a separate block for the Skill page. Used by SkillsPage.tsx
-// and MemoryPage.tsx (the Memoria hub's tabs, ADR 0122); Change also by LearningPage.tsx. Each change shows its evidence claim (ADR 0109): the
+// and MemoryPage.tsx (the Memoria hub's tabs, ADR 0122) Each change shows its evidence claim (ADR 0109): the
 // hypothesis, where it is measured and what the data say so far, with the verdict. Styles: styles/brain-model.css.
 import { useState } from 'react';
 import type { BrainChange, MigrationReport } from '@shared/brain-model';
@@ -16,7 +16,7 @@ import { claimLine, scopeLine, verdictTone } from '../../lib/learning-view';
 export const when = (ms: number | null | undefined): string => (ms ? new Date(ms).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' }) : '—');
 const jobName = (job: BrainChange['job']) => t(`bm.job.${job}`);
 
-/** The change's claim: verdict badge, hypothesis and scope, then the numbers (the Apprendimento page's line). */
+/** The change's claim: verdict badge, hypothesis and scope, then the numbers. */
 function Claim({ c }: { c: NonNullable<BrainChange['claim']> }) {
   const agents = brainModel.use(s => s.state?.agents);
   const names = new Map((agents ?? []).map(a => [a.id, a.name]));

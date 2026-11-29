@@ -5,7 +5,6 @@ import type { Fence } from './pack-fence';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-export interface Conversation { id: string; title: string; items: readonly ChatItem[] }
 /** No body: an issue's text is written by anyone on a public repository and must never sit beside the user's private
  *  history in a research chat that can reach the web (#353 review). Titles are enough for the dedup. */
 export interface OpenIssue { number: number; title: string; url: string }
@@ -66,26 +65,6 @@ export async function brainEvidence(root: string, fence: Fence, clean: (s: strin
       lines.push(`${name}: sampled lines ${start + 1}-${Math.min(text.length, start + 200)} of ${text.length}\n${fence.wrap(clean(excerpt).slice(0, 18000))}`);
     } catch { lines.push(`${name}: unavailable (not evidence of absence)`); }
   }
-  return lines.join('\n');
-}
-
-/** Bounded samples explicitly retain the question/answer context and count only direct user replies, never agent mail. */
-export function conversationEvidence(chats: readonly Conversation[], since: number, fence: Fence): string {
-  const lines = [fence.note, 'Conversation sample (not complete history). References are chat/item IDs; timestamps are milliseconds.'];
-  let chars = lines.join('\n').length, shown = 0, available = 0;
-  for (const chat of chats) {
-    let previous: Extract<ChatItem, { kind: 'assistant' }> | undefined;
-    for (const item of chat.items) {
-      if (item.kind === 'assistant') previous = item;
-      if (item.kind !== 'user' || item.from || item.at < since || /^\[(?:App-supplied|Messaggio di un agente|Message from|evento app|Battito)/i.test(item.text)) continue;
-      available++;
-      const bounded = (text: string) => text.length > 1800 ? `${text.slice(0, 1800)} [truncated]` : text;
-      const line = `${chat.id}/${item.id} @${item.at} ${fence.wrap(chat.title)}\n${previous ? `preceding answer ${previous.id}: ${fence.wrap(bounded(previous.text))}\n` : ''}user: ${fence.wrap(bounded(item.text))}`;
-      if (chars + line.length > 24000) continue;
-      lines.push(line); chars += line.length; shown++;
-    }
-  }
-  lines.splice(1, 0, `Coverage: ${shown}/${available} direct replies from ${chats.length} sampled chats. Omitted or unavailable messages are not evidence of absence.`);
   return lines.join('\n');
 }
 

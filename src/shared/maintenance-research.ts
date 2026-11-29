@@ -1,48 +1,38 @@
-// The maintenance (ADR 0132, one click since ADR 0153): the data the «Manutenzione» button, the research chat's proposal
-// tool and the Proposte deck share. The owner (2026-10-24): ideas, skill and rule proposals and the memory cleanup
-// happen only when the user presses «Manutenzione»; one click runs the free cleanup and an invisible research by the best
-// model on the user's own history, brain and logs; every finding is a card that says what it adds and removes and why;
-// forgetting is a proposal too; an idea about the app also lands in Idee (the AI's side) and every idea or bug about the
-// app's code is a card «Apro la issue su GitHub?» that opens it at once when approved. Data only: main
-// (brainmodel/research*.ts, proposals/sources.ts) checks and stores, the renderer words. Used by the contract, main and
-// the renderer.
+// The maintenance (ADR 0132, one click since ADR 0153, skills only since ADR 0379): the data the «Manutenzione» button,
+// the research chat's proposal tool, the Proposte deck and Andamento → Manutenzione share. One click runs the free
+// cleanup and an invisible research by the best model on the user's own chats and brain; it creates and changes skills
+// (applied by themselves, each with «Annulla») and proposes the skills to forget. The free cleanup's own zero-token
+// cards: an app bug per new log group («Apro la issue su GitHub?»), a brain lint finding, a change that did not help.
+// Data only: main (brainmodel/research*.ts, proposals/sources.ts) checks and stores, the renderer words. Used by the
+// contract, main and the renderer.
 import type { Effort, Harness } from './contract';
 
-/** What a proposal is about. Brain kinds change the brain; app kinds become GitHub issues (a card «Apri issue»). */
-// No memory kind: facts have their own store and review (rules/memory-records.ts, ADR 0129), and the free cleanup's
-// merge-memory job already rewrites or retires them with «Annulla».
-// lint and revert are the app's own zero-token cards (ADR 0194): a brain lint finding, a change that did not help.
-export const RESEARCH_KINDS = ['skill', 'rule', 'role', 'forget', 'bold', 'app-idea', 'app-bug', 'lint', 'revert'] as const;
+/** What a card is about: a skill (new or changed) and a skill to forget, from the research; an app bug from the logs
+ *  (a GitHub issue when approved), a brain lint finding and a change that did not help, from the free cleanup (ADR
+ *  0194). A card of another kind in an older file is dropped when the file is read. */
+export const RESEARCH_KINDS = ['skill', 'forget', 'app-bug', 'lint', 'revert'] as const;
 export type ResearchKind = (typeof RESEARCH_KINDS)[number];
-/** The kinds the research chat may propose (maintenance_propose): never the app's own lint and revert cards. */
-export const RESEARCH_TOOL_KINDS = ['skill', 'rule', 'role', 'forget', 'bold', 'app-idea', 'app-bug'] as const satisfies readonly ResearchKind[];
-/** The kinds that are about the app's code: they never change the brain, they become issues. */
-export const APP_KINDS: readonly ResearchKind[] = ['app-idea', 'app-bug'];
-export const isAppKind = (k: ResearchKind): boolean => APP_KINDS.includes(k);
+/** The kinds the research chat may propose (maintenance_propose): skills only (owner, 2026-11-29: «quello che deve fare
+ *  è proporre nuove skill o modificarne di vecchie», ADR 0379). */
+export const RESEARCH_TOOL_KINDS = ['skill', 'forget'] as const satisfies readonly ResearchKind[];
+export const isAppKind = (k: ResearchKind): boolean => k === 'app-bug';
 
 /** An outside page the proposal cites (one the research chat opened). */
 export interface ResearchSource { title: string; url: string }
 
-/** A brain change to apply when the user approves (kinds skill, rule, role, bold). */
+/** A skill change (kind skill): a new skill, or lines added to one of the brain's. */
 export interface ResearchChange {
-  target: 'skill' | 'rule' | 'role';
-  /** the role it is for (a role id), when it is one role's */
-  role?: string;
+  target: 'skill';
   /** the skill's name (kebab-case) */
-  name?: string;
-  /** the text to add: a rule line, a skill's SKILL.md body, a line for the role's text; with `file` and `before`, the
-   *  line that replaces `before` */
+  name: string;
+  /** the lines to add (a new skill: its SKILL.md body) */
   text: string;
-  /** target rule, one line of an always-loaded file fixed (issue #435, ADR 0320): the brain-relative file… */
-  file?: string;
-  /** …and the whole line as it is now; `text` takes its place. Never a safety, permission, settings or hook line. */
-  before?: string;
 }
 
 /** What a forget card would archive (kind forget). */
 export interface ResearchForget {
-  what: 'skill' | 'rule';
-  /** a skill's name or a rules/ file */
+  what: 'skill';
+  /** the skill's name */
   name: string;
   /** when it was last used (ms), null = never seen in use */
   lastUsed?: number | null;
@@ -50,7 +40,7 @@ export interface ResearchForget {
   uses?: number;
 }
 
-/** The GitHub issue an app idea or bug becomes, already written. */
+/** The GitHub issue an app bug from the logs becomes, already written. */
 export interface ResearchIssue {
   /** Exact destination; null means the brain/project has no verified issue repository. Never infer it from the app. */
   repo?: string | null;
@@ -162,30 +152,12 @@ export interface ResearchProposal {
   changeId?: string;
   /** an app card approved: the issue it opened on GitHub (or the new-issue page opened in the browser) */
   issueUrl?: string;
-  /** an app idea also written to the brain's Idee (the AI's side) */
-  ideaSaved?: boolean;
   /** «riuscito se…»: the measurable criterion it declares (ADR 0194), stored with the change it applies */
   success?: SuccessCriterion;
   /** kind lint: what the brain lint found (ADR 0194) */
   lint?: LintFinding;
   /** kind revert: the change that did not help and the numbers */
   revert?: ResearchRevert;
-  /** a brain-file finding gathered into the candidate brain (ADR 0195): CANDIDATE_PENDING while the research runs, then
-   *  the candidate's id; such a finding is no card of its own (the candidate's one card decides it) */
-  candidateId?: string;
-  /** a revised role text the research proposes from the role's failed runs (ADR 0195, GEPA-style): approving it starts
-   *  a trial version (catalog approveTrial), never a direct replacement */
-  roleTrial?: RoleTrialProposal;
-}
-
-/** A whole revised text for one role, proposed as a trial version (ADR 0195). */
-export interface RoleTrialProposal {
-  role: string;
-  /** the active version the text was written against: approval is refused when the role moved on */
-  baseVersion: number;
-  /** the role's text at that version (the card's «before») */
-  before: string;
-  text: string;
 }
 
 /** What a research runs with: the app's best choice (ResearchService.defaults), never a dialog since ADR 0153. */
@@ -236,54 +208,62 @@ export interface MaintenanceDone {
   at: number;
   /** free = only the zero-token cleanup ran (no engine for the research) */
   state: ResearchRunState | 'free';
-  /** cards in Proposte about the brain (skill, rule, role, forget) */
+  /** skills created or changed (applied by themselves) and cards about the brain (a skill to forget, lint, revert) */
   proposals: number;
-  /** ideas written to Idee (the AI's side) */
-  ideas: number;
   /** cards «Apri issue» */
   issues: number;
   costUsd: number;
   why?: string;
 }
 
+// ── «Richieste che ripeti» (ADR 0379): the user's own messages that come back, found at zero tokens ──────────────────
+/** One of the user's messages in a group. */
+export interface RepeatExample { text: string; chatId: string; chatTitle: string; at: number }
+/** A request the user made again and again: similar messages of theirs on different days. */
+export interface RepeatGroup {
+  /** the message that stands for the group (the one most like the others), cut to one line */
+  label: string;
+  /** messages in the group */
+  count: number;
+  /** distinct days and chats they were written on */
+  days: number;
+  chats: number;
+  last: number;
+  /** the newest few, for the reader and the research */
+  examples: RepeatExample[];
+  /** the skill whose name and description share most of the group's words, when one does; null = none */
+  skill: string | null;
+}
+/** One change the maintenance made to the brain (a skill most of the time), with how often runs used a skill since. */
+export interface MaintenanceChange {
+  changeId: string;
+  at: number;
+  kind: 'skill' | 'agent' | 'rule' | 'memory' | 'script';
+  action: 'create' | 'update' | 'merge' | 'link' | 'unlink' | 'remove';
+  /** the skill's name, or the rule, memory or script file */
+  name: string;
+  summary: string;
+  reason: string;
+  /** runs that loaded the skill after the change (null = not a skill kept, or the runs do not say which skills they used) */
+  uses: number | null;
+  canRollback: boolean;
+  rolledBackAt?: number;
+}
+/** The Andamento → Manutenzione tab (maintenance:overview): the repeated requests and the skills the maintenance made. */
+export interface MaintenanceOverview {
+  at: number;
+  repeats: RepeatGroup[];
+  /** what the maintenance changed in the last 30 days, newest first: each with «Annulla» while it can be undone */
+  changes: MaintenanceChange[];
+  /** maintenance cards still waiting for the user (a skill to forget, a log bug) */
+  waiting: number;
+}
+
 /** Caps: what one research may propose, per family (the tool refuses more). */
-export const RESEARCH_CAPS = { brain: 5, forget: 5, app: 5, bold: 1 } as const;
+export const RESEARCH_CAPS = { brain: 5, forget: 3, app: 5 } as const;
 export const RESEARCH_TOTAL_CAP = 7;
 export const familyOf = (k: ResearchKind): keyof typeof RESEARCH_CAPS =>
-  k === 'forget' || k === 'lint' ? 'forget' : k === 'bold' ? 'bold' : isAppKind(k) ? 'app' : 'brain';
+  k === 'forget' || k === 'lint' ? 'forget' : isAppKind(k) ? 'app' : 'brain';
 /** The default spending cap (owner, 2026-10-23: 5 $; 2026-11-10: «aumenta il tetto della manutenzione, deve essere
  *  proprio efficace e proporre card veramente utili»). */
 export const RESEARCH_CAP_USD = 20;
-
-// ── The candidate brain (ADR 0195, after Anthropic's «dreaming»): the research's brain-file findings of one click are
-// gathered into one copy of the affected files under userData, never written to the brain until the user approves the
-// one card, applied then as one change with one «Annulla».
-/** Marks a finding held for the candidate while its research still runs. */
-export const CANDIDATE_PENDING = 'pending';
-/** One file of the candidate: its brain-relative path, the text now (null = new file) and in the candidate (null = removed). */
-export interface CandidateFile { rel: string; before: string | null; after: string | null }
-export interface CandidateEvaluation {
-  /** zero-token checks, one plain line each (UI language) */
-  checks: string[];
-  /** the recorded-task replay (brainmodel/evaluation.ts): started when an anonymized holdout set exists and the
-   *  research's budget covers its estimate, else skipped with the reason */
-  replay: { state: 'started' | 'skipped'; replayId?: string; note: string; status?: 'running' | 'passed' | 'failed' | 'awaiting-review' };
-}
-/** stale = a brain file changed after the candidate was built: it can no longer be applied as shown */
-export type CandidateState = 'open' | 'approved' | 'rejected' | 'stale';
-export interface BrainCandidate {
-  /** `bc-<time36>-<rand>` */
-  id: string;
-  chatId: string;
-  at: number;
-  state: CandidateState;
-  /** the findings it gathers (ResearchProposal ids), in the order proposed */
-  proposalIds: string[];
-  files: CandidateFile[];
-  evaluation: CandidateEvaluation;
-  decidedAt?: number;
-  /** the one change-log entry an approval wrote (its one «Annulla») */
-  changeId?: string;
-}
-/** A candidate as its card shows it: with the findings it gathers in words. */
-export interface BrainCandidateView extends BrainCandidate { items: { kind: ResearchKind; title: string; success?: string; issue?: ResearchIssue }[] }

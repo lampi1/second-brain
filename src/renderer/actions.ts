@@ -4,8 +4,7 @@
 // maximize, focus mode, Esc backing out one level, the floating Orchestrator and its tabs (ADR 0021), a new Orchestrator in place of
 // one ("Ricomincia da capo" on the same engine, "Cambia motore" on the other, optionally starting from a handoff of the
 // old one; "Pulisci" = the same engine, started empty), "Riprendi" of a long chat
-// in a new one, the brain pages' bridge ("Discuti"), the quote of a selected text on a right click (startQuote, ADR 0300) and the ui:command event from main. Page opens and the main actions
-// count in the local usage counter (lib/use-counter.ts, ADR 0202).
+// in a new one, the brain pages' bridge ("Discuti"), the quote of a selected text on a right click (startQuote, ADR 0300) and the ui:command event from main.
 // Used by App.tsx (keyboard), the command palette, the sidebar, the notification center, the top bar and the tiles.
 import { openMcpDraft } from './lib/mcp-servers';
 import type { EventMap, Harness, MorningNext, PendingRequest } from '@shared/contract';
@@ -23,7 +22,6 @@ import { makeLink, parseLink, visitSection } from './lib/notify';
 import { touch } from './lib/autoclose';
 import { hubRedirect } from './lib/memory-hub';
 import { trendRedirect } from './lib/andamento';
-import { trackPlace, track } from './lib/use-counter';
 import { isBusy } from './store/state';
 import { app, closeChat, closeTab, continueChat, createRoutedChat, dispatch, setChat, stop, stopAll } from './store/store';
 import { orchestratorIdOf } from './lib/orchestrator-route';
@@ -109,7 +107,6 @@ export async function renewOrchestrator(chatId: string, to: Harness, summary: bo
  *  work, ADR 0083): its input takes the keyboard for a new request; it plans and delegates. Without an Orchestrator yet, its
  *  column opens on "Crea l'Orchestrator". */
 export function newRequest(): void {
-  track('new-request');
   setOrchestratorOpen(true);
   const id = orchestratorId();
   if (!id) { toast(t('appText.actions.createOrchestrator'), 'info'); return; }
@@ -161,7 +158,7 @@ export function placeOf(target: string): Place | null {
   const [head = '', ...rest] = target.replace(/^#/, '').split('/');
   const page = ALIAS[head] ?? head;
   const arg = rest.join('/') || null;
-  // an old statistics page ("costi/30", "qualita") → its Andamento tab (ADR 0202)
+  // an old statistics page ("costi/30", "qualita") → its Andamento tab (ADR 0202, 0379)
   const trend = trendRedirect(page, arg);
   if (trend) return trend;
   if (page === 'home') return { page: 'home', element: arg };
@@ -202,7 +199,7 @@ const ALIAS: Record<string, string> = { task: 'attivita', oggi: 'attivita', ades
 export function go(place: Place, opts: { push?: boolean } = {}): void {
   // Skill and Script are Memoria's Skill tab (ADR 0122, 0263): their ids, links and G-keys land there
   const aliased = (ALIAS[place.page] ?? place.page) as string;
-  // Costi, Qualità and Memoria's Apprendimento are tabs of Andamento (ADR 0202): same, before the hub
+  // Qualità and the old Costi, Uso and Apprendimento ids open their Andamento tab (ADR 0202, 0379): same, before the hub
   const trend = trendRedirect(aliased, place.arg);
   if (trend) place = { ...place, ...trend };
   const hub = trend ? null : hubRedirect(aliased, place.arg);
@@ -210,14 +207,11 @@ export function go(place: Place, opts: { push?: boolean } = {}): void {
   const page = (ALIAS[place.page] ?? place.page) as Place['page'];
   // a file opens in the viewer overlay above the page, which keeps its state; the old 'file' page route (sb://file/…,
   // sb://esplora/…, map and palette links) lands here too
-  if (page === 'file' && place.arg) { track('file-open'); openViewer({ kind: 'file', arg: normalizeFileArg(place.arg) }); return; }
+  if (page === 'file' && place.arg) { openViewer({ kind: 'file', arg: normalizeFileArg(place.arg) }); return; }
   // going to another place (the palette, a link, the sidebar, a toast) is leaving the file: the viewer closes
   closeViewer();
   if (page !== 'mappa' && !isBrainPage(page)) { toast(t('appText.actions.unknownPage', { page: place.page }), 'warn'); return; }
   const target: Place = { page:page==='file'&&!place.arg?'home':page, arg:page==='file'&&place.arg?normalizeFileArg(place.arg):place.arg ?? null, element: place.element ?? null };
-  // the usage counter (ADR 0202, zero tokens, local): one open per place change, never the same place again
-  const was = ui.get();
-  if (page === 'mappa' ? !was.map : (was.map || was.page !== target.page || (was.pageArg ?? null) !== (target.arg ?? null))) trackPlace(target.page, target.arg ?? null);
   if (page === 'mappa') setMap(true, target.arg ?? null);
     else { setMap(false); openPage(target.page as BrainPageId, target.arg ?? null); }
   if (page !== 'mappa') setRead(r => visitSection(visitSection(r, page, now()), page, now()));
@@ -323,7 +317,6 @@ export async function copyLink(link: string = currentLink()): Promise<void> {
 /** Ctrl+R: the Orchestrator column from anywhere, the page stays (the column is on every page, the
  *  3D map included): its input takes the keyboard. */
 export function toggleOrchestrator(): void {
-  track('orchestrator');
   // in full screen the column is under the window: the key shows it beside the window, and hides it again (ADR 0287)
   const u = ui.get();
   if (((u.focusMode && u.page === 'home') || u.maximized) && !u.map) {
@@ -345,7 +338,6 @@ export const brainBridge: DiscussBridge = {
   draftToOrchestrator(text, onSent) {
     const r = orchestratorId();
     if (!r) return false;
-    track('discuss');
     setDraft(r, text, () => onSent({ id: r, title: app.get().chats[r]?.title ?? 'Orchestrator' }));
     focusChat(r);
     return true;
@@ -374,7 +366,6 @@ export function startQuote(): void {
     const covered = !!dialog && !dialog.querySelector(`textarea[data-testid="${chatId === orch ? 'orchestrator-input' : `chat-input-${CSS.escape(chatId)}`}"]`);
     if (!quoteInDraft(chatId, hit.text, covered)) return; // nothing added (an update is freezing the drafts): a plain click
     e.preventDefault(); e.stopPropagation();
-    track('quote');
     window.getSelection()?.removeAllRanges(); // the text is in the field now: the next right click is a plain one
     if (covered) { toast(t(chatId === orch ? 'appText.actions.quotedOrchestrator' : 'appText.actions.quotedChat'), 'ok'); return; }
     if (chatId !== orch) return; // a chat's own field is beside its text: it takes the caret by itself
@@ -454,7 +445,7 @@ export async function openInAppBrowser(url: string): Promise<void> {
 }
 
 /** Explicit user action from the toolbar/palette: an unowned blank tab, using existing native browser isolation. */
-export function newBrowser():Promise<void>{track('new-browser');return openInAppBrowser('about:blank');}
+export function newBrowser():Promise<void>{return openInAppBrowser('about:blank');}
 
 /** Opening a file is navigation only. Main resolves its scope when the viewer requests the bounded contents. */
 export function openFileViewer(raw:string,chatId?:string):void{
@@ -565,7 +556,6 @@ export function focusRequest(req: PendingRequest): void {
 
 /** Ctrl+J: the oldest request first; pressed again, the next one. */
 export function nextThing(): void {
-  track('next-thing');
   const hidden = new Set(ui.get().hidden);
   const state = app.get(), work = workflowState.get();
   const plans = planAskKeys(state).map(planAskOf).filter((p): p is PlanAsk => !!p);
@@ -644,7 +634,6 @@ function closeFocusedTab(tabId: string): void {
 
 /** ■ Ferma tutto: no confirm for a single chat (cheap), a confirm when several are running. */
 export function stopAllAsk(): void {
-  track('stop-all');
   const busy = Object.values(app.get().chats).filter(isBusy);
   if (busy.length === 0) { toast(t('appText.actions.noneWorking'), 'info'); return; }
   if (busy.length === 1) { void stopAll(); return; }
@@ -663,7 +652,6 @@ export function toggleMaximize(key?: string | null): void {
   const k = key ?? u.focused ?? u.prefs.lastFocus;
   if (!k) { toast(t('appText.actions.selectTile'), 'info'); return; }
   if (k === 'orchestrator') { toast(t('appText.actions.orchestratorResize'), 'info'); return; }
-  track('focus-mode');
   const state = app.get();
   if (k.startsWith('chat:')) {
     const id = k.slice(5), c = state.chats[id];
@@ -689,7 +677,6 @@ export function toggleMaximize(key?: string | null): void {
 }
 
 export function toggleFocusMode(): void {
-  track('focus-mode');
   const u = ui.get();
   if (u.focusMode || u.maximized) { setFocusMode(null); return; } // one mode: the key leaves a browser's full screen too
   const s = app.get();

@@ -10,7 +10,7 @@ export const memoryHubDe: typeof memoryHubIt = {
   'mh.pulse.proposals': 'Offene Vorschläge', 'mh.pulse.proposalsHelp': 'Die Vorschläge, die auf dein Ja oder Nein warten: sie öffnen sich unter Vorschläge.',
   'mh.pulse.working': 'Agenten bei der Arbeit', 'mh.pulse.workingHelp': 'Die offenen Arbeits-Chats, die gerade laufen (ohne Orchestrator).',
   'mh.pulse.waiting': 'Warten auf dich', 'mh.pulse.waitingHelp': 'Die Chats, die auf eine Antwort von dir warten: eine Frage oder eine Berechtigung.',
-  'mh.pulse.changes': 'Änderungen in 24 Stunden', 'mh.pulse.changesHelp': 'Was das Brain in den letzten 24 Stunden geändert hat (Skills, Regeln, Gedächtnis, Rollen, Skripte), ohne die rückgängig gemachten: Details unter Verlauf → Lernen.',
+  'mh.pulse.changes': 'Änderungen in 24 Stunden', 'mh.pulse.changesHelp': 'Was das Brain in den letzten 24 Stunden geändert hat (Skills, Regeln, Gedächtnis, Rollen, Skripte), ohne die rückgängig gemachten: Details im Log.',
 
   'mh.activity': 'Letzte Änderungen',
   'mh.activityEmpty': 'Noch keine Änderung: sie erscheinen hier, sobald die Wartung oder du etwas ändert.',
@@ -32,9 +32,4 @@ export const memoryHubDe: typeof memoryHubIt = {
   'mb.emptySearch': 'Nichts passt zur Suche.',
   'mb.open': 'Im Viewer öffnen', 'mb.truncated': 'Die Datei ist lang: hier ist ihr erster Teil, der Viewer öffnet sie ganz.',
   'mb.noBrain': 'Wähle zuerst den Brain-Ordner.', 'mb.loadError': 'Das Gedächtnis wurde nicht geladen:',
-  'mh.ctx.title': 'Kontext gerade jetzt',
-  'mh.ctx.note': 'Wie voll der Kontext jedes offenen Chats ist: ein langer Kontext macht jede Nachricht teurer.',
-  'mh.ctx.noteLong': (p: N) => (p.n === 1 ? '1 Chat über der Schwelle in den Einstellungen: mit einer Zusammenfassung neu starten kostet weniger.' : `${p.n} Chats über der Schwelle in den Einstellungen: mit einer Zusammenfassung neu starten kostet weniger.`),
-  'mh.q.appErrors': 'Fehler der App und der Werkzeuge',
-  'mh.q.appErrorsNote': 'Die in dieser Sitzung gesehenen (Limits, Netzwerk, Login, voller Kontext, Werkzeuge), nach Ursache gruppiert, mit dem, was zu tun ist.',
 };

@@ -29,10 +29,6 @@ button.bm-chip{cursor:pointer;font:inherit;font-size:var(--fs-xs)}button.bm-chip
 /* toolbar (search + filter) and sections */
 .bm-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 16px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r-l);background:var(--surface)}
 .bm-toolbar input[type=search]{flex:1;min-width:200px;max-width:420px}
-.bm-section{margin:28px 0 0}
-.bm-section>header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 12px}
-.bm-section>header h3{margin:0;font-size:var(--fs-xl);font-weight:600;letter-spacing:-.3px}
-.bm-section>header p{margin:2px 0 0;color:var(--text-3);font-size:var(--fs-s)}
 .bm-empty{margin:0;padding:22px 18px;border:1px dashed var(--border-2);border-radius:var(--r-l);color:var(--text-3);font-size:var(--fs-m);line-height:1.6;text-align:center}
 
 /* agent toggles of a skill */

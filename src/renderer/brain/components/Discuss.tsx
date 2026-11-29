@@ -1,11 +1,11 @@
-// The discussion bar of a recurring AI error and of a number (Qualità, Costi;
+// The discussion bar of a recurring AI error and of a number (Qualità;
 // ADR 0037): one button, "Discuti", that opens the Orchestrator next to the page with a ready draft in its input
 // (quotes the topic with its source and numbers; ends with an opening question; the user edits it and
 // sends it with Enter). It never creates a work chat: the Orchestrator decides and delegates (owner, 2026-10-19: every
 // "Apri chat" entry point became "Discuti"). Once sent, the topic shows "Discussa" with a link to the Orchestrator.
 // The app passes the Orchestrator actions through DiscussBridge (BrainPage prop → context); without it (the standalone
 // test route) the draft is sent from an inline box. Used by
-// pages/Qualita.tsx, Costi.tsx, components/Charts.tsx and components/RecordDiscussButton.tsx.
+// pages/Qualita.tsx, components/Stats.tsx and components/RecordDiscussButton.tsx.
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { fmt } from '../lib/format';
 import {

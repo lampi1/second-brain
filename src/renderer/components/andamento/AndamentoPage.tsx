@@ -1,11 +1,9 @@
-// «Andamento» (G C, ADR 0202; report «Cosa tenere», «Da accorpare»): the four statistics pages in one, as tabs, plus the
-// app's own use. A sticky head keeps the title and the tab bar on screen while a tab scrolls; each tab starts with the
-// same toolbar (what it shows on the left, period / refresh / guide on the right, brain/components/States.tsx PageHead
-// without a title) and shows each number once. Tabs: Costi (brain/pages/Costi.tsx), Qualità (brain/pages/Qualita.tsx,
-// whose Classificatori section left with ADR 0291), Apprendimento
-// (brain-model/LearningPage.tsx, once a Memoria tab) and Uso (UsageTab.tsx, the local usage counter). The page arg "andamento/<tab>[/<more>]" picks the
-// tab (lib/andamento.ts); the old ids, links and G-keys land here (actions.ts go()). Data and IPC are each tab's own,
-// unchanged. Rendered by App.tsx PageFrame for 'andamento'; styles: styles/andamento.css.
+// «Andamento» (G C, ADR 0202; two tabs since ADR 0379, owner 2026-11-29: «tieni solo le cose realmente utili»): what
+// the app learns from the user's chats (Manutenzione, MaintenanceTab.tsx: the repeated requests and the skills the
+// maintenance made) and how well the jobs work (Qualità, brain/pages/Qualita.tsx). A sticky head keeps the title and the
+// tab bar on screen while a tab scrolls. The page arg "andamento/<tab>" picks the tab (lib/andamento.ts); the old ids,
+// links and G-keys land here (actions.ts go()). Rendered by App.tsx PageFrame for 'andamento'; styles:
+// styles/andamento.css.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { brainBridge, go, goTarget } from '../../actions';
 import { t } from '../../i18n';
@@ -13,15 +11,13 @@ import { pageLabel, ui } from '../../store/ui';
 import { TREND_TABS, parseTrendArg, trendArg, type TrendTab } from '../../lib/andamento';
 import { DiscussContext } from '../../brain/components/Discuss';
 import { Toaster } from '../../brain/components/ui';
-import { Costi } from '../../brain/pages/Costi';
 import { Qualita } from '../../brain/pages/Qualita';
-import { LearningPage } from '../brain-model/LearningPage';
-import { IconChart, IconCoins, IconGrid, IconTarget } from '../Icons';
-import { UsageTab } from './UsageTab';
+import { IconChart, IconSparkle } from '../Icons';
+import { MaintenanceTab } from './MaintenanceTab';
 import '../../styles/andamento.css';
 
 const ICON: Record<TrendTab, ReactNode> = {
-  costi: <IconCoins />, qualita: <IconChart />, apprendimento: <IconTarget />, uso: <IconGrid />,
+  manutenzione: <IconSparkle />, qualita: <IconChart />,
 };
 
 /** The tab bar: pills with a sliding ink under the chosen one; ←/→, Home and End move between tabs (WAI-ARIA tabs). */
@@ -58,19 +54,14 @@ function TrendTabs({ tab, onTab }: { tab: TrendTab; onTab: (tab: TrendTab) => vo
   </div>;
 }
 
-function TabContent({ tab, rest }: { tab: TrendTab; rest: string | null }) {
-  switch (tab) {
-    case 'costi': return <Costi arg={rest ?? undefined} nav={goTarget} embedded />;
-    case 'qualita': return <Qualita nav={goTarget} embedded />;
-    case 'apprendimento': return <LearningPage />;
-    case 'uso': return <UsageTab />;
-  }
+function TabContent({ tab }: { tab: TrendTab }) {
+  return tab === 'qualita' ? <Qualita nav={goTarget} embedded /> : <MaintenanceTab />;
 }
 
 export function AndamentoPage() {
   const arg = ui.use(s => s.pageArg);
-  const { tab, rest } = useMemo(() => parseTrendArg(arg), [arg]);
-  // a tab change is a place of its own (back / forward, links, the usage counter); within a tab its arg stays
+  const { tab } = useMemo(() => parseTrendArg(arg), [arg]);
+  // a tab change is a place of its own (back / forward, links)
   const onTab = (next: TrendTab) => { if (next !== tab) go({ page: 'andamento', arg: trendArg(next) }); };
   // a new tab starts from its top, the sticky head still on screen
   const scroller = useRef<HTMLDivElement>(null);
@@ -87,7 +78,7 @@ export function AndamentoPage() {
             <TrendTabs tab={tab} onTab={onTab} />
           </div>
           <section className="an-panel" role="tabpanel" id="an-panel" aria-labelledby={`an-tab-${tab}`} key={tab} data-testid={`an-panel-${tab}`}>
-            <TabContent tab={tab} rest={rest} />
+            <TabContent tab={tab} />
           </section>
         </div>
       </div>

@@ -1,14 +1,15 @@
-// E2E of «Andamento» (ADR 0202) on the frozen demo: one rail entry instead of Costi, Qualità and Classificatori; the
-// sticky head with the title and the four tabs; G Q and the old links landing on their tab (the old Classificatori link on Qualità); one toolbar per tab;
-// and the «Uso» tab of the local usage counter (KPIs, uses per day, the ranking, the places never opened). Screenshots
-// dark and light in test-results/shots/andamento-*.png.
+// E2E of «Andamento» (ADR 0202, 0379) on the frozen demo: one rail entry, two tabs (Manutenzione, the default, and
+// Qualità) under a sticky head; Manutenzione shows the last maintenance with «Avvia manutenzione», the request the demo
+// repeats every week under «Richieste che ripeti» and what the maintenance changed with «Annulla»; the old ids (costi,
+// uso, apprendimento, classificatori) and G Q land on their tab. Screenshots dark and light in
+// test-results/shots/andamento-*.png.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { goPage, launchDemo, shot } from './helpers';
 
-/** the brain-ui fixture brain (as qualita.spec.ts): costs and quality data for the tabs */
+/** the brain-ui fixture brain (as qualita.spec.ts): quality data for the Qualità tab */
 const FIX = path.resolve(import.meta.dirname, '..', 'fixtures', 'brain-ui');
 function fixtureBrain(): string {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-e2e-andamento-'));
@@ -23,62 +24,58 @@ async function theme(page: Page, scheme: 'dark' | 'light') {
   await page.waitForTimeout(250);
 }
 
-test('Andamento: one page with five tabs, old ids as aliases, and the usage counter', async () => {
+async function openLink(page: Page, link: string) {
+  await page.keyboard.press('Control+K');
+  await page.getByTestId('palette-input').fill(link);
+  await page.getByTestId('palette-item-link').click();
+}
+
+test('Andamento: two tabs, the repeated requests and the maintenance changes, old ids as aliases', async () => {
   test.setTimeout(120_000);
   const { app, page } = await launchDemo({ height: 1100, env: { SB_BRAIN: fixtureBrain() } });
   try {
-    // the ☰ menu: one entry for Andamento, Classificatori nowhere (ADR 0366)
+    // the ☰ menu: one entry for Andamento, the old pages nowhere
     await page.getByTestId('nav-menu-btn').click();
     await expect(page.getByTestId('nav-andamento')).toBeVisible();
-    for (const gone of ['costi', 'qualita', 'classificatori']) await expect(page.getByTestId(`nav-${gone}`)).toHaveCount(0);
+    for (const gone of ['costi', 'qualita', 'classificatori', 'apprendimento', 'uso']) await expect(page.getByTestId(`nav-${gone}`)).toHaveCount(0);
     await page.getByTestId('nav-andamento').click();
     const an = page.getByTestId('andamento-page');
     await expect(an.locator('h1')).toHaveText('Andamento');
-    await expect(page.getByTestId('an-tab-costi')).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByTestId('an-panel-costi').getByTestId('bx-tab-head')).toBeVisible();
-    await expect(page.getByTestId('an-panel-costi').getByTestId('bx-lead')).toHaveCount(0);
-    await expect(page.getByTestId('bx-loading')).toHaveCount(0, { timeout: 30_000 });
-    await shot(page, 'andamento-costi-dark');
+    await expect(an.getByRole('tab')).toHaveCount(2);
+    for (const gone of ['costi', 'apprendimento', 'uso']) await expect(page.getByTestId(`an-tab-${gone}`)).toHaveCount(0);
+    await expect(page.getByTestId('an-tab-manutenzione')).toHaveAttribute('aria-selected', 'true');
+    // Manutenzione: the start button, the weekly report the demo asks again and again, the changes with Annulla
+    const mt = page.getByTestId('mt-tab');
+    await expect(mt.getByTestId('mt-start')).toBeVisible();
+    const repeat = mt.getByTestId('mt-repeat').first();
+    await expect(repeat).toContainText(/report/i);
+    await expect(repeat).toContainText('3');
+    await expect(mt.getByTestId('mt-change').first()).toBeVisible();
+    await expect(mt.getByTestId('mt-change-undo').first()).toBeEnabled();
+    await shot(page, 'andamento-manutenzione-dark');
     // the title stays on screen while a tab scrolls
-    await page.locator('.an-scroll').evaluate(el => el.scrollTo({ top: 700 }));
-    await expect.poll(() => page.locator('.an-scroll').evaluate(el => el.scrollTop)).toBeGreaterThan(100);
+    await page.locator('.an-scroll').evaluate(el => el.scrollTo({ top: 600 }));
     await expect(an.locator('h1')).toBeInViewport();
-    await shot(page, 'andamento-costi-scrolled-dark');
-    // old keys and links land on their tab
-    await goPage(page, 'qualita');
+    await theme(page, 'light');
+    await page.locator('.an-scroll').evaluate(el => el.scrollTo({ top: 0 }));
+    await shot(page, 'andamento-manutenzione-light');
+    await theme(page, 'dark');
+    // the arrow keys move between tabs
+    await page.getByTestId('an-tab-manutenzione').focus();
+    await page.keyboard.press('ArrowRight');
     await expect(page.getByTestId('an-tab-qualita')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('an-panel-qualita').getByTestId('bx-q-trovati')).toBeVisible({ timeout: 30_000 });
-    // the Classificatori section left (ADR 0291): no tab and no section, its old link still opens Qualità
-    await expect(page.getByTestId('an-tab-classificatori')).toHaveCount(0);
-    await expect(page.getByTestId('an-panel-qualita').getByTestId('bx-q-classifiers')).toHaveCount(0);
-    await page.keyboard.press('Control+K');
-    await page.getByTestId('palette-input').fill('sb://classificatori');
-    await page.getByTestId('palette-item-link').click();
+    await shot(page, 'andamento-qualita-dark');
+    // old keys and links land on their tab
+    for (const link of ['sb://costi', 'sb://uso', 'sb://memoria/apprendimento']) {
+      await page.getByTestId('an-tab-qualita').click();
+      await openLink(page, link);
+      await expect(page.getByTestId('an-tab-manutenzione')).toHaveAttribute('aria-selected', 'true');
+    }
+    await openLink(page, 'sb://classificatori');
     await expect(page.getByTestId('an-tab-qualita')).toHaveAttribute('aria-selected', 'true');
-    await page.keyboard.press('Control+K');
-    await page.getByTestId('palette-input').fill('sb://memoria/apprendimento');
-    await page.getByTestId('palette-item-link').click();
-    await expect(page.getByTestId('an-panel-apprendimento').getByTestId('learning-page')).toBeVisible();
-    // the arrow keys move between tabs
-    await page.getByTestId('an-tab-apprendimento').focus();
-    await page.keyboard.press('ArrowRight');
-    await expect(page.getByTestId('an-tab-uso')).toHaveAttribute('aria-selected', 'true');
-    // Uso: the demo's two weeks of counts
-    await page.getByTestId('an-tab-uso').click();
-    const uso = page.getByTestId('use-tab');
-    await expect(uso.getByTestId('bx-tab-head')).toContainText('decidere cosa tenere');
-    await expect(uso.getByTestId('use-kpi-total')).not.toContainText(/^0$/);
-    await expect(uso.getByTestId('use-list').locator('li').first()).toContainText('Grindhouse');
-    await expect(uso.getByTestId('use-never')).toBeVisible();
-    await shot(page, 'andamento-uso-dark');
-    await theme(page, 'light');
-    await shot(page, 'andamento-uso-light');
-    await page.getByTestId('an-tab-costi').click();
-    await expect(page.getByTestId('bx-loading')).toHaveCount(0, { timeout: 30_000 });
-    await shot(page, 'andamento-costi-light');
-    // a page in the ranking opens on click
-    await page.getByTestId('an-tab-uso').click();
-    await uso.getByRole('button', { name: /^Apri Task/ }).click();
-    await expect(page.getByTestId('page-task')).toBeVisible();
+    await page.getByTestId('an-tab-manutenzione').click();
+    await goPage(page, 'qualita');
+    await expect(page.getByTestId('an-tab-qualita')).toHaveAttribute('aria-selected', 'true');
   } finally { await app.close(); }
 });

@@ -12,9 +12,8 @@ export const PROPOSAL_SOURCES = ['memory', 'candidate', 'change', 'setting', 'tr
 export type ProposalSource = (typeof PROPOSAL_SOURCES)[number];
 /** The filter chips on top of the deck, in this order. */
 /** issue: a GitHub issue the maintenance wrote about the app's code, opened at once when approved (ADR 0153) */
-/** brain: a candidate version of the brain, several file changes decided as one (ADR 0195) */
 /** note: a brain note the maintenance's lint found unlinked, broken or missing (ADR 0194) */
-export const PROPOSAL_GROUPS = ['skill', 'rule', 'fact', 'script', 'role', 'setting', 'learning', 'forget', 'issue', 'brain', 'note'] as const;
+export const PROPOSAL_GROUPS = ['skill', 'rule', 'fact', 'script', 'role', 'setting', 'learning', 'forget', 'issue', 'note'] as const;
 export type ProposalGroup = (typeof PROPOSAL_GROUPS)[number];
 /** approve = Approva (or Tieni on an applied change); reject = Rifiuta (or Annulla on an applied change). */
 export type ProposalDecision = 'approve' | 'reject';
@@ -58,12 +57,7 @@ export type ProposalAsk =
   | { kind: 'policy'; domain: string; name: string; from?: number; to?: number; cases?: number }
   /** a finding of the maintenance (ADR 0132): the card shows what it adds and removes, why, the evidence and the sources
    *  as they are (plain words the research or the cleanup wrote), never «if you press…» lines */
-  | { kind: 'research'; finding: ResearchKind; adds: string; removes: string; why: string; expected: string; risk: string; evidence: string[]; sources: ResearchSource[];
-    /** a revised role text: approving it starts a trial version of the role (ADR 0195) */
-    trial?: boolean }
-  /** a candidate version of the brain (ADR 0195): the findings it gathers, decided as one, with its checks and replay */
-  | { kind: 'candidate'; items: { finding: ResearchKind; title: string; success?: string }[]; files: number; checks: string[];
-    replay: { state: 'started' | 'skipped'; note: string; status?: 'running' | 'passed' | 'failed' | 'awaiting-review' } };
+  | { kind: 'research'; finding: ResearchKind; adds: string; removes: string; why: string; expected: string; risk: string; evidence: string[]; sources: ResearchSource[] };
 /** The code a card is about, shown as it is: a script or a saved query the change writes (or removes). */
 /** What makes a memory fact look tied to one case (main/rules/memory-worth.ts, ADR 0129). */
 export type MemorySign = 'url' | 'id' | 'commit' | 'path' | 'date' | 'branch';
@@ -78,8 +72,6 @@ export function factSentence(subject: string, predicate: string, value: string):
   return `${subject.trim()} ${predicate.trim()} ${v}`;
 }
 export interface ProposalCode { file: string; lang: string; text: string }
-/** A file a card would change, before and after (null = the file is created / removed): shown as a diff (ADR 0195). */
-export interface ProposalDiff { file: string; before: string | null; after: string | null }
 
 export interface ProposalProvenance {
   who: ProposalWho;
@@ -95,9 +87,8 @@ export interface ProposalProvenance {
 }
 
 export interface Proposal {
-  /** Ready issue texts. opens: approving this card opens it (an app card); false = text only, approving never
-   *  publishes it and nothing else does. */
-  issueDrafts?: (ResearchIssue & { opens: boolean })[];
+  /** the issue a log bug's card opens on GitHub when approved, as it will be opened */
+  issueDrafts?: ResearchIssue[];
   rank?: number;
   /** stable: `<source>:<id in its source>` */
   id: string;
@@ -110,8 +101,6 @@ export interface Proposal {
   ask: ProposalAsk;
   /** a script's or a query's code, when the card is about one */
   code?: ProposalCode[];
-  /** the files it changes, before and after (a candidate brain, a revised role text) */
-  diffs?: ProposalDiff[];
   /** the full content, Markdown (the fact, the skill draft, the change's summary and reason) */
   content: string;
   facts: ProposalFact[];
@@ -135,9 +124,9 @@ export interface Proposal {
 
 /** Why a card is never applied by itself (ADR 0193): external = it leaves the app; setting; permissions = tools,
  *  permissions or hooks; role; forget = it removes something (or takes a change back); production; script = a script
- *  or a query (it runs commands); unread = the text it wrote could not be read to check; brain = a candidate brain
- *  (several changes as one); note = a brain note or hub line. */
-export type ProposalNever = 'external' | 'setting' | 'permissions' | 'role' | 'forget' | 'production' | 'script' | 'unread' | 'brain' | 'note';
+ *  or a query (it runs commands); unread = the text it wrote could not be read to check; note = a brain note or hub
+ *  line. */
+export type ProposalNever = 'external' | 'setting' | 'permissions' | 'role' | 'forget' | 'production' | 'script' | 'unread' | 'note';
 
 /** The groups that may be applied by themselves once the user's own decisions show the answer is obvious (ADR 0193).
  *  Explicit allow-list: role, setting, forget, issue, script (scripts and queries run commands), brain and note are never applied without the user, whatever the history

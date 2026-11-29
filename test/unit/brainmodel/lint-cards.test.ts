@@ -33,9 +33,9 @@ describe('the Proposte deck', () => {
       card({ id: 'a', lint: { check: 'stale-fact', key: 'k', about: 'Il fatto' } }), card({ id: 'b', lint: { check: 'orphan', key: 'o', file: 'x.md' } }),
       card({ id: 'c', lint: { check: 'stale-cite', key: 's', file: '.claude/skills/x/SKILL.md', line: '- riga' } }),
       card({ id: 'd', kind: 'revert', revert: { changeId: 'z', kind: 'agent', summary: 's', criterion: { metric: 'fewer-corrections' }, check: { at: 0, before: 1, after: 2, nBefore: 3, nAfter: 3, verdict: 'worse' } } }),
-      card({ id: 'e', kind: 'rule', change: { target: 'rule', text: 'x' }, success: { metric: 'fewer-corrections', text: 'Riuscito se calano.' } }),
+      card({ id: 'e', kind: 'skill', change: { target: 'skill', name: 'x', text: 'x' }, success: { metric: 'fewer-corrections', text: 'Riuscito se calano.' } }),
     ]));
-    expect(out.map(c => [c.id, c.group])).toEqual([['research:a', 'fact'], ['research:b', 'note'], ['research:c', 'skill'], ['research:d', 'role'], ['research:e', 'rule']]);
+    expect(out.map(c => [c.id, c.group])).toEqual([['research:a', 'fact'], ['research:b', 'note'], ['research:c', 'skill'], ['research:d', 'role'], ['research:e', 'skill']]);
     expect(out[0]!.content).toBe('> Il fatto');
     expect(out[2]!.content).toBe('> - riga');
     expect(out[1]!.provenance.files).toEqual(['x.md']);

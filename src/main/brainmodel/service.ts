@@ -4,8 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AgentProfile, AgentRun } from '../../shared/agents';
-import type { BrainChange, BrainModelState, BrainRule, BrainSkill, LogScan, MaintenanceJobId, MaintenanceRun, LessonStub, MigrationReport, MemoryDocs } from '../../shared/brain-model';
-import { changeCriteria, MAINTENANCE_JOBS } from '../../shared/brain-model';
+import type { BrainChange, BrainModelState, LogScan, MaintenanceJobId, MaintenanceRun, MigrationReport, MemoryDocs } from '../../shared/brain-model';
+import { MAINTENANCE_JOBS } from '../../shared/brain-model';
 import type { AgentCatalogService } from '../agents/catalog';
 import type { AgentPackFlows } from '../agents/pack/flows';
 import type { AgentPackLearning } from '../agents/pack/learning';
@@ -17,7 +17,7 @@ import { appendUnder, corrections, migrate, repeatedTask, skillText, type AgentW
 import { ignoreWrite, sourceOfSkill } from './migration-ignore';
 import { memoryDocs } from './memory-docs';
 import { rememberUndoneMoves } from './migration-move';
-import { procedureSections, type ProcedureSection } from './procedure-sources';
+import { procedureSections } from './procedure-sources';
 import type { UpgradeAsk } from './upgrade';
 import { readBrainView, type BrainViewInput } from './view';
 import { readWorker } from '../read-work';
@@ -25,17 +25,16 @@ import { timedStep } from '../perf';
 import { readNoise, scanLogs, writeNoise } from './log-scan';
 import { landsInsideBrain, readRules, readSkills, readSmall, type SkillDir } from './model';
 import type { ResearchProposal } from '../../shared/maintenance-research';
-import { NAME_RE, parseMd, setBody } from '../../shared/skillmd';
+import { NAME_RE, field, parseMd, setBody } from '../../shared/skillmd';
 import { checkPermissionText } from '../agents/tool-policy';
 import { canUndoMemoryTidy, readMemoryRecords, tidyMemory, undoMemoryTidy } from '../rules/memory-records';
 import { queueMemoryInvalidation } from '../rules/memory-invalidations';
-import type { ResearchRevert, SuccessCheck, SuccessCriterion } from '../../shared/maintenance-research';
-import { checkDelta, DeltaRefused, WHOLE_FILE, type RemovedItem } from './item-delta';
+import type { ResearchRevert } from '../../shared/maintenance-research';
+import { WHOLE_FILE } from './item-delta';
 import { lintPlan } from './lint-cards';
 import { checkChange } from './success-check';
 import { countLogGroup } from './log-scan';
 import { randomBytes } from 'node:crypto';
-import { alwaysLoadedText, editAlwaysLoaded, RULE_LINE_WHY } from './rule-line';
 
 /** How long an unchanged state is reused (the day's figures still move with the clock). */
 export const CACHE_MS = 5 * 60_000;
@@ -199,8 +198,7 @@ export class BrainModelService {
     // Old entries are sealed once, in the writer process; the read worker never changes evidence scope.
     try { this.log.sealMissing(c => seal(c, profiles.filter(p => p.scope === 'role'))); } catch { /* view retains the previous fail-soft fallback */ }
     let runs: AgentRun[] = []; try { runs = this.d.runs(); } catch { /* unavailable history */ }
-    let lessons: LessonStub[] | undefined; try { lessons = this.d.learning.stubs(); } catch { lessons = undefined; }
-    return { userData: this.d.userData, root: this.d.root(), home: this.d.home, profiles, runs, now: this.now(), ...(lessons ? { lessons } : {}) };
+    return { userData: this.d.userData, root: this.d.root(), home: this.d.home, profiles, runs, now: this.now() };
   }
   state(): BrainModelState { return readBrainView(this.viewInput(), this.log, this.intervals); }
 
@@ -210,7 +208,7 @@ export class BrainModelService {
    *  wiring.ts taps them): the next stateAsync computes again. */
   invalidate(): void { this.generation++; }
   /** The pages' state from the read worker, cached (ADR 0186: every page open recomputed the memory statistics and the
-   *  learning curves over every run and file): the same generation, brain and runs (the run store's revision, else
+   *  claims over every run and file): the same generation, brain and runs (the run store's revision, else
    *  their count and latest change) within CACHE_MS give the same promise. A failed read is never kept. */
   stateAsync(): Promise<BrainModelState> {
     const rev = this.d.runsRevision?.();
@@ -221,8 +219,7 @@ export class BrainModelService {
       for (const r of runs) { last = Math.max(last, r.endedAt ?? r.startedAt, r.outcome?.at ?? 0); if (r.outcome) judged++; }
       runsKey = `${runs.length}|${last}|${judged}`;
     }
-    let lessons = ''; try { const l = this.d.learning.stubs(); lessons = `${l.length}:${l.filter(x => x.status !== 'pending').length}:${l.at(-1)?.createdAt ?? 0}`; } catch { /* none */ }
-    const key = `${this.generation}|${this.d.root() ?? ''}|${runsKey}|${lessons}|${this.homeSkillsKey()}`, now = this.now();
+    const key = `${this.generation}|${this.d.root() ?? ''}|${runsKey}|${this.homeSkillsKey()}`, now = this.now();
     if (this.cached && this.cached.key === key && now - this.cached.at < CACHE_MS) return this.cached.state;
     // named in the stall log on its own: what is left on the main process once the runs go to the worker in slices (#295)
     const input = timedStep('brainmodel view input', () => this.viewInput());
@@ -365,10 +362,9 @@ export class BrainModelService {
     this.d.emit();
     return { state: this.state(), changeId: c.id };
   }
-  /** A maintenance finding the user approved in Proposte (ADR 0132), through the change log (its «Annulla» puts the brain
-   *  back): a skill (new, or a section added to one of the brain's), a rule for one role (its text; rules for every
-   *  role are gone since #366), one line of an always-loaded file replaced (#435), a memory line (a role's memory or the shared one), a line in a role's text, or what to forget (a brain
-   *  skill, a rules/ file, one memory line). Returns the change's id. Never grants permissions (checkPermissionText). */
+  /** A maintenance finding applied (ADR 0132; skills only since ADR 0379), through the change log (its «Annulla» puts the
+   *  brain back): a skill (new, or a section added to one of the brain's), a skill to forget, a lint finding or a change
+   *  that did not help taken back. Returns the change's id. Never grants permissions (checkPermissionText). */
   applyResearch(p: ResearchProposal): string {
     const root = this.root();
     if (!root) throw new Error('Scegli prima la cartella del brain.');
@@ -380,88 +376,38 @@ export class BrainModelService {
       return p.revert.changeId;
     }
     if (p.kind === 'lint') return this.applyLint(p, root, why, evidence);
-    // «riuscito se…» goes with the change: checked a week later (checkOutcomes)
-    const success = p.success ? { success: p.success } : {};
-    const roleOf = (id: string | undefined) => {
-      if (!id) return null;
-      const r = this.roles().find(x => x.id === id);
-      if (!r) throw new Error(`Ruolo sconosciuto: ${id}.`);
-      return r;
-    };
     if (p.kind === 'forget') {
       const f = p.forget;
-      if (!f) throw new Error('Proposta senza cosa dimenticare.');
-      if (f.what !== 'skill' && f.what !== 'rule') throw new Error('Si dimenticano solo skill e regole.');
-      return this.remove(f.what, f.name, { job: 'research', reason: why, evidence }).changeId;
+      if (f?.what !== 'skill') throw new Error('Si dimenticano solo skill.');
+      return this.remove('skill', f.name, { job: 'research', reason: why, evidence }).changeId;
     }
     const ch = p.change;
-    if (!ch) throw new Error('Proposta senza modifica da applicare.');
+    if (p.kind !== 'skill' || ch?.target !== 'skill') throw new Error('La manutenzione cambia solo skill.');
     checkPermissionText(ch.text);
-    const text = ch.text.trim(), stamp = `(${new Date(this.now()).toISOString().slice(0, 10)}; manutenzione)`;
+    const text = ch.text.trim();
     if (!text || text.length > 8000) throw new Error('Testo della modifica vuoto o troppo lungo.');
-    const role = roleOf(ch.role);
-    if (ch.target === 'skill') {
-      const name = ch.name ?? '';
-      if (!NAME_RE.test(name) || name.length > 64) throw new Error('Nome della skill non valido.');
-      const have = readSkills(this.skillDirs(root), root, []).find(s => s.name === name);
-      if (have && have.home !== 'brain') throw new Error('Questa skill è tua (fuori dal brain): la manutenzione non la cambia.');
-      const file = have?.file ?? path.join(root, '.agents', 'skills', name, 'SKILL.md');
-      // a new skill's folder resolved through links stays in the brain (a symlinked .claude/skills points elsewhere)
-      if (!have && !landsInsideBrain(root, file)) throw new Error('La cartella delle skill del brain è un collegamento fuori dal brain: la manutenzione non ci scrive.');
-      const before = have ? readSmall(file) : null;
-      if (have && before === null) throw new Error('Skill non leggibile.');
-      const next = before !== null ? setBody(before, appendUnder(parseMd(before).body, 'Dalla manutenzione', text)) : skillText(name, oneLine(p.title, 300), text);
-      // the role it is for declares it, in the same change: «Annulla» takes back the skill and the link together
-      const linked = role ? this.d.packs.profile(role.id).knowhow?.linked ?? [] : null;
-      const snap = role && linked && !linked.includes(name) ? this.writer().update(role.id, { linked: [...linked, name] }, `Manutenzione: skill ${name}`) : null;
-      const c = this.log.apply({ job: 'research', kind: 'skill', action: have ? 'update' : 'create', target: name, summary: `${have ? 'Skill aggiornata' : 'Nuova skill'} «${name}»${role && snap ? ` per ${role.name}` : ''}: ${oneLine(p.title, 100)}`, reason: why, evidence, ...success }, [{ file, text: next }], snap ?? undefined);
-      if (!c) throw new Error('Niente da cambiare.');
-      return this.done(c.id);
-    }
-    // one line of an always-loaded file, replaced (#435, ADR 0320): checked again on the file as it is now
-    if (ch.target === 'rule' && !role && ch.file && ch.before) {
-      const before = alwaysLoadedText(root, readRules(root), ch.file);
-      if (before === null) throw new Error('Il file non è più tra quelli sempre caricati, o non si legge.');
-      const edit = editAlwaysLoaded(root, ch.file, before, ch.before, text);
-      if (!edit.ok) throw new Error(`Riga non cambiata: ${RULE_LINE_WHY[edit.why].it}.`);
-      const c = this.log.apply({ job: 'research', kind: 'rule', action: 'update', target: ch.file, summary: `${ch.file}: ${oneLine(text, 140)}`, reason: why, evidence, ...success },
-        [{ file: path.join(root, ...ch.file.split('/')), text: edit.text, removed: [{ item: ch.before, reason: why }] }]);
-      if (!c) throw new Error('Niente da cambiare.');
-      return this.done(c.id);
-    }
-    // rules for every role are gone (#366, ADR 0243): an old card of that kind is refused, nothing is written
-    if (ch.target === 'rule' && !role) throw new Error('Le regole per tutti i ruoli non ci sono più (#366): proponi una skill o una riga per un ruolo.');
-    // a rule for one role, or a line of its text: in the role's own text (a new version, like the corrections job)
-    if (!role) throw new Error('Manca il ruolo a cui va la modifica.');
-    const instructions = appendUnder(role.instructions, 'Dalla manutenzione', `- ${oneLine(text, 800)} ${stamp}`);
-    if (instructions.length > 8000) throw new Error(`Il testo di ${role.name} è al limite di 8000 caratteri: prima va accorciato.`);
-    // the role's text is a brain text too: one line added, nothing lost (item-delta.ts, ADR 0194)
-    const v = checkDelta(role.instructions, instructions);
-    if (!v.ok) { log.warn('brain', 'maintenance write refused: not itemized', { data: { kind: 'agent', target: role.id }, cause: v.cause, hint: v.hint }); throw new DeltaRefused(`${role.id}.md`, v); }
-    const snap = this.writer().update(role.id, { instructions }, `Manutenzione: ${oneLine(p.title, 100)}`);
-    if (!snap) throw new Error('Il ruolo non si può cambiare adesso (forse è in prova).');
-    const c = this.log.record({ job: 'research', kind: 'agent', action: 'update', target: role.id, summary: `${role.name}: ${oneLine(text, 140)}`, reason: why, evidence, ...success }, [], snap);
+    const name = ch.name ?? '';
+    if (!NAME_RE.test(name) || name.length > 64) throw new Error('Nome della skill non valido.');
+    const have = readSkills(this.skillDirs(root), root, []).find(s => s.name === name);
+    if (have && have.home !== 'brain') throw new Error('Questa skill è tua (fuori dal brain): la manutenzione non la cambia.');
+    const file = have?.file ?? path.join(root, '.agents', 'skills', name, 'SKILL.md');
+    // a new skill's folder resolved through links stays in the brain (a symlinked .claude/skills points elsewhere)
+    if (!have && !landsInsideBrain(root, file)) throw new Error('La cartella delle skill del brain è un collegamento fuori dal brain: la manutenzione non ci scrive.');
+    const before = have ? readSmall(file) : null;
+    if (have && before === null) throw new Error('Skill non leggibile.');
+    // a new skill written whole (frontmatter included, as the research tool asks): its own description, one header only;
+    // lines for an existing skill go under «Dalla manutenzione» (a frontmatter in them is dropped)
+    const own = text.startsWith('---') ? parseMd(text) : null;
+    const lines = own?.front ? own.body.trim() : text;
+    if (!lines) throw new Error('Testo della modifica vuoto o troppo lungo.');
+    const next = before !== null ? setBody(before, appendUnder(parseMd(before).body, 'Dalla manutenzione', lines))
+      : skillText(name, oneLine((own?.front && field(own, 'description')) || p.title, 1000), lines);
+    // «riuscito se…» goes with the change: checked a week later (checkOutcomes)
+    const c = this.log.apply({ job: 'research', kind: 'skill', action: have ? 'update' : 'create', target: name, summary: `${have ? 'Skill aggiornata' : 'Nuova skill'} «${name}»: ${oneLine(p.title, 100)}`, reason: why, evidence, ...(p.success ? { success: p.success } : {}) }, [{ file, text: next }]);
+    if (!c) throw new Error('Niente da cambiare.');
     return this.done(c.id);
   }
   private done(changeId: string): string { this.d.emit(); return changeId; }
-  /** The candidate brain's view of the brain now (ADR 0195, research-candidate.ts): its real path, every skill (the
-   *  user's own too, never changed), its rules and procedure sections. Fresh reads, no cache. null = no brain. */
-  candidateInput(): { root: string; skills: BrainSkill[]; rules: BrainRule[]; sections: () => ProcedureSection[] } | null {
-    const root = this.root();
-    if (!root) return null;
-    return { root, skills: readSkills(this.skillDirs(root), root, this.profiles()), rules: readRules(root), sections: () => procedureSections(root) };
-  }
-  /** An approved candidate brain (ADR 0195): every file write as ONE change-log entry (its one «Annulla» restores all
-   *  of them), then the forgotten skills unlinked from the roles that declared them (as Memoria's trash does). */
-  applyCandidate(meta: { kind: 'skill' | 'rule'; summary: string; reason: string; evidence: string[]; target: string; successes?: SuccessCriterion[] }, writes: { file: string; text: string | null; removed?: RemovedItem[] }[], forgetSkills: string[]): string {
-    if (!this.root()) throw new Error('Scegli prima la cartella del brain.');
-    // every member's «riuscito se…» (ADR 0194) rides on the one change: checkOutcomes checks each
-    const c = this.log.apply({ job: 'research', kind: meta.kind, action: 'update', target: meta.target, summary: meta.summary.slice(0, 300), reason: meta.reason, evidence: meta.evidence,
-      ...(meta.successes?.length ? { successes: meta.successes.slice(0, 20) } : {}) }, writes);
-    if (!c) throw new Error('Niente da cambiare, o un file è troppo grande per poterlo annullare.');
-    for (const name of forgetSkills) this.unlinkRemoved(name, 'research');
-    return this.done(c.id);
-  }
   /** A brain lint card the user approved (ADR 0194): the finding checked again, then one item delta with its Annulla —
    *  a fact retired, one line removed or relinked, one hub line or one new note. */
   private applyLint(p: ResearchProposal, root: string, why: string, evidence: string[]): string {
@@ -487,19 +433,16 @@ export class BrainModelService {
    *  aiutato: lo annullo?». Called at app start, hourly and at the user's «Manutenzione» (research.ts). */
   checkOutcomes(): ResearchRevert[] {
     const now = this.now(), dir = this.d.logDir?.() ?? null, out: ResearchRevert[] = [];
-    const due = this.log.all().filter(c => changeCriteria(c).length && !c.successCheck && !c.rolledBackAt);
+    const due = this.log.all().filter(c => c.success && !c.successCheck && !c.rolledBackAt);
     if (!due.length) return out;
     let runs: AgentRun[] = []; try { runs = this.d.runs(); } catch { /* no history: unknown */ }
     const data = { runs, correctionsSince: this.d.correctionsSince?.() ?? null, ...(dir ? { logCount: (key: string, from: number, to: number) => countLogGroup(dir, key, from, to) } : {}) };
     const restorer = this.restorer();
     for (const c of due) {
-      // a candidate brain carries several criteria: each is checked; the change's check is the first worse one
-      const criteria = changeCriteria(c), checks = criteria.map(k => checkChange(c.at, k, data, now));
-      if (checks.some(k => !k)) continue;
-      const all = checks as SuccessCheck[], at = Math.max(0, all.findIndex(k => k.verdict === 'worse'));
-      const criterion = criteria[at]!, check = all[at]!;
-      this.log.setCheck(c.id, check, all.length > 1 ? all : undefined);
-      log.info('brain', 'maintenance change checked', { data: { job: c.job, kind: c.kind, metric: criterion.metric, verdict: check.verdict, before: check.before, after: check.after, criteria: all.length } });
+      const criterion = c.success!, check = checkChange(c.at, criterion, data, now);
+      if (!check) continue;
+      this.log.setCheck(c.id, check);
+      log.info('brain', 'maintenance change checked', { data: { job: c.job, kind: c.kind, metric: criterion.metric, verdict: check.verdict, before: check.before, after: check.after } });
       if (check.verdict === 'worse' && this.log.canRollback(c, restorer)) out.push({ changeId: c.id, kind: c.kind, summary: c.summary, criterion, check });
     }
     return out;

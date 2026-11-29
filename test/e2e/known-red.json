@@ -612,7 +612,7 @@
     },
     {
       "file": "usage.spec.ts",
-      "title": "Cursor today: estimated from the ledger (≈, margin), exact once a usage CSV covers it; the Costi page agrees",
+      "title": "Cursor today: estimated from the ledger (≈, margin), exact once a usage CSV covers it",
       "since": "2026-10-21",
       "group": "group-A",
       "reason": "Impostazioni page: settings groups, switches and search not found or not reachable; TimeoutError: locator.click: Timeout 30000ms exceeded."

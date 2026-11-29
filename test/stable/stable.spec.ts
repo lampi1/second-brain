@@ -14,7 +14,8 @@ import { closeSetup, goPage } from '../e2e/helpers';
 import { demoBrain } from '../../scripts/demo-brain.mjs';
 
 const repo = path.resolve(import.meta.dirname, '..', '..');
-const SECTIONS = ['costi', 'qualita'] as const;
+/** the Andamento tabs (ADR 0379): the page key that opens each, and its tab */
+const SECTIONS = [{ go: 'andamento', id: 'manutenzione' }, { go: 'qualita', id: 'qualita' }] as const;
 const temp = (prefix: string) => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
 
 test('the packaged stable copy starts, takes the chosen brain and every section shows data', async () => {
@@ -60,12 +61,12 @@ test('the packaged stable copy starts, takes the chosen brain and every section 
     expect(info.brainProblem).toBeFalsy();
     if (fixtureHome) expect(fs.realpathSync.native(info.brainRoot!)).toBe(path.join(fixtureHome, 'brain'));
     await expect(page.getByTestId('brain-setup')).toHaveCount(0, { timeout: 30000 }); // the chosen brain was taken
-    for (const id of SECTIONS) {
-      await goPage(page, id);
-      const sec = page.getByTestId(`an-panel-${id}`); // Costi, Qualità: Andamento tabs (ADR 0202)
+    for (const { go, id } of SECTIONS) {
+      await goPage(page, go);
+      const sec = page.getByTestId(`an-panel-${id}`);
       await expect(sec).toBeVisible({ timeout: 30000 });
       // loading finished and nothing failed
-      // every block loaded (no skeleton left): slow sources (30 days of costs) get 3 minutes
+      // every block loaded (no skeleton left): slow sources get 3 minutes
       await expect(sec.getByTestId('bx-loading')).toHaveCount(0, { timeout: 180000 });
       const errs = await sec.getByTestId('bx-error').allInnerTexts();
       if (errs.length) {

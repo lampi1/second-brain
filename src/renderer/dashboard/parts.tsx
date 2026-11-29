@@ -1,13 +1,11 @@
-// The small statistics parts the Dashboard used to hold, kept after it left (ADR 0122: its cards moved to Memoria, Costi,
-// Qualità): a panel with its "Discuti" (a source-preserving draft for the Orchestrator, never sent by itself),
-// an empty state, the source line with its refresh, a number tile with its "?" and a count-up that eases a number to
-// its new value (the last frame is always the exact value; none under prefers-reduced-motion). Used by
-// AppErrors.tsx (Qualità: the app's own errors), Themes.tsx (the errors' themes on Qualità), BrainNotesMap.tsx
-// and components/brain-model/MemoryPage.tsx (the live counters). Styles: dashboard.css.
+// The small statistics parts the Dashboard used to hold, kept after it left (ADR 0122): a panel with its "Discuti" (a
+// source-preserving draft for the Orchestrator, never sent by itself), an empty state, the source line with its
+// refresh, and a count-up that eases a number to its new value (the last frame is always the exact value; none under
+// prefers-reduced-motion). Used by BrainNotesMap.tsx and components/brain-model/MemoryPage.tsx (the live counters).
+// Styles: dashboard.css.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { brainBridge } from '../actions';
 import type { Loaded } from '../brain/api';
-import { HelpTip } from '../components/HelpTip';
 import { locale, t } from '../i18n';
 import './dashboard.css';
 
@@ -49,11 +47,3 @@ export function useCountUp(target: number | undefined): number | undefined {
   }, [target]);
   return shown;
 }
-
-export function Stat({ label, value, note, n, format, help }: { label: string; value: string; note: string; n?: number; format?: (n: number) => string; help?: string }) {
-  const shown = useCountUp(n);
-  return <div className="dash-stat"><span className="dash-stat-label">{label}{help && <HelpTip title={label} label={label}>{help}</HelpTip>}</span><strong>{shown !== undefined && format ? format(shown) : value}</strong><small>{note}</small><Discuss title={label} facts={`${value} · ${note}`} source="second-brain" /></div>;
-}
-
-/** The parts as one object, for the views that take them as props (Themes.tsx: no import cycle). */
-export const PARTS = { Panel, Empty, Source, Stat, Discuss };

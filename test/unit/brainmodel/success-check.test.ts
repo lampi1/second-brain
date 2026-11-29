@@ -27,9 +27,8 @@ describe('the criterion', () => {
     expect(() => parseSuccess({ metric: 'skill-used', skill: 'x', n: 0 })).toThrow(/success.n/);
     expect(() => parseSuccess({ metric: 'fewer-corrections', role: 'nobody' })).toThrow(/role id/);
   });
-  it('defaults a brain change: a skill is used, else corrections go down', () => {
+  it('defaults a skill change: the skill is used', () => {
     expect(defaultSuccess({ target: 'skill', name: 'x', text: 't' })).toEqual({ metric: 'skill-used', skill: 'x', n: 3 });
-    expect(defaultSuccess({ target: 'rule', role: 'scout', text: 't' })).toEqual({ metric: 'fewer-corrections', role: 'scout' });
     expect(defaultSuccess(undefined)).toBeUndefined();
   });
   it('says it in the user\'s words', () => {

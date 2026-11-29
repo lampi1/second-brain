@@ -27,6 +27,7 @@ import { LearningReviewService } from './brainmodel/learning-review';
 import type { AgentRun } from '../shared/agents';
 import { BrainModelService } from './brainmodel/service';
 import { ResearchService } from './brainmodel/research';
+import { userMessagesOf } from './brainmodel/repeats';
 import { DEMO_LIVE, writeDemoResearch } from './brainmodel/research-demo';
 import { writeDemoLogs } from './brainmodel/log-scan';
 import { demoHistory, type DemoHistory } from './demo-history';
@@ -138,7 +139,7 @@ export async function createDemoServices(ctx: Ctx): Promise<Wired> {
   // loads pulizia-ambiente, the demo brain's never-used skill on the Memoria page
   let demoCls: DemoHistory | undefined;
   const demoBrainRoot = writeDemoBrain(path.join(ctx.userData, 'demo-agent-brain'), now());
-  // the Apprendimento page (ADR 0109): past changes with their claims and runs with the user's corrections
+  // the evidence layer (ADR 0109): past changes with their claims and runs with the user's corrections
   writeDemoChanges(ctx.userData, now());
   // Memoria → Proposte (ADR 0123): facts to confirm, a skill candidate, a memory merge, written once through the real stores
   writeDemoProposals(ctx.userData, demoBrainRoot, now());
@@ -154,7 +155,8 @@ export async function createDemoServices(ctx: Ctx): Promise<Wired> {
   // the one-click maintenance (ADR 0132, 0153) on the demo chats: past findings written once, a research proposes two
   // more; an approved issue card opens nothing (the demo records the page it would open)
   const research: ResearchService = new ResearchService({ userData: ctx.userData, lang: uiLang, root: () => demoBrainRoot, appVersion: () => app.getVersion(),
-    issuesUrl: () => 'https://github.com/lampi1/second-brain/issues', now, logDir: () => demoLogs,
+    issuesUrl: () => 'https://github.com/lampi1/second-brain/issues', now,
+    userMessages: since => userMessagesOf(chats.list(), id => chats.items(id), since),
     engines: () => [{ harness: 'claude', label: 'Claude', web: true, effort: true }, { harness: 'cursor', label: 'Cursor', web: true, effort: false }],
     bestModel: h => (h === 'claude' ? 'opus' : null), runs: () => demoLearningRuns(now()), roles,
     brain: { state: () => brainModel.state(), apply: p => brainModel.applyResearch(p), noise: (key, known) => { brainModel.noise(key, known); }, maintain: () => brainModel.maintain(), outcomes: () => brainModel.checkOutcomes() },
@@ -174,9 +176,7 @@ export async function createDemoServices(ctx: Ctx): Promise<Wired> {
       get: id => chats.list().find(c => c.id === id), stop: id => chats.stop(id),
     },
     changed: () => ctx.emitter.emit('maintenance:changed', undefined),
-    done: d => ctx.emitter.emit('maintenance:done', d),
-    // ADR 0195: the demo research's brain findings become one candidate brain (no replay in the demo)
-    candidates: { input: () => brainModel.candidateInput(), apply: (meta, writes, forget) => brainModel.applyCandidate(meta, writes, forget) } });
+    done: d => ctx.emitter.emit('maintenance:done', d) });
   writeDemoResearch(research.store, now());
   ctx.emitter.tap((channel, payload) => { if (channel === 'chat:updated') research.chatUpdated(payload as ChatSummary); });
   if (!brainModel.report()) await brainModel.maintain('migration').catch(e => log.warn('demo', 'demo migration failed', { cause: errText(e), hint: 'the Skill page shows the demo brain without the migrated skills' }));

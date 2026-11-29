@@ -32,7 +32,6 @@ git locale della cartella: niente si perde, niente esce dal PC.
 | Da fare | Decisioni che ti aspettano, fili aperti, idee da riprendere | Vuota | Una chat apre un filo in `now.md` o un'idea ha una data passata |
 | Idee | Le tue idee e quelle dell'IA | Vuota | Dici "segnatelo", o una chat propone una sua idea |
 | Qualità | Quante volte hai dovuto correggere l'IA, se le regole funzionano | Trattini | Una correzione finisce in `ai-errors.md`, una proposta in `proposals.md` |
-| Costi | Quanto costano le chat a prezzo di listino, dove risparmiare | Quasi vuota | Usi le chat: legge le trascrizioni sul PC, zero token |
 | Comunicazione | I messaggi tra le chat e l'Orchestrator | Vuota | Una chat scrive a un'altra (`ops/tools/inbox.mjs`) |
 | DevOps | PR e work item da Azure DevOps | Da leggere | Hai un progetto Azure DevOps e fai `az login` |
 | Confronto modelli | Lo stesso lavoro fatto da due modelli, giudicato alla cieca | Vuota | Fai un confronto tra modelli |

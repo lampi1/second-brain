@@ -6,7 +6,7 @@
 // recency, with its ±, the agent's own word excluded, with the verdicts it rests on; main/agents/standing.ts), each with a "?" giving the formula, and four compact run metrics (the success rate among them: verified verdicts only, shared/success.ts, ADR 0186); a click anywhere on the card flips it in 3D (#81)
 // to the back: the role's instructions, the skills it loads at every launch, the marks of the engines its levels use (no
 // model, no permissions, no version: owner 2026-11-24, ADR 0347), the run facts, its costs (median per run, per verified success, over how many runs: the only per-agent costs in
-// the app since Costi dropped its per-agent blocks, #125) and "Apri". A second click, or Esc, flips it back; the hidden face is inert, so
+// the app since #125) and "Apri". A second click, or Esc, flips it back; the hidden face is inert, so
 // keyboard and screen readers only reach the visible one. The front stays quiet (ADR 0287): the origin only when the user
 // changed the role, the status only while it works or is on trial, the "?" marks only under the pointer or the focus. Under prefers-reduced-motion the faces fade instead of turning.
 // Authoritative run metrics keep their sample sizes and unknown values: a missing value is shown as a dash with "Non

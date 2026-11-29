@@ -4,18 +4,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { BrainApiResult } from '../../../src/shared/contract';
 import { BrainClient, unwrap, withFresh } from '../../../src/renderer/brain/api';
-import { normCost, normMap, normTables } from '../../../src/renderer/brain/types';
+import { normMap, normTables } from '../../../src/renderer/brain/types';
 
 describe('unwrap', () => {
   it('cached sources come as {value, at, refreshing}; the rest as they are', () => {
-    expect(unwrap('/api/cost?days=7', { ok: true, data: { value: { total: 1 }, at: 5, refreshing: true, error: null } }, 9)).toMatchObject({ data: { total: 1 }, at: 5, refreshing: true, error: null });
+    expect(unwrap('/api/map?x=1', { ok: true, data: { value: { total: 1 }, at: 5, refreshing: true, error: null } }, 9)).toMatchObject({ data: { total: 1 }, at: 5, refreshing: true, error: null });
     expect(unwrap('/api/tables', { ok: true, data: { today: 'x' } }, 9)).toMatchObject({ data: { today: 'x' }, at: 9, error: null });
     expect(unwrap('/api/map', { ok: true, data: { value: null, error: 'boom' } }, 9)).toMatchObject({ data: null, error: 'boom' });
-    expect(unwrap('/api/now', { ok: false, error: 'non parte' }, 9)).toMatchObject({ data: null, error: 'non parte' });
+    expect(unwrap('/api/tables', { ok: false, error: 'non parte' }, 9)).toMatchObject({ data: null, error: 'non parte' });
   });
   it('fresh=1 is appended to the query', () => {
-    expect(withFresh('/api/cost?days=7')).toBe('/api/cost?days=7&fresh=1');
-    expect(withFresh('/api/now')).toBe('/api/now?fresh=1');
+    expect(withFresh('/api/map?days=7')).toBe('/api/map?days=7&fresh=1');
+    expect(withFresh('/api/map')).toBe('/api/map?fresh=1');
   });
 });
 
@@ -76,8 +76,7 @@ describe('normalizers', () => {
     expect(t.recurrence).toEqual({ totals: [], rules: [] });
     expect(t.ideas[0]).toMatchObject({ titolo: 'x', stato: '', chi: '' });
   });
-  it('cost: chats as an object become a list; map fills its lists', () => {
-    expect(normCost({ total: 3, chats: { a: { title: 'x', usd: 2 } } }).chats).toEqual([expect.objectContaining({ title: 'x', usd: 2 })]);
+  it('map fills its lists', () => {
     const m = normMap({ nodes: [{ id: 'a' }], flows: [{ id: 'f', steps: [{ from: 'a', to: 'b' }] }] });
     expect(m.nodes[0]).toMatchObject({ id: 'a', label: 'a', members: [] });
     expect(m.flows[0]!.steps[0]).toMatchObject({ verified: true, source: { file: '', text: '' } });

@@ -9,7 +9,6 @@ import { brainModelIt } from './areas/brain-model.it';
 import { plansIt } from './areas/plans.it';
 import { memoryIt } from './areas/memory.it';
 import { memoryHubIt } from './areas/memory-hub.it';
-import { statsIt } from './areas/stats.it';
 import { costsIt } from './areas/costs.it';
 import { auditIt } from './areas/audit.it';
 import { auditExpressionsIt } from './areas/audit-expressions.it';
@@ -123,7 +122,6 @@ export const it = {
   ...plansIt,
   ...memoryIt,
   ...memoryHubIt,
-  ...statsIt,
   ...productIt,
   ...agentsGridIt,
   ...levelsIt,

@@ -50,10 +50,10 @@ const ago = (ms: number, nowMs: number): string => {
   if (h < 24) return t('mh.ago.hours', { n: h });
   return t('mh.ago.days', { n: Math.round(h / 24) });
 };
-/** where a change is shown: its Memoria tab; a role's change (what it proved) in Andamento → Apprendimento (ADR 0202) */
-const PLACE_OF_KIND: Record<BrainChange['kind'], { page: 'memoria' | 'andamento'; arg: string }> = {
+/** where a change is shown: its Memoria tab; a role's change in the Log, the app's record of what changed (ADR 0379) */
+const PLACE_OF_KIND: Record<BrainChange['kind'], { page: 'memoria' | 'log'; arg?: string }> = {
   skill: { page: 'memoria', arg: hubArg('skill') }, rule: { page: 'memoria', arg: hubArg('proposte') }, memory: { page: 'memoria', arg: hubArg('file') },
-  agent: { page: 'andamento', arg: 'apprendimento' }, script: { page: 'memoria', arg: hubArg('skill') },
+  agent: { page: 'log' }, script: { page: 'memoria', arg: hubArg('skill') },
 };
 
 function Activity({ changes, nowMs }: { changes: BrainChange[]; nowMs: number }) {
@@ -96,7 +96,7 @@ function Hero({ onTab }: { onTab: (tab: HubTab) => void }) {
         <Pulse k="mh.pulse.proposals" help="mh.pulse.proposalsHelp" n={proposals} tone="amber" onClick={() => onTab('proposte')} testId="mh-pulse-proposals" />
         <Pulse k="mh.pulse.working" help="mh.pulse.workingHelp" n={working} tone="green" testId="mh-pulse-working" />
         <Pulse k="mh.pulse.waiting" help="mh.pulse.waitingHelp" n={waiting} tone="violet" testId="mh-pulse-waiting" />
-        <Pulse k="mh.pulse.changes" help="mh.pulse.changesHelp" n={state ? today : undefined} tone="blue" onClick={() => go({ page: 'andamento', arg: 'apprendimento' })} testId="mh-pulse-changes" />
+        <Pulse k="mh.pulse.changes" help="mh.pulse.changesHelp" n={state ? today : undefined} tone="blue" onClick={() => go({ page: 'log' })} testId="mh-pulse-changes" />
       </div>
       <Activity changes={changes} nowMs={nowMs} />
     </div>

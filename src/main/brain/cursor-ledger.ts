@@ -10,7 +10,7 @@
 //   tokens (a day before the hook, or with turns from elsewhere, says nothing about the price), applied to newer turns;
 // - margin = the largest per-day gap left after the factor (no CSV yet: ±20%, list price alone ran +17% on the user's
 //   data, research §5.3), shown as "stima ±x%" until a CSV confirms the day.
-// Used by brain/usage.ts (top bar, Costi page) and brain/index.ts (installHook at start).
+// Used by brain/usage.ts (top bar) and brain/index.ts (installHook at start).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

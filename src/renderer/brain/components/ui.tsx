@@ -1,9 +1,8 @@
-// Small building blocks of the brain pages: pills (state always in text, never color alone), buttons, sections, KPI
-// tiles, tabs and segmented controls, external links (http(s) only: main opens them outside the app), icons, a toast,
+// Small building blocks of the brain pages: pills (state always in text, never color alone), buttons, sections,
+// tabs and segmented controls, external links (http(s) only: main opens them outside the app), icons, a toast,
 // copy to clipboard and file download (both with fallbacks: the app window grants no permissions). Used by every page;
 // the app relays the toasts into its own (relayToasts, App.tsx).
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { HelpTip } from '../../components/HelpTip';
 import { inSelectList } from '../../components/Select';
 
 export type Tone = 'good' | 'warn' | 'bad' | 'blue' | 'violet' | 'outline' | 'neutral' | '';
@@ -23,10 +22,6 @@ export function Section({ title, count, note, actions, children, id, testId, hel
       {children}
     </section>
   );
-}
-
-export function Kpi({ k, v, s, tone, testId, help }: { k: string; v: ReactNode; s?: ReactNode; tone?: 'warn'; testId?: string; help?: ReactNode }) {
-  return <div className={`bx-kpi ${tone ?? ''}`} data-testid={testId}><span className="k">{k}{help && <HelpTip label={k}>{help}</HelpTip>}</span><span className="v">{v}</span>{s && <span className="s">{s}</span>}</div>;
 }
 
 export function Tabs<T extends string>({ items, value, onChange, label }: { items: { id: T; label: string; n?: number }[]; value: T; onChange: (id: T) => void; label: string }) {

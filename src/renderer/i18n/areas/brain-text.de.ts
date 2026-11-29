@@ -102,9 +102,6 @@ export const brainTextDe: typeof brainTextIt = {
   'brainText.qualita.appError': (p: { error: string }) => `Turns, PRs und wieder geöffnete Bugs nicht gelesen: ${p.error}`,
   'brainText.qualita.patterns.title': 'Fehler, die sich wiederholen',
   'brainText.qualita.patterns.note': (p: { range: string }) => `nach Typ gruppiert, aus ai-errors.md (${p.range}); die häufigsten dieser Woche zuerst`,
-  'brainText.qualita.proposals': 'Verbesserungsvorschläge:',
-  'brainText.qualita.proposalsRest': (p: { n: number; applied: number; measured: number }) => ` ${p.n}, davon ${p.applied} umgesetzt, ${p.measured} gemessen (bestätigt, nutzlos oder schlechter).`,
-  'brainText.qualita.openProposals': 'Im Gedächtnis entscheiden',
 
   // components/Stats.tsx
   'brainText.stats.quiet': 'keiner in den letzten 2 Wochen',
@@ -150,17 +147,9 @@ export const brainTextDe: typeof brainTextIt = {
   'brainText.stats.quiet30': (p: { n: number; list: string }) => `${p.n} Muster seit über 30 Tagen ruhig (${p.list}). `,
   'brainText.stats.openErrors': 'ai-errors.md öffnen',
 
-  // lib/tasks.ts
-
-  // lib/qa.ts
-
   // lib/brain-sections.ts
   'brainText.sections.today': 'Heute',
   'brainText.sections.yesterday': 'Gestern',
-
-  // components/FeedbackOrigins.tsx
-  'brainText.feedback.title': 'Menschliches Feedback',
-  'brainText.feedback.note': 'Erfasste Worte, keine Bewertung des Modells. Quelle: ai-wins.md.',
 
   // map/BrainMap.tsx, lib/map.ts, lib/live.ts
   'brainText.map.openInExplore': 'Im Explorer öffnen',
@@ -248,7 +237,7 @@ export const brainTextDe: typeof brainTextIt = {
   'brainText.live.innerBrowser': 'eingebauter Browser',
   'brainText.live.inBrowser': 'im Browser',
 
-  // dashboard/parts.tsx, AppErrors.tsx, ContextNow.tsx (once the Dashboard's)
+  // dashboard/parts.tsx (once the Dashboard's)
   'brainText.dash.discuss': 'Besprechen',
   'brainText.dash.source': 'Quelle',
   'brainText.dash.question': 'Schauen wir uns diese Daten und den nächsten Schritt an?',
@@ -258,25 +247,6 @@ export const brainTextDe: typeof brainTextIt = {
   'brainText.dash.updated': 'Aktualisiert',
   'brainText.dash.waiting': 'Warte auf Daten',
   'brainText.dash.refresh': 'Aktualisieren',
-  'brainText.dash.turnError': 'Turn mit einem Fehler beendet',
-  'brainText.dash.notReported': 'Nicht gemeldet',
-  'brainText.dash.overThreshold': 'über der Schwelle',
-  'brainText.dash.context': 'Kontext',
-
-  // dashboard/Themes.tsx
-  'brainText.themes.growingTip': 'Letzte 7 Tage gegen die 7 davor',
-  'brainText.themes.growing': 'wachsend',
-  'brainText.themes.showLess': 'Weniger anzeigen',
-  'brainText.themes.showAll': 'Alle anzeigen',
-  'brainText.themes.errors': 'Themen der Fehler',
-  'brainText.themes.ideas': 'Themen der Ideen',
-  'brainText.themes.entries': 'Einträge, nach Bedeutung gruppiert',
-  'brainText.themes.grouping': 'Gruppiere nach Bedeutung…',
-  'brainText.themes.unavailable': 'Themen nicht verfügbar.',
-  'brainText.themes.notReady': 'Das Suchmodell ist noch nicht bereit: Die Themen erscheinen, wenn es das Brain gelesen hat.',
-  'brainText.themes.noThemes': 'Keine Themen: Die Einträge ähneln sich nicht genug.',
-  'brainText.themes.noEntries': (p: { file: string }) => `Keine Einträge in ${p.file}.`,
-  'brainText.themes.duplicates': 'Wahrscheinliche Duplikate',
 
   // dashboard/BrainNotesMap.tsx, Graph.tsx, graph-style.ts
   'brainText.notesMap.title': 'Die Verbindungen deines Brain',

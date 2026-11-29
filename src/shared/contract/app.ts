@@ -83,12 +83,6 @@ export interface AppHealth {
   jobGuard: 'off' | 'starting' | 'ready' | 'failed';
 }
 /** 'app:projectsFolder': saved = the setting projectsRoot; detected = what the app found by itself (null = it asks) */
-// ---- the usage counter (main/use-counter.ts, ADR 0202): page opens and main actions per day, local only, zero tokens
-
-/** One place or action of the usage counter: `key` = "page:<id>[/<tab>]" or "action:<name>". */
-export interface UseCountRow { key: string; n: number; days: number; last: string }
-/** The counts of the last `days` days (local dates, YYYY-MM-DD), the busiest first; `since` = the first day counted. */
-export interface UseCountReport { from: string; to: string; days: number; total: number; since: string | null; byDay: { day: string; n: number }[]; rows: UseCountRow[] }
 
 // ---- the worktree pool (main/agents/worktree-pool.ts, ADR 0227): the git worktrees the app made for writing
 // delegations, reused per repository, cleaned and capped; Settings → Ruoli e deleghe shows them per repository
@@ -268,10 +262,6 @@ export interface AppInvokeMap {
   /** the user's click on "Aggiorna" (never an agent): pull, build, switch to the new version and restart, no tests */
   /** now: «Aggiorna ora», without waiting for the chats at work */
   'source:updateNow': [{ now?: boolean } | void, AppSourceState];
-  /** the usage counter (ADR 0202): the renderer's batched counts since its last flush ("page:costi" → 2), local only */
-  'usecount:add': [{ counts: Record<string, number> }, void];
-  /** Andamento → Uso: the last `days` days (default 14, at most 90) */
-  'usecount:report': [{ days?: number }, UseCountReport];
   /** Settings → Ruoli e deleghe: the app's worktrees per repository (refresh = scan again now, removes nothing) */
   'worktrees:usage': [{ refresh?: boolean }, WorktreeUsage];
   /** the user's «Pulisci ora»: removes the app's clean, unused worktrees beyond the limits and the orphans */

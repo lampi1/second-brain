@@ -1,8 +1,6 @@
 // Dashboard truthfulness and graph behaviour: unknowns, real message activity and bounded navigation.
 import { describe, expect, it } from 'vitest';
-import type { ChatSummary } from '../../src/shared/contract';
-import { cursorCoverage } from '../../src/renderer/brain/lib/cost-facts';
-import { brainChecks, chatName, contextLevel, contextRatio, fitLayout, layout, neighbourhood, observedErrors, placeLabels } from '../../src/renderer/dashboard/data';
+import { brainChecks, fitLayout, layout, neighbourhood, placeLabels } from '../../src/renderer/dashboard/data';
 import { columnSize } from '../../src/renderer/lib/orchestrator-dock';
 
 it.each([900, 1280, 1920])('reserves a visible coordinator and usable Dashboard at %i pixels', W => {
@@ -21,43 +19,6 @@ it('groups distinct brain diagnostics without inventing checks for a new brain',
   expect(brainChecks({ warnings: ['flow reference missing', ''], problems: ['flow reference missing', 'missing file'] })).toEqual(['flow reference missing', 'missing file']);
 });
 
-const chat = (id: string, patch: Partial<ChatSummary> = {}): ChatSummary => ({
-  id, title: id, harness: 'codex', origin: 'app', cwd: '', sessionId: null, model: null, effort: null,
-  permissionMode: null, state: 'idle', costUsd: 0, pending: 0, isOrchestrator: false, lastText: '', updatedAt: 0,
-  browserTabIds: [], ...patch,
-});
-describe('dashboard sources', () => {
-  it('distinguishes unknown context from a measured zero and keeps overflow', () => {
-    expect(contextRatio(chat('a'))).toBeNull();
-    expect(contextRatio(chat('a', { contextTokens: 0, contextMaxTokens: 100 }))).toBe(0);
-    expect(contextRatio(chat('a', { contextTokens: 120, contextMaxTokens: 100 }))).toBe(1.2);
-  });
-  it('reports an unmeasured context as unknown, never below threshold', () => {
-    expect(contextLevel(chat('a'), 100)).toBe('unknown');
-    expect(contextLevel(chat('a', { contextTokens: 0 }), 100)).toBe('below');
-    expect(contextLevel(chat('a', { contextTokens: 500 }), 100)).toBe('above');
-  });
-  it('derives Cursor coverage from the Rome day of the export download, not the last usage row', () => {
-    const stale = { downloaded: '2026-10-16T09:00:00Z', lastRow: '2026-10-17' }, fresh = { downloaded: '2026-10-17T08:00:00Z', lastRow: '2026-10-09' };
-    expect(cursorCoverage(stale, '2026-10-17')).toBe(false);
-    expect(cursorCoverage(fresh, '2026-10-17')).toBe(true);
-    expect(cursorCoverage({ downloaded: '2026-10-16T22:30:00Z' }, '2026-10-17')).toBe(true);
-    expect(cursorCoverage({}, '2026-10-17')).toBeNull();
-    expect(cursorCoverage({ downloaded: 'garbage' }, '2026-10-17')).toBeNull();
-  });
-  it('names the Orchestrator chat Orchestrator, whatever its title', () => {
-    expect(chatName(chat('o', { isOrchestrator: true, title: 'Orchestrator' }))).toBe('Orchestrator');
-    expect(chatName(chat('a', { title: 'Worker' }))).toBe('Worker');
-  });
-  it('labels retained errors without treating a user interruption as failure', () => {
-    const rows = observedErrors([chat('a')], { a: [
-      { kind: 'system', id: '1', at: 1, level: 'error', text: 'Connection failed' },
-      { kind: 'result', id: '2', at: 2, isError: true, interrupted: true, costUsd: 0, durationMs: 0, turns: 0 },
-    ] }, []);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.detail).toBe('Connection failed');
-  });
-});
 describe('dashboard graph', () => {
   const nodes = Array.from({ length: 130 }, (_, i) => ({ id: String(i), label: `Note ${i}`, kind: 'file', layer: 'brain' }));
   const edges = [{ from: '120', to: '3', kind: 'link', label: '' }];
