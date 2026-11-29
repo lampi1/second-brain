@@ -7,7 +7,7 @@
 //
 // Usage: node brain-template/install.mjs                         (guided, asks everything)
 //        node brain-template/install.mjs --yes --name "Mario Rossi" --dir D:/brain
-//             [--repos <dir>] [--harness claude,cursor] [--role "<one line>"] [--lang italiano] [--devops-org <org>]
+//             [--repos <dir>] [--harness claude,cursor] [--lang italiano] [--devops-org <org>]
 //             [--user-config]   (also wire ~/.claude and ~/.cursor; without it the steps are only printed)
 //             [--home <dir>]    (tests: a fake home)
 // Never overwrites a non-empty folder; never touches user config without --user-config or a "s" answer.
@@ -22,7 +22,7 @@ import os from 'node:os';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
 // Flags are flags only in their own positions: a field value must never enable user-level configuration.
-const values = new Set(['--name', '--dir', '--repos', '--harness', '--role', '--lang', '--devops-org', '--devops-project', '--home', '--output-dir']);
+const values = new Set(['--name', '--dir', '--repos', '--harness', '--lang', '--devops-org', '--devops-project', '--home', '--output-dir']);
 const flags = new Set(['--yes', '--user-config']);
 const options = new Map();
 for (let i = 0; i < argv.length; i++) {
@@ -60,7 +60,6 @@ const output = opt('--output-dir') ? resolve(opt('--output-dir')) : dir;
 if (opt('--output-dir') && (!has('--yes') || has('--user-config') || output === dir)) { console.error('install: staging non valido'); process.exit(1); }
 const repos = resolve(opt('--repos') ?? await ask('Cartella dei tuoi repository', join(HOME, 'source', 'repos')));
 const harness = (opt('--harness') ?? await ask('Harness: claude, cursor o claude,cursor', 'claude')).split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-const role = opt('--role') ?? await ask('Il tuo ruolo in una riga (facoltativo)', 'developer');
 const lang = opt('--lang') ?? await ask('Lingua in chat', 'italiano');
 const org = opt('--devops-org') ?? await ask('Organizzazione Azure DevOps (facoltativo, vuoto se non la usi)', '');
 const project = opt('--devops-project') ?? (org ? await ask('Progetto Azure DevOps dei test (facoltativo)', '') : '');
@@ -78,7 +77,7 @@ const V = {
   BRAIN: B, BRAIN_WIN: toWin(B), BRAIN_JS: B, BRAIN_RE: B.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'),
   REPOS: R, REPOS_WIN: toWin(R), REPOS_JS: R,
   HOME: H, HOME_WIN: toWin(H), HOME_JS: H,
-  DEVOPS_ORG: org?.trim() || 'your-org', DEVOPS_PROJECT: project?.trim() || 'your-project', ROLE: role?.trim() || 'developer', LANG: lang,
+  DEVOPS_ORG: org?.trim() || 'your-org', DEVOPS_PROJECT: project?.trim() || 'your-project', LANG: lang,
   OS: win ? 'Windows' : process.platform === 'darwin' ? 'macOS' : 'Linux', SHELL: win ? 'PowerShell' : process.env.SHELL?.startsWith('/') ? basename(process.env.SHELL) : 'sh',
   HARNESSES: harness.filter(h => ['claude', 'cursor', 'codex'].includes(h)).map(h => ({ claude: 'Claude Code', cursor: 'Cursor', codex: 'Codex' })[h]).join(' + '),
 };

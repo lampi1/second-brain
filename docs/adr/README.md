@@ -350,6 +350,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0375](0375-clean-orchestrator-strips-and-agent-chat.md) A cleaner Orchestrator, strips on one grid, and an agent's chat shown whole with back and forward — accepted
 - [0376](0376-questions-open-chat-details-and-phone.md) A question opens its chat, shows its details, and reaches the phone by itself — accepted
 - [0377](0377-the-orchestrator-manages-its-topics.md) The Orchestrator renames, merges and closes its topics — accepted
+- [0378](0378-no-job-profile-for-the-user.md) The app never asks the user's job: no work profile, no role in me.md — accepted
 
 ## Replaced
 

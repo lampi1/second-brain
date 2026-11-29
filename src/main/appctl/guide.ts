@@ -112,7 +112,7 @@ export function entries(ui: UiMap | null, d: GuideDeps, lang: GuideLang): Entry[
     for (const s of ui.settings) out.push({ kind: 'settings section', title: `Impostazioni › ${s.title}`, text: `${s.description} · open: app_ui page impostazioni/${s.id} · about: ${s.keywords}` });
     for (const a of ui.actions) out.push({ kind: a.group === 'Vai a' ? 'go to' : 'action', title: a.title, text: [a.sub, a.shortcut ? `keys ${a.shortcut}` : 'from the palette (Ctrl+K)'].filter(Boolean).join(' · ') });
     for (const h of ui.help) out.push({ kind: 'help', title: h.title, text: h.text });
-    out.push({ kind: 'view', title: 'Vista (densità, profilo di lavoro)', text: `${d.showValues?.() === false ? '' : `now: ${show(ui.view)} · `}change: app_config area view` });
+    out.push({ kind: 'view', title: 'Vista (densità)', text: `${d.showValues?.() === false ? '' : `now: ${show(ui.view)} · `}change: app_config area view` });
   }
   const s = d.settings.get(), values = d.showValues?.() ?? true;
   for (const x of d.settings.schema()) out.push({ kind: 'setting', title: `${x.label} (${x.key})`,

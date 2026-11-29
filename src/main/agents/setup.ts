@@ -1,9 +1,12 @@
-// Local setup preferences and resumable guide identity, never account credentials or permission grants.
+// Local setup preferences and resumable guide identity, never account credentials or permission grants. The setup keeps
+// only its moment, the engines and the name and language answers (ADR 0279); the job questions of older setups (work,
+// goals, tools, reply style, role, work areas) are dropped when read (ADR 0378). Used by main/wiring.ts and main/demo-wiring.ts; unit tests:
+// test/unit/agent-setup.test.ts, src/modules/ai-first/ai-first.test.ts.
 import path from 'node:path';
 import type { SetupDraft, SetupState, SetupGuide, SetupProfile } from '../../shared/agents';
 import { readLocal, writeLocal } from './local-store';
 
-const blank = (): SetupDraft => ({ step: 0, work: '', goals: '', tools: '', style: 'balanced' });
+const blank = (): SetupDraft => ({ step: 0 });
 export function checkSetup(value: unknown): SetupDraft {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Preferenze non valide.');
   const v = value as Record<string, unknown>;
@@ -21,17 +24,16 @@ export function checkSetup(value: unknown): SetupDraft {
   let profile: SetupProfile | undefined;
   if (v.profile !== undefined) {
     if (!v.profile || typeof v.profile !== 'object' || Array.isArray(v.profile)) throw new Error('Preferenze non valide.');
-    const p = v.profile as Record<string, unknown>, limits = { name: 80, role: 240, language: 40, areas: 2000 } as const;
+    const p = v.profile as Record<string, unknown>, limits = { name: 80, language: 40 } as const;
     profile = {};
     for (const key of Object.keys(limits) as (keyof typeof limits)[]) {
       if (p[key] === undefined) continue;
       if (typeof p[key] !== 'string' || (p[key] as string).length > limits[key]) throw new Error('Preferenze non valide.');
       profile[key] = p[key] as string;
     }
-    if (p.style !== undefined) { if (!['balanced', 'concise', 'detailed'].includes(String(p.style))) throw new Error('Preferenze non valide.'); profile.style = p.style as SetupDraft['style']; }
   }
-  if (!Number.isInteger(v.step) || Number(v.step) < 0 || Number(v.step) > 20 || !['', 'employee', 'independent', 'other'].includes(String(v.work)) || !['balanced', 'concise', 'detailed'].includes(String(v.style)) || typeof v.goals !== 'string' || v.goals.length > 2000 || typeof v.tools !== 'string' || v.tools.length > 2000) throw new Error('Preferenze non valide.');
-  return { step: Number(v.step), work: v.work as SetupDraft['work'], goals: v.goals.trim(), tools: v.tools.trim(), style: v.style as SetupDraft['style'], ...(v.engines ? { engines: [...new Set(v.engines as string[])] } : {}), ...(guide ? { guide } : {}), ...(profile ? { profile } : {}) };
+  if (!Number.isInteger(v.step) || Number(v.step) < 0 || Number(v.step) > 20) throw new Error('Preferenze non valide.');
+  return { step: Number(v.step), ...(v.engines ? { engines: [...new Set(v.engines as string[])] } : {}), ...(guide ? { guide } : {}), ...(profile ? { profile } : {}) };
 }
 /** Local preferences only. Never applies brain paths, engine trust, permissions or account changes. */
 export class SetupService {

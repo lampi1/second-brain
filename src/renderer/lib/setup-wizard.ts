@@ -1,7 +1,8 @@
 // The first-run setup's flow, kept pure so it is unit-tested (test/unit/setup-wizard.test.ts) without a DOM: three
 // moments in one modal (ADR 0279, the 1.0 onboarding): welcome (language and name on one screen), your AI (the programs
-// found on this computer, one click) and the first real request to the Orchestrator, inside the same window. Tools,
-// folders, role and goals are not asked: the Orchestrator proposes them the first time they are needed. Here: which
+// found on this computer, one click) and the first real request to the Orchestrator, inside the same window. Tools and
+// folders are not asked: the Orchestrator proposes them the first time they are needed; nothing about the person's job
+// either (ADR 0378). Here: which
 // moment may be left, how a saved run resumes, the language names written into me.md, which AI is proposed and the AI
 // sign-in states. Why: the owner wants ONE modal from start to finish (2026-10-18): "Accedi" opens the engine's
 // official sign-in in its own window and the setup waits in place, checking by itself every few seconds; nothing here
@@ -22,8 +23,8 @@ export const ENGINE_NAMES: Record<SetupEngineId, string> = { claude: 'Claude Cod
 export const LAST_STEP = SETUP_STEPS.length - 1;
 /** the last moment a saved run resumes on: the first request is entered only by preparing the workspace */
 export const LAST_RESUMABLE = SETUP_STEPS.indexOf('ai');
-/** the profile answers' problems (lib/agent-setup.ts answerProblems) */
-export type AnswerProblems = Partial<Record<'name' | 'role' | 'language' | 'areas', string>>;
+/** the answers' problems (lib/agent-setup.ts answerProblems) */
+export type AnswerProblems = Partial<Record<'name' | 'language', string>>;
 
 /** a saved or malformed step number, as a valid index */
 export function clampStep(step: number): number { return Math.max(0, Math.min(LAST_STEP, Number.isInteger(step) ? step : 0)); }

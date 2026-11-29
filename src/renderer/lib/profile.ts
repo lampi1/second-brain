@@ -1,12 +1,12 @@
 // Renderer half of the owner's profile (me.md): the form ⇄ fields mapping and the save-error mapping, shared by
-// Settings → Il mio profilo (components/ProfileSettings.tsx) and the first interview. Main checks everything again
+// Settings → Il mio profilo (components/ProfileSettings.tsx) and the first-run setup (components/FirstInterview.tsx). Main checks everything again
 // (src/main/brain/profile.ts); this only keeps the form honest. Unit tests: test/unit/profile-form.test.ts.
 import type { OwnerProfile, ProfileFields } from '@shared/profile';
 import { PROFILE_LIMITS } from '@shared/profile';
 
-export interface ProfileForm { name: string; role: string; language: string; mainWork: string; replyStyle: string }
+export interface ProfileForm { name: string; language: string; mainWork: string; replyStyle: string }
 export const profileForm = (p: Pick<OwnerProfile, keyof ProfileFields>): ProfileForm =>
-  ({ name: p.name, role: p.role, language: p.language, mainWork: p.mainWork.join('\n'), replyStyle: p.replyStyle });
+  ({ name: p.name, language: p.language, mainWork: p.mainWork.join('\n'), replyStyle: p.replyStyle });
 /** one area per line; a leading "- ", "* " or "• " is a bullet, "**Acme**" is not. Never truncated: main refuses too many. */
 export const workAreas = (text: string): string[] =>
   text.split(/\r?\n/).map(l => l.replace(/^\s*[-*•]\s+/, '').trim()).filter(Boolean);
@@ -14,7 +14,7 @@ export const tooManyAreas = (form: ProfileForm) => workAreas(form.mainWork).leng
 /** only the fields the user edited and that are not locked: an untouched field is never sent, even if it would normalize */
 export function changedFields(base: OwnerProfile, form: ProfileForm): Partial<ProfileFields> {
   const out: Partial<ProfileFields> = {}, locked = new Set(base.locked), was = profileForm(base);
-  for (const key of ['name', 'role', 'language', 'replyStyle'] as const) if (!locked.has(key) && form[key] !== was[key] && form[key].trim() !== base[key]) out[key] = form[key].trim();
+  for (const key of ['name', 'language', 'replyStyle'] as const) if (!locked.has(key) && form[key] !== was[key] && form[key].trim() !== base[key]) out[key] = form[key].trim();
   if (!locked.has('mainWork') && form.mainWork !== was.mainWork) {
     const areas = workAreas(form.mainWork);
     if (areas.join('\n') !== base.mainWork.join('\n')) out.mainWork = areas;

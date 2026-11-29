@@ -42,8 +42,6 @@ export const clampSidebarWidth = (n: number, viewportW = typeof window !== 'unde
 };
 
 export interface Prefs {
-  /** the work profile's id (shared/work-profiles.ts): which Brain pages the sidebar shows; absent = all of them */
-  workProfile?: string;
   appearance:AppearancePreference;
   chatPanelsV:0|1|2;
   chatExpanded:Record<string,boolean>;
@@ -151,11 +149,11 @@ export function loadPrefs(raw: string | null, at = Date.now()): Prefs {
     // Retired and dropped: orchestratorRect (the floating panel before ADR 0028); view, cols, rows, browserZone (the Mosaico and
     // Corsie views); navCollapsed (the icon-only sidebar); orchestratorPlacement, orchestratorTopHeight (the Orchestrator at the top);
     // browsersHidden (the retired "hide browsers" switch, #82: an opened browser always shows); feedOpen (the Orchestrator's
-    // "Novità" feed, replaced by "N novità in attesa", #88); role (a composition of pages and agents, now workProfile);
+    // "Novità" feed, replaced by "N novità in attesa", #88); role and workProfile (a composition of pages for a dev, QA, PO or CTO, ADR 0378);
     // pairSplit (focus mode's one split, now agentSplit per chat) and browserOpen (now agentView: an opened one is 'split'), ADR 0287;
     // theme (the app is dark only, ADR 0366).
-    const { orchestratorRect: _a, view: _b, cols: _c, rows: _d, browserZone: _e, navCollapsed: _f, orchestratorPlacement: _g, orchestratorTopHeight: _h, browsersHidden: _i, feedOpen: _j, role: _k, pairSplit: _l, theme: _m, browserOpen, workProfile, ...p } =
-      JSON.parse(raw) as Partial<Prefs> & Record<'orchestratorRect' | 'view' | 'cols' | 'rows' | 'browserZone' | 'navCollapsed' | 'orchestratorPlacement' | 'orchestratorTopHeight' | 'browsersHidden' | 'feedOpen' | 'role' | 'pairSplit' | 'theme' | 'browserOpen', unknown>;
+    const { orchestratorRect: _a, view: _b, cols: _c, rows: _d, browserZone: _e, navCollapsed: _f, orchestratorPlacement: _g, orchestratorTopHeight: _h, browsersHidden: _i, feedOpen: _j, role: _k, pairSplit: _l, theme: _m, workProfile: _n, browserOpen, ...p } =
+      JSON.parse(raw) as Partial<Prefs> & Record<'orchestratorRect' | 'view' | 'cols' | 'rows' | 'browserZone' | 'navCollapsed' | 'orchestratorPlacement' | 'orchestratorTopHeight' | 'browsersHidden' | 'feedOpen' | 'role' | 'pairSplit' | 'theme' | 'workProfile' | 'browserOpen', unknown>;
     return {
       ...defaultPrefs, ...p,
       appearance:readAppearance(p.appearance),
@@ -173,7 +171,6 @@ export function loadPrefs(raw: string | null, at = Date.now()): Prefs {
       orchestratorSizeV: DEFAULT_V,
       orchestratorSeenAt: typeof p.orchestratorSeenAt === 'number' && Number.isFinite(p.orchestratorSeenAt) ? p.orchestratorSeenAt : at,
       usagePinned: pinnedHarnesses(p.usagePinned),
-      ...(typeof workProfile === 'string' ? { workProfile } : {}),
     };
   } catch { return { ...defaultPrefs, orchestratorSeenAt: at }; }
 }
@@ -213,15 +210,6 @@ export function savePrefs(): void {
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = null;
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(ui.get().prefs)); } catch { /* storage off: keep in memory */ }
-}
-/** The work profile, saved at once (a stale choice from another window cannot overwrite a newer one: `expected`). */
-export function saveWorkProfile(id: string | undefined, expected: string | undefined): void {
-  const current = ui.get().prefs;
-  if (current.workProfile !== expected) throw new Error('Work profile changed; choose again.');
-  const { workProfile: _w, ...rest } = current;
-  const next: Prefs = id === undefined ? rest : { ...rest, workProfile: id };
-  localStorage.setItem(PREFS_KEY, JSON.stringify(next));
-  ui.set(s => ({ ...s, prefs: next }));
 }
 /** The all-agents overview: every expanded chat folds (drafts and transcripts stay mounted), so the Grindhouse shows
  *  the whole bench, never one agent (owner, 2026-11-23). Returns whether anything was open. */

@@ -5,11 +5,12 @@
 // workspace is prepared with no questions (a NEW empty brain in the default place when none is connected, the projects
 // folder the app found by itself, the chosen AI as the roles' engine, issue #96, the name and chat language in me.md)
 // and the Orchestrator starts; its real chat fills the right half (SetupStage.tsx), where a fixed preview stood until
-// then. Tools, folders, role, goals and team are NOT asked here: the Orchestrator proposes them the first time they
-// are needed (Settings → Connettori and Il mio spazio stay). Nothing inside closes it or navigates away. It ends only
-// through an explicit button: «Più tardi» (or Esc: answers saved as a draft, it reopens where it was), «Salta per
-// ora», «Continua senza AI» or «Entra nell'app»; a click on the backdrop does nothing. Only preference fields are
-// saved (setup:save); the me.md answers go through 'profile:save' (lib/agent-setup.ts wizardProfile decides what).
+// then. Tools and folders are NOT asked here: the Orchestrator proposes them the first time they are needed (Settings →
+// Connettori and Il mio spazio stay); nothing about the person's job either (ADR 0378). Nothing inside closes it or
+// navigates away. It ends only through an explicit button: «Più tardi» (or Esc: answers saved as a draft, it reopens
+// where it was), «Salta per ora», «Continua senza AI» or «Entra nell'app»; a click on the backdrop does nothing. Only
+// preference fields are saved (setup:save); the me.md answers go through 'profile:save' (lib/agent-setup.ts
+// wizardProfile decides what).
 // Flow: lib/setup-wizard.ts. Mounted by App.tsx (FirstInterviewGate, modal 'setup'); opened by itself on a new or
 // unfinished run, and from Settings, the agent studio and the new-chat dialog.
 import { lang, t } from '../i18n';
