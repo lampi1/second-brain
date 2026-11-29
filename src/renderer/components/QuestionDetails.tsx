@@ -3,7 +3,7 @@
 // No (its brief, ADR 0150, else the options' own descriptions), and the chat's last message before the question. The
 // parts are the pure detailsOf (exported for tests); the view loads the chat's items when they are not there yet.
 // Used by OrchAskCard.tsx (QuestionCard) through QuestionsWindow.tsx.
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { ChatItem, PendingRequest, UiBrief } from '@shared/contract';
 import { yesNoOf } from '@shared/yes-no';
 import { loadItems, useApp } from '../store/store';
@@ -36,7 +36,9 @@ export function detailsOf(req: Pick<PendingRequest, 'id' | 'at' | 'questions'>, 
 export function QuestionDetails({ req }: { req: PendingRequest }) {
   const items = useApp(s => s.items[req.chatId]);
   const closed = useApp(s => !!s.chats[req.chatId]?.closedAt);
-  useEffect(() => { if (items === undefined && !closed) void loadItems(req.chatId); }, [items, closed, req.chatId]);
+  // one load per open: a failed one shows «no details» instead of loading forever
+  const [tried, setTried] = useState(false);
+  useEffect(() => { if (items === undefined && !closed && !tried) void loadItems(req.chatId).finally(() => setTried(true)); }, [items, closed, req.chatId, tried]);
   const d = detailsOf(req, items);
   const none = !d.why && !d.done.length && !d.ifYes && !d.ifNo && !d.last;
   return (
@@ -47,7 +49,7 @@ export function QuestionDetails({ req }: { req: PendingRequest }) {
         {d.ifYes && <div className="oc-qopt"><b>{t('chat.questions.yes')}</b><span>{d.ifYes}</span></div>}
         {d.ifNo && <div className="oc-qopt"><b>{t('chat.questions.no')}</b><span>{d.ifNo}</span></div>}</>}
       {d.last && <><div className="oc-qk">{t('chat.questions.details.last')}</div><p className="oc-qlast">«{d.last}»</p></>}
-      {none && <p className="oc-qnone">{items === undefined ? t('chat.questions.details.loading') : t('chat.questions.details.none')}</p>}
+      {none && <p className="oc-qnone">{items === undefined && !tried && !closed ? t('chat.questions.details.loading') : t('chat.questions.details.none')}</p>}
     </div>
   );
 }

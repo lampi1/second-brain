@@ -14,29 +14,36 @@ import { errText, log } from '../log';
 export interface RemotePushDeps {
   chats(): ChatSummary[];
   pending(): PendingRequest[];
-  /** QuestionRelay.relay with the Remote Control panel forced: what the Orchestrator writes or asks, word for word */
-  relay(orchestratorId: string, chatId: string): { write: string };
-  /** an app event to the Orchestrator (its news path) */
-  tell(orchestratorId: string, text: string): void;
+  /** QuestionRelay.relay with the Remote Control panel forced: what the Orchestrator writes or asks, word for word, and
+   *  the request it relays (a command the chat left before its question goes first, ADR 0259) */
+  relay(orchestratorId: string, chatId: string): { write: string; requestId: string };
+  /** a relay of this Orchestrator still waits for the user (QuestionRelay.busy): one at a time */
+  busy(orchestratorId: string): boolean;
+  /** this request is relayed already (QuestionRelay.holds: the Orchestrator relayed it itself) */
+  holds(chatId: string, requestId: string): boolean;
+  /** an app event to the Orchestrator (its news path); a rejection = not delivered */
+  tell(orchestratorId: string, text: string): Promise<void> | void;
 }
 
 /** «one relayed question at a time» (QuestionRelay): this one waits for that answer */
 const BUSY = /one relayed question at a time/i;
 
-/** The Orchestrator whose Remote Control is on now, or null. */
+/** The Orchestrator whose Remote Control is on, or null. Paused (its engine not running after a restart) counts: the
+ *  app's event starts the engine, which reattaches the same bridge. */
 export function remoteOrchestrator(chats: readonly ChatSummary[]): ChatSummary | null {
-  return chats.find(c => c.isOrchestrator && !c.closedAt && c.remoteControl?.on && (c.remoteControl.status === 'ready' || c.remoteControl.status === 'connected')) ?? null;
+  return chats.find(c => c.isOrchestrator && !c.closedAt && c.remoteControl?.on && (c.remoteControl.status === 'ready' || c.remoteControl.status === 'connected' || c.remoteControl.status === 'paused')) ?? null;
 }
 
-/** What the Orchestrator gets for a question that is not a plain Sì/No (pure, exported for tests). */
+/** What the Orchestrator gets for a question that is not a plain Sì/No (pure, exported for tests): every question of
+ *  the request with its options. */
 export function freeQuestionText(title: string, req: Pick<PendingRequest, 'title' | 'questions'>): string {
-  const q = req.questions?.[0];
-  const options = q?.options.map(o => `«${o.label}»`).join(', ');
-  return `[evento app] «${title}» ha una domanda per l'utente, che ti segue dal Controllo remoto: «${q?.question ?? req.title}»${options ? ` (opzioni: ${options})` : ''}. Chiedigliela con il tuo AskUserQuestion, con quelle opzioni, poi rispondi per lui con app_resolve_question con la sua scelta.`;
+  const qs = req.questions?.length ? req.questions : [{ question: req.title, options: [], multiSelect: false }];
+  const lines = qs.map(q => { const options = q.options.map(o => `«${o.label}»`).join(', '); return `«${q.question}»${options ? ` (opzioni: ${options})` : ''}`; });
+  return `[evento app] «${title}» ha ${qs.length > 1 ? `${qs.length} domande` : 'una domanda'} per l'utente, che ti segue dal Controllo remoto: ${lines.join('; ')}. Chiedigliel${qs.length > 1 ? 'e' : 'a'} con il tuo AskUserQuestion, con quelle opzioni, poi rispondi per lui con app_resolve_question con le sue scelte.`;
 }
 
 export class RemoteQuestionPush {
-  /** the questions already taken to the phone (chatId/requestId) */
+  /** the requests already taken to the phone (chatId/requestId) */
   private readonly sent = new Set<string>();
   constructor(private readonly d: RemotePushDeps) {}
 
@@ -65,21 +72,27 @@ export class RemoteQuestionPush {
     if (!o) return false;
     const chat = chats.find(c => c.id === chatId);
     if (!chat || chat.isOrchestrator || chat.closedAt) return false;
-    let text: string;
+    // the Orchestrator relayed it itself: never asked twice
+    if (this.d.holds(chatId, requestId)) { this.sent.add(key); return false; }
+    // one at a time, a question that is not a plain Sì/No too: the next sweep
+    if (this.d.busy(o.id)) return false;
+    let text: string, taken = key;
     try {
-      text = `[evento app] L'utente ti segue dal Controllo remoto e «${chat.title}» ha una domanda per lui. ${this.d.relay(o.id, chatId).write}`;
+      const r = this.d.relay(o.id, chatId);
+      // a command the chat left before its question goes first: the question waits for the next sweep
+      taken = `${chatId}/${r.requestId}`;
+      text = `[evento app] L'utente ti segue dal Controllo remoto e «${chat.title}» ha una domanda per lui. ${r.write}`;
     } catch (e) {
-      const why = errText(e);
-      if (BUSY.test(why)) return false; // behind another relayed question: the next sweep
+      if (BUSY.test(errText(e))) return false; // behind another relayed question: the next sweep
       text = freeQuestionText(chat.title, req);
     }
-    this.sent.add(key);
-    try { this.d.tell(o.id, text); } catch (e) {
-      this.sent.delete(key);
-      log.warn('chats', 'question not taken to Remote Control', { chat: chatId, cause: errText(e), hint: 'it stays on the PC; the next question tries again' });
-      return false;
-    }
-    log.info('chats', 'question taken to Remote Control', { chat: chatId, data: { request: requestId } });
+    this.sent.add(taken);
+    const failed = (e: unknown) => {
+      this.sent.delete(taken);
+      log.warn('chats', 'question not taken to Remote Control', { chat: chatId, cause: errText(e), hint: 'it stays on the PC; the next sweep tries again' });
+    };
+    try { void Promise.resolve(this.d.tell(o.id, text)).catch(failed); } catch (e) { failed(e); return false; }
+    log.info('chats', 'question taken to Remote Control', { chat: chatId, data: { request: taken === key ? requestId : 'command first' } });
     return true;
   }
 }

@@ -23,11 +23,13 @@ question itself while Remote Control is on), ADR 0367 (the question's short card
    (320 characters at most). The chat's items load on demand. «Meno ▴» folds it.
 3. **The app takes each question to the phone while Remote Control is on** (`remote-push.ts RemoteQuestionPush`): when a
    work chat's question reaches him (`onWaiting`) and the open Orchestrator's Remote Control is on (bridge ready or
-   connected), the app relays it itself (`QuestionRelay.relay` with the panel forced: the Orchestrator asks it in its
+   connected, or paused after a restart: the app's event starts its engine, which reattaches the bridge), the app relays
+   it itself (`QuestionRelay.relay` with the panel forced: the Orchestrator asks it in its
    own AskUserQuestion, Sì / No as buttons on claude.ai, and the app delivers his pick, #425) and sends the Orchestrator
    that text as an app event. A question that is not a plain Sì/No goes with its options, for the Orchestrator to ask in
    its panel and answer with `app_resolve_question`. One relay at a time: the others, and those that came while Remote
-   Control was off, go with the next sweep (every 30 s, oldest first). Each question goes once. Permissions, questions
+   Control was off, go with the next sweep (every 30 s, oldest first); a command the chat left before its question goes first (ADR 0259). Each goes once; one the
+   Orchestrator relayed itself is not sent again, and his panel stays when it relays it again. Permissions, questions
    held by an agent above (ADR 0344) and the Orchestrator's own questions are not pushed.
 
 ## Consequences

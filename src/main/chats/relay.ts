@@ -28,6 +28,8 @@ import { callerOf } from '../mcp/caller';
 import type { McpTool } from '../mcp/server';
 
 export const RELAY_MS = 30 * 60_000;
+/** What relay_question hands back: the question, the chat, what to write word for word, and the request it relays. */
+export interface Relayed { question: string; chat: string; write: string; requestId: string }
 /** the Orchestrator's own question tool (it runs on Claude): its panel shows on Remote Control */
 const ASK_TOOL = 'AskUserQuestion';   // exactly: a connector tool named …__AskUserQuestion writes its own result
 /** where a user's message was typed away from the PC: Telegram ('phone') or Remote Control ('remote') */
@@ -90,14 +92,14 @@ export class QuestionRelay {
   /** The Orchestrator relays a work chat's open Sì/No question: what it must write to the user, word for word.
    *  remote = the user follows it from Remote Control (the app's own push, remote-push.ts): its panel, whatever channel
    *  his last message came from. */
-  relay(orchestratorId: string, chatId: string, opts: { remote?: boolean } = {}): { question: string; chat: string; write: string } {
+  relay(orchestratorId: string, chatId: string, opts: { remote?: boolean } = {}): Relayed {
     const chats = this.d.chats(), o = chats.find(c => c.id === orchestratorId), c = chats.find(x => x.id === chatId);
     if (!o?.isOrchestrator) throw new Error('Only the Orchestrator relays questions.');
     const cmds = (this.d.commands?.pending() ?? []).filter(p => p.chatId === chatId);
     // its own command block waits for Esegui, a PC button: relayed too (#425); its own questions are its AskUserQuestion
     if (chatId === orchestratorId && c && !c.closedAt) {
       if (!cmds[0]) throw new Error('Your own questions are already the user\'s: only a command block of yours that waits for Esegui is relayed.');
-      return this.relayCommand(orchestratorId, c.title, cmds[0]);
+      return this.relayCommand(orchestratorId, c.title, cmds[0], !!opts.remote);
     }
     if (!c || c.isOrchestrator || c.closedAt) throw new Error('chatId: an open work chat (app_pending).');
     const asks = [...cmds, ...this.d.pending().filter(p => p.chatId === chatId)].sort((a, b) => a.at - b.at);
@@ -107,7 +109,7 @@ export class QuestionRelay {
     const cmd = cmds[0];
     // on Telegram a command it cannot show whole waits for the PC, and the chat's own Sì/No question goes first (#390)
     const hidden = !!cmd && this.lastChannel(orchestratorId) === 'phone' && !commandShownWhole(cmd);
-    if (cmd && !(hidden && asks.some(x => x.type === 'question'))) return this.relayCommand(orchestratorId, c.title, cmd);
+    if (cmd && !(hidden && asks.some(x => x.type === 'question'))) return this.relayCommand(orchestratorId, c.title, cmd, !!opts.remote);
     const p = asks.find(x => x.type === 'question');
     if (!p) throw new Error('Only a question or a command is relayed. A permission you answer yourself with app_resolve_question (allow); one that runs on production, a database or Azure: show the user what it runs, and after his yes answer it with confirmed true.');
     const q = p.questions?.[0];
@@ -121,12 +123,30 @@ export class QuestionRelay {
     this.armed(orchestratorId);
     let brief;
     try { brief = briefFor(p, this.d.items(chatId)); } catch { brief = undefined; }
-    const lines = questionLines(q.question, brief), remote = !!opts.remote || this.lastChannel(orchestratorId) === 'remote';
+    const lines = questionLines(q.question, brief), remote = !!opts.remote || this.lastChannel(orchestratorId) === 'remote' || this.panelFor(orchestratorId, p.id);
     const ask = remote ? `${c.title} chiede: ${lines.join('\n')}` : undefined;
     this.relays.set(orchestratorId, { orchestratorId, chatId, requestId: p.id, question: q.question, at: this.now(), ...(ask ? { ask } : {}) });
     this.ended.delete(orchestratorId);
     log.info('chats', 'question relayed through the Orchestrator', { chat: chatId, data: { request: p.id, panel: remote } });
-    return { question: q.question, chat: c.title, write: ask ? askText(ask) : writeText(c.title, lines) };
+    return { question: q.question, chat: c.title, write: ask ? askText(ask) : writeText(c.title, lines), requestId: p.id };
+  }
+
+  /** This request is relayed now with the Orchestrator's panel: relayed again (the Orchestrator's own call after the
+   *  app's push), it keeps the panel, so his pick there is still delivered. */
+  private panelFor(orchestratorId: string, requestId: string): boolean {
+    const r = this.relays.get(orchestratorId);
+    return !!r?.ask && r.requestId === requestId && this.now() - r.at <= RELAY_MS;
+  }
+
+  /** A relay of this Orchestrator still waits for the user (its question or command still open): one at a time. */
+  busy(orchestratorId: string): boolean {
+    const r = this.relays.get(orchestratorId);
+    return !!r && this.now() - r.at <= RELAY_MS && [...this.d.pending(), ...(this.d.commands?.pending() ?? [])].some(x => x.chatId === r.chatId && x.id === r.requestId);
+  }
+
+  /** This request is relayed now (by the Orchestrator or by the app). */
+  holds(chatId: string, requestId: string): boolean {
+    return [...this.relays.values()].some(r => r.chatId === chatId && r.requestId === requestId && this.now() - r.at <= RELAY_MS);
   }
 
   private armed(orchestratorId: string): void {
@@ -148,7 +168,7 @@ export class QuestionRelay {
     return null;
   }
 
-  private relayCommand(orchestratorId: string, title: string, p: PendingRequest): { question: string; chat: string; write: string } {
+  private relayCommand(orchestratorId: string, title: string, p: PendingRequest, forceRemote = false): Relayed {
     // he is on Telegram, which would show «[comando: eseguilo dal PC]» in place of this command: no question is asked
     // whose «sì» could not run it (#390)
     if (this.lastChannel(orchestratorId) === 'phone' && !commandShownWhole(p)) throw new Error(TELEGRAM_HIDES(title));
@@ -158,13 +178,13 @@ export class QuestionRelay {
       const other = this.d.chats().find(x => x.id === armed.chatId)?.title ?? armed.chatId;
       throw new Error(`The user has not answered the question of «${other}» yet: one relayed question at a time. Relay this one after that answer.`);
     }
-    const question = 'Eseguo questo comando sul tuo PC?', remote = this.lastChannel(orchestratorId) === 'remote';
+    const question = 'Eseguo questo comando sul tuo PC?', remote = forceRemote || this.lastChannel(orchestratorId) === 'remote' || this.panelFor(orchestratorId, p.id);
     this.relays.set(orchestratorId, { orchestratorId, chatId: p.chatId, requestId: p.id, question, at: this.now(), command: true, ...(remote ? { ask: question } : {}) });
     this.ended.delete(orchestratorId);
     log.info('chats', 'command relayed through the Orchestrator', { chat: p.chatId, data: { request: p.id, panel: remote } });
     // Remote Control: the whole command written first (his «sì» runs only what he read), the question in the panel
     const lines = commandLines(p, title);
-    return { question, chat: title, write: remote ? askText(question, `${title} chiede: ${lines.slice(1).join('\n')}`) : writeText(title, lines) };
+    return { question, chat: title, write: remote ? askText(question, `${title} chiede: ${lines.slice(1).join('\n')}`) : writeText(title, lines), requestId: p.id };
   }
 
   /** the Orchestrator wrote the whole command to the user after relaying it (spaces folded: Markdown may rewrap it) */

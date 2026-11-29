@@ -843,7 +843,8 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
   // while Remote Control is on, the app takes each question to the phone itself (ADR 0376)
   const remotePush = new RemoteQuestionPush({ chats: () => manager.list(), pending: () => manager.pending(),
     relay: (orchestratorId, chatId) => relay.relay(orchestratorId, chatId, { remote: true }),
-    tell: (orchestratorId, text) => { void manager.send(orchestratorId, text, undefined, false, 'App', false, { kind: 'app' }).catch(e => log.warn('chats', 'question not taken to Remote Control', { cause: errText(e), hint: 'it stays on the PC' })); } });
+    busy: orchestratorId => relay.busy(orchestratorId), holds: (chatId, requestId) => relay.holds(chatId, requestId),
+    tell: (orchestratorId, text) => manager.send(orchestratorId, text, undefined, false, 'App', false, { kind: 'app' }).then(() => undefined) });
   remotePushRef.current = remotePush;
   const remoteTimer = prodPollers ? every('remote-questions', () => { try { remotePush.retry(); } catch (e) { log.warn('chats', 'remote questions sweep failed', { cause: errText(e), hint: 'the next sweep tries again' }); } }, 30_000) : null;
   remoteTimer?.unref();
