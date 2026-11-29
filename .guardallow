@@ -648,3 +648,5 @@ docs/screenshots/quality.webp binary-media sha256:f18eac7d5747ad071c843e93ed02ee
 docs/screenshots/trends.webp binary-media sha256:c27b7bb18419551e1a0757604fc1585be7b8c50adbb1995d2c37e4e28f0d50e3
 docs/screenshots/connectors.webp binary-media sha256:c74bdc7bc8fc55b6c76141db2f7b5306abc6bdbbacb6385a5b2dceac103a0faf
 docs/screenshots/settings.webp binary-media sha256:68f93ff7b6a2a73cac69edaad7a7cfb17a86e7806257a6c588876be71ee6d153
+# agents.webp retaken 2026-11-29 (ADR 0380: no level on the cards, the summary's «?» centred), fictional demo data, looked at before pinning
+docs/screenshots/agents.webp binary-media sha256:02e1d6b3536b2b4c7f50003932b54956e7252df099ab676179c04ac58dc7d3eb

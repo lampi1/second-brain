@@ -1,11 +1,10 @@
-// Agent standing (main/agents/standing.ts): the level curve over verified successes only (ADR 0100) and the performance %
-// on the agent card — trust of each kind of verdict (the agent's own word weighs nothing), recency weighting, the "in
+// Agent standing (main/agents/standing.ts): the wins over verified successes only (ADR 0100; no level since ADR 0380)
+// and the performance % — trust of each kind of verdict (the agent's own word weighs nothing), recency weighting, the "in
 // rodaggio" threshold and the exclusions shared with the §5 metrics.
 import { describe, expect, it } from 'vitest';
 import type { AgentRun } from '../../../src/shared/agents';
-import { HALF_LIFE_MS, MAX_SPREAD, MIN_EVALUATED, PRIOR, TOUCH_CAP, TOUCH_TRUST, TRUST, decisionSignals, decisionXp, estimate, earnIndex, earnedVerdict, levelOf, levelStart, orchestratorDecision, routeVerdict, standings, verdictOf, withStandings } from '../../../src/main/agents/standing';
+import { HALF_LIFE_MS, MAX_SPREAD, MIN_EVALUATED, PRIOR, TOUCH_CAP, TOUCH_TRUST, TRUST, decisionSignals, estimate, earnIndex, earnedVerdict, orchestratorDecision, routeVerdict, standings, verdictOf, withStandings } from '../../../src/main/agents/standing';
 import { emptyTally, mergeTallies, rollUp, runMetrics } from '../../../src/main/agents/run-metrics';
-import { PLAN_XP } from '../../../src/main/agents/xp';
 import { completedRuns } from '../../../src/shared/agents';
 import { readTally } from '../../../src/main/agents/runs';
 
@@ -15,19 +14,6 @@ const run = (over: Partial<AgentRun> = {}): AgentRun => ({ runId: `r_${String(++
   startedBy: 'user', startedAt: NOW - 7200_000, endedAt: NOW - 3600_000, endReason: 'completed',
   counters: { questions: 0, permissions: 0, commands: 0, reopened: 0, contextPeak: null }, costUsd: 0.1, tokens: null, ...over });
 const human = (verdict: 'success' | 'partial' | 'fail', at = NOW) => ({ verdict, basis: 'human' as const, at, by: 'user' });
-
-describe('level', () => {
-  it('follows the XP curve (ADR 0131): Lv 2 at 6 XP, Lv 10 at 202, Lv 100 at 9 358', () => {
-    expect([1, 2, 3, 4, 5, 10, 100].map(levelStart)).toEqual([0, 6, 18, 35, 55, 202, 9358]);
-    expect(levelOf(0)).toEqual({ level: 1, levelAt: 0, nextAt: 6, progress: 0 });
-    expect(levelOf(3)).toMatchObject({ level: 1, progress: 0.5 });
-    expect(levelOf(6)).toMatchObject({ level: 2, levelAt: 6, nextAt: 18, progress: 0 });
-    expect(levelOf(24)).toMatchObject({ level: 3, levelAt: 18, nextAt: 35 });
-  });
-  it('stops at the top level, Lv 100', () => {
-    expect(levelOf(1e9)).toMatchObject({ level: 100, nextAt: null, progress: 1 });
-  });
-});
 
 describe('verdictOf', () => {
   it('prefers the user, then a review, then the facts, then the Orchestrator, then the agent itself', () => {
@@ -50,7 +36,7 @@ describe('standings', () => {
     const whacked = standings([...judged(), run({ touch: { sign: -1, at: NOW } })], [], NOW).get('scout')!;
     const patted = standings([...judged(), run({ touch: { sign: 1, at: NOW } })], [], NOW).get('scout')!;
     // the run counts, the nudge is not one of the verdicts and earns nothing
-    expect(whacked).toMatchObject({ runs: MIN_EVALUATED + 1, evaluated: MIN_EVALUATED, wins: base.wins, xp: base.xp, touches: { pat: 0, whack: 1 } });
+    expect(whacked).toMatchObject({ runs: MIN_EVALUATED + 1, evaluated: MIN_EVALUATED, wins: base.wins, touches: { pat: 0, whack: 1 } });
     expect(patted.touches).toEqual({ pat: 1, whack: 0 });
     expect(base.touches).toBeUndefined();
     // it moves the estimate, a little: far less than the user's written verdict would
@@ -81,7 +67,7 @@ describe('standings', () => {
   it('stays "in rodaggio" (null) below the minimum of judged runs', () => {
     const runs = Array.from({ length: MIN_EVALUATED - 1 }, () => run({ outcome: human('success') }));
     const s = standings([...runs, run(), run()], [], NOW).get('scout')!;
-    expect(s).toMatchObject({ runs: MIN_EVALUATED + 1, wins: MIN_EVALUATED - 1, level: 1, performance: null, evaluated: MIN_EVALUATED - 1, minRuns: MIN_EVALUATED });
+    expect(s).toMatchObject({ runs: MIN_EVALUATED + 1, wins: MIN_EVALUATED - 1, performance: null, evaluated: MIN_EVALUATED - 1, minRuns: MIN_EVALUATED });
   });
   it('weights verdicts by trust: the agent\'s own word weighs nothing, and is not counted as judged', () => {
     const runs = [
@@ -96,7 +82,7 @@ describe('standings', () => {
     expect(s.performance).toBeCloseTo(estimate(5 + 0.3, 5.6).mean);
     expect(s).toMatchObject({ evaluated: 6, sources: { human: 5, review: 0, receipts: 0, graded: 0, facts: 0, orchestrator: 1, decision: 0, chain: 0, self: 3 } });
   });
-  it('levels up only on verified successes: never on failed, unverified, provisional or self-reported runs (ADR 0100)', () => {
+  it('wins only on verified successes: never on failed, unverified, provisional or self-reported runs (ADR 0100)', () => {
     const clean = (endedAt: number) => run({ endedAt, startedAt: endedAt - 1000, corrections: { tagged: 0, afterReport: 0 }, report: { at: endedAt, outcome: 'done', verified: 'yes', summary: 's', via: 'agent_report' } });
     const runs = [
       ...Array.from({ length: 3 }, () => run({ outcome: human('success') })),
@@ -108,8 +94,8 @@ describe('standings', () => {
       ...Array.from({ length: 20 }, () => run()),                                          // ended without a verdict
     ];
     const s = standings(runs, [], NOW).get('scout')!;
-    expect(s).toMatchObject({ runs: 30, wins: 3, xp: 3, level: 1, levelAt: 0, nextAt: 6 });
-    // a rework within the 7 days turns a settled success into a failure, and it leaves the level
+    expect(s).toMatchObject({ runs: 30, wins: 3 });
+    // a rework within the 7 days turns a settled success into a failure, and it leaves the wins
     const reworked = clean(NOW - 9 * 86_400_000), again = run({ reworkOf: reworked.runId, startedAt: NOW - 8 * 86_400_000 });
     expect(standings([reworked, again], [], NOW).get('scout')!.wins).toBe(0);
   });
@@ -118,10 +104,10 @@ describe('standings', () => {
     const old = run({ endedAt: NOW - HALF_LIFE_MS, outcome: human('fail') });
     expect(standings([...fresh, old], [], NOW).get('scout')!.performance).toBeCloseTo(estimate(4, 4.5).mean);
   });
-  it('counts rolled-up verified successes for the level, open and headline runs for nothing', () => {
+  it('counts rolled-up verified successes as wins, open and headline runs for nothing', () => {
     const t = { ...emptyTally('scout', 1), ended: 12, verdicts: { success: 6, partial: 1, fail: 2 } };
     const s = standings([run({ endedAt: undefined }), run({ oneshot: { engine: 'claude', job: 'headline', fallback: false, costBasis: 'reported' } }), run({ outcome: human('success') })], [t], NOW).get('scout')!;
-    expect(s).toMatchObject({ runs: 13, wins: 7, xp: 7, level: 2 }); // a rollup without XP: its 6 successes at 1 each
+    expect(s).toMatchObject({ runs: 13, wins: 7 });
     expect(standings([run({ endedAt: undefined })], [], NOW).has('scout')).toBe(false);
   });
   it('counts a small job that is no role’s work for nothing: the Guida’s answer, the little people’s lines of the day (ADR 0305)', () => {
@@ -146,7 +132,7 @@ describe('the Orchestrator\'s standing (issue #112, ADR 0097)', () => {
       run({ startedBy: 'orchestrator', endedAt: undefined }),                            // still open
     ];
     const s = standings([...mine, ...others], [], NOW).get('orchestrator')!;
-    expect(s).toMatchObject({ runs: 5, wins: 4, level: 1, evaluated: 5, sources: { human: 5, review: 0, receipts: 0, graded: 0, facts: 0, orchestrator: 0, decision: 0, chain: 0, self: 0 } });
+    expect(s).toMatchObject({ runs: 5, wins: 4, evaluated: 5, sources: { human: 5, review: 0, receipts: 0, graded: 0, facts: 0, orchestrator: 0, decision: 0, chain: 0, self: 0 } });
     expect(s.performance).toBeCloseTo(estimate(4, 5).mean);
     // the run still counts for its own role too
     expect(standings(mine, [], NOW).get('scout')!.runs).toBe(3);
@@ -180,37 +166,35 @@ describe('the Orchestrator\'s standing (issue #112, ADR 0097)', () => {
   it('gives the Orchestrator a card entry even without metrics of its own', () => {
     const list = withStandings([], standings([run({ startedBy: 'orchestrator' })], [], NOW));
     expect(list.map(m => m.agentId)).toEqual(['orchestrator', 'scout']);
-    expect(list[0]).toMatchObject({ versions: [], all: null, open: 0, standing: { runs: 1, level: 1 } });
+    expect(list[0]).toMatchObject({ versions: [], all: null, open: 0, standing: { runs: 1 } });
   });
 });
 
-// ADR 0125 (owner, 2026-10-22: "assicurati che tutti gli agenti riescano a progredire di livello ... anche senza giudizi
-// manuali"): every role earns XP from verified data with no verdict of the user. Before: only a root run the Sentinel
-// sampled could be verified, so a delegated child (a Scout, Artisan, Sentinel or Herald under a Strategist or an Artisan)
-// and the Sentinel's own reviews (never sampled, never judged) stayed at 0 XP forever.
+// ADR 0125: every role earns verified wins with no verdict of the user: a delegated child through its verified parent
+// (the chain), the Sentinel's own reviews graded by what happened later.
 describe('every role progresses without a manual verdict (ADR 0125)', () => {
   const T = NOW - 30 * 86_400_000;
   const reviewed = (verdict: 'success' | 'partial' | 'fail' = 'success', at = T + 7200_000) => ({ verdict, basis: 'reviewed-evidence' as const, at, by: 'judge-sample' });
   const report = (at: number, over: Partial<NonNullable<AgentRun['report']>> = {}): NonNullable<AgentRun['report']> => ({ at, outcome: 'done', verified: 'yes', summary: 's', via: 'agent_report', ...over });
-  /** a root run the Orchestrator opened, reviewed by a sampled Sentinel that agreed: verified (no hand of the user) */
+  /** a root run the Orchestrator opened, reviewed by a Sentinel that agreed: verified (no hand of the user) */
   const root = (agentId: string, verdict: 'success' | 'partial' | 'fail' = 'success') => run({ agentId, startedBy: 'orchestrator', startedAt: T, endedAt: T + 3600_000, report: report(T + 3600_000), outcome: reviewed(verdict) });
   /** a delegated child that reported every criterion met before its parent ended, with no correction */
   const child = (agentId: string, parent: AgentRun, over: Partial<AgentRun> = {}) => run({ agentId, startedBy: 'parent', parentRunId: parent.runId, startedAt: T + 600_000, endedAt: T + 1800_000,
     report: report(T + 1800_000), corrections: { tagged: 0, afterReport: 0 }, ...over });
-  /** the sampled Sentinel review of `of` that gave `verdict` with verified evidence */
+  /** the Sentinel review of `of` that gave `verdict` with verified evidence */
   const review = (of: AgentRun, verdict: 'success' | 'partial' | 'fail', at = T + 7200_000) => run({ agentId: 'sentinel', startedBy: 'app', reviewOf: of.runId, startedAt: at - 600_000, endedAt: at,
     report: report(at, { verdict, via: undefined }) });
   const wins = (runs: AgentRun[], id: string) => standings(runs, [], NOW).get(id)?.wins ?? 0;
 
-  it('orchestrator: each run it opened that a sampled review verified is one of its verified decisions', () => {
+  it('orchestrator: each run it opened that a review verified is one of its verified decisions', () => {
     expect(wins([root('strategist'), root('artisan'), root('scout', 'fail')], 'orchestrator')).toBe(2);
   });
-  it('strategist: its root run reviewed by the switch levels it up; its own word never does', () => {
+  it('strategist: its reviewed root run is a win; its own word never is', () => {
     const s = root('strategist');
     expect(wins([s], 'strategist')).toBe(1);
     expect(wins([{ ...s, outcome: { verdict: 'success', basis: 'self-report', at: T, by: 'strategist' } }], 'strategist')).toBe(0);
   });
-  it('scout: a delegated child earns the chain when its parent is verified (before: 0, never sampled)', () => {
+  it('scout: a delegated child earns the chain when its parent is verified ', () => {
     const s = root('strategist'), c = child('scout', s);
     expect(earnedVerdict(c, earnIndex([s, c]))).toEqual({ verdict: 'success', basis: 'chain' });
     expect(wins([s, c], 'scout')).toBe(1);
@@ -241,16 +225,16 @@ describe('every role progresses without a manual verdict (ADR 0125)', () => {
     const failed = root('strategist', 'fail');
     expect(wins([failed, child('artisan', failed)], 'artisan')).toBe(0);
   });
-  it('artisan: a delegated child of a verified Strategist levels up too, and a partial parent gives a partial (no XP)', () => {
+  it('artisan: a delegated child of a verified Strategist wins too, and a partial parent gives a partial (no win)', () => {
     const s = root('strategist');
     expect(wins([s, child('artisan', s)], 'artisan')).toBe(1);
     const p = root('strategist', 'partial'), ap = child('artisan', p);
     expect(earnedVerdict(ap, earnIndex([p, ap]))).toEqual({ verdict: 'partial', basis: 'chain' });
     expect(wins([p, ap], 'artisan')).toBe(0);
   });
-  it('sentinel: its review is judged by what happened later: the user, a second review, the facts (before: 0, never judged)', () => {
+  it('sentinel: its review is judged by what happened later: the user, a second review, the facts', () => {
     const x = root('artisan'), r = review(x, 'success');
-    // nothing happened yet: no grade, no XP (its own verdict is not evidence about itself)
+    // nothing happened yet: no grade, no win (its own verdict is not evidence about itself)
     expect(earnedVerdict(r, earnIndex([x, r]))).toBeNull();
     expect(wins([x, r], 'sentinel')).toBe(0);
     // the user later agrees, is one step off, or says the opposite
@@ -258,7 +242,7 @@ describe('every role progresses without a manual verdict (ADR 0125)', () => {
       const xu = { ...x, outcome: human(user, T + 86_400_000) };
       expect(earnedVerdict(r, earnIndex([xu, r]))).toEqual({ verdict: grade, basis: 'graded', by: 'human' });
     }
-    // a later independent second review (an audit) agrees: the first one earns its XP; the audit itself earns none
+    // a later independent second review (an audit) agrees: the first one wins; the audit itself does not
     const audit = review(x, 'success', T + 20_000_000);
     expect(earnedVerdict(r, earnIndex([x, r, audit]))).toEqual({ verdict: 'success', basis: 'graded', by: 'audit' });
     expect(earnedVerdict(audit, earnIndex([x, r, audit]))).toBeNull();
@@ -290,27 +274,10 @@ describe('every role progresses without a manual verdict (ADR 0125)', () => {
     const a = root('artisan');
     expect(wins([a, child('sentinel', a)], 'sentinel')).toBe(1);
   });
-  it('sentinel: its nightly batch review (ADR 0203) is graded item by item by the user\'s verdicts and the reworks', () => {
-    const plain = (agentId: string) => run({ agentId, startedBy: 'orchestrator', startedAt: T, endedAt: T + 3600_000, report: report(T + 3600_000) });
-    const a = plain('artisan'), b = plain('scout'), c = plain('herald');
-    const batch = (entries: NonNullable<AgentRun['reviewBatch']>) => run({ agentId: 'sentinel', startedBy: 'app', source: 'oneshot', oneshot: { engine: 'claude', job: 'review', fallback: false, costBasis: 'reported' },
-      startedAt: T + 7200_000, endedAt: T + 7300_000, reviewBatch: entries, report: report(T + 7300_000, { via: undefined }) });
-    const said = batch([{ runId: a.runId, verdict: 'success', verified: 'yes' }, { runId: b.runId, verdict: 'fail', verified: 'yes' }, { runId: c.runId }]);
-    // nothing happened yet: no grade, no XP
-    expect(earnedVerdict(said, earnIndex([a, b, c, said]))).toBeNull();
-    // the user agrees on both judged items: a success; an item with no verdict is never graded
-    const ok = [{ ...a, outcome: human('success') }, { ...b, outcome: human('fail') }, { ...c, outcome: human('fail') }];
-    expect(earnedVerdict(said, earnIndex([...ok, said]))).toEqual({ verdict: 'success', basis: 'graded', by: 'human' });
-    expect(wins([...ok, said], 'sentinel')).toBe(1);
-    // one step off on one item: partial; the opposite on one: fail
-    expect(earnedVerdict(said, earnIndex([{ ...a, outcome: human('partial') }, b, c, said]))?.verdict).toBe('partial');
-    expect(earnedVerdict(said, earnIndex([a, { ...b, outcome: human('success') }, c, said]))?.verdict).toBe('fail');
-    // a rework grades: against the pass it gave, for the fail it gave (ADR 0186)
-    const redo = (of: AgentRun) => run({ agentId: of.agentId, reworkOf: of.runId, startedAt: T + 86_400_000, endedAt: T + 86_500_000 });
-    expect(earnedVerdict(said, earnIndex([a, b, c, said, redo(a)]))).toEqual({ verdict: 'fail', basis: 'graded', by: 'facts' });
-    expect(earnedVerdict(said, earnIndex([a, b, c, said, redo(b)]))).toEqual({ verdict: 'success', basis: 'graded', by: 'facts' });
-    // a batch that judged nothing is not gradable
-    expect(earnedVerdict(batch([{ runId: a.runId }]), earnIndex([{ ...a, outcome: human('success') }]))).toBeNull();
+  it('the removed nightly batch review\'s own runs (ADR 0203, 0380) count for nobody', () => {
+    const batch = run({ agentId: 'sentinel', startedBy: 'app', source: 'oneshot', oneshot: { engine: 'claude', job: 'review', fallback: false, costBasis: 'reported' },
+      startedAt: T + 7200_000, endedAt: T + 7300_000, report: report(T + 7300_000, { via: undefined }), outcome: human('success') });
+    expect(standings([batch], [], NOW).has('sentinel')).toBe(false);
   });
   it('weighs the chain and the grade in the performance below the user and a review, and keeps them through a prune', () => {
     const s = root('strategist'), kids = [...Array(5)].map(() => child('scout', s));
@@ -346,33 +313,25 @@ describe('the receipts\' verdict (ADR 0130)', () => {
     const review = run({ agentId: 'sentinel', reviewOf: r.runId, report: { at: NOW, outcome: 'done', verified: 'yes', summary: 's', verdict: 'fail' } });
     expect(verdictOf(r, [review])).toEqual({ source: 'review', verdict: 'fail' });
   });
-  it('a success earns XP, counts as a receipts source, and lives on through a prune', () => {
+  it('a success is a win, counts as a receipts source, and lives on through a prune', () => {
     const runs = [...Array(4)].map(() => byReceipts('success')).concat(byReceipts('fail'));
     expect(earnedVerdict(runs[0]!, earnIndex(runs))).toEqual({ verdict: 'success', basis: 'receipts' });
     const st = standings(runs, [], NOW).get('artisan')!;
     expect(st).toMatchObject({ wins: 4, evaluated: 5, sources: { receipts: 5 } });
     expect(st.performance).toBeCloseTo(estimate(4 * 0.7, 5 * 0.7).mean);
-    expect(rollUp([], runs, runs, NOW)[0]).toMatchObject({ earnedWins: 4, xp: 4 });
+    expect(rollUp([], runs, runs, NOW)[0]).toMatchObject({ earnedWins: 4 });
   });
 });
 
-// ADR 0131 (owner, 2026-10-22: «livelli e performance veramente ben studiati e realistici»; the Orchestrator never
-// levelled up): XP by the size of the job, a Bayesian performance with its spread, the Orchestrator's decision
-// signals and the receipts no longer hidden by an opinion.
-describe('XP, decision signals and the Bayesian performance (ADR 0131)', () => {
+// ADR 0131: a Bayesian performance with its spread, the Orchestrator's decision signals and the receipts no longer hidden
+// by an opinion.
+describe('decision signals and the Bayesian performance (ADR 0131)', () => {
   const receipts = (exit = 0, files = 4): NonNullable<AgentRun['receipts']> => ({ commands: [{ cmd: 'npm test', exit, at: NOW - 3700_000, check: true }], more: 0,
     files: Array.from({ length: files }, (_, i) => `src/f${i}.ts`), filesMore: 0, filesKnown: true, filesGap: false, testsTouched: false, codeTouched: true, lastChangeAt: NOW - 3800_000,
     commits: 0, prs: 0, verdict: { result: exit === 0 ? 'pass' : 'fail', reason: exit === 0 ? 'checks-passed' : 'check-failed', at: NOW - 3600_000 } });
   const done = { at: NOW - 3600_000, outcome: 'done' as const, verified: 'yes' as const, summary: 's', via: 'agent_report' as const };
   const opinion = (verdict: 'success' | 'fail') => ({ verdict, basis: 'orchestrator-opinion' as const, at: NOW, by: 'o' });
 
-  it('a verified success earns XP by the size of its job; a partial or an unverified run earns none', () => {
-    const small = run({ outcome: human('success'), turns: 1, executionMs: 60_000 });
-    const big = run({ agentId: 'scout', outcome: human('success'), turns: 12, executionMs: 50 * 60_000 });
-    const kids = [...Array(3)].map(() => run({ agentId: 'herald', startedBy: 'parent', parentRunId: big.runId }));
-    const s = standings([small, big, ...kids, run({ outcome: human('partial'), turns: 12 }), run({ turns: 12, report: done })], [], NOW).get('scout')!;
-    expect(s).toMatchObject({ wins: 2, xp: 1 + 4 }); // 1 + turns 1 + time 1 + three children 1
-  });
   it('the receipts decide a run even under an Orchestrator\'s opinion: the role and the Orchestrator both earn (the bug)', () => {
     const r = run({ agentId: 'artisan', startedBy: 'orchestrator', report: done, receipts: receipts(0), outcome: opinion('fail') });
     expect(earnedVerdict(r, earnIndex([r]))).toEqual({ verdict: 'success', basis: 'receipts' });
@@ -388,22 +347,19 @@ describe('XP, decision signals and the Bayesian performance (ADR 0131)', () => {
     expect(earnedVerdict({ ...r, receipts: { ...receipts(0), verdict: undefined } }, earnIndex([]))).toBeNull();
     expect(earnedVerdict({ ...r, runId: 'r_aaaaaaaaaaaa', endReason: 'closed' }, earnIndex([]))).toBeNull();
   });
-  it('the Orchestrator: a task handed to another role or reworked halves the XP and is a fail on its choices; a plan approved as proposed earns PLAN_XP', () => {
+  it('the Orchestrator: a task handed to another role or reworked is a fail on its choices; a plan approved as proposed a success', () => {
     const first = run({ agentId: 'scout', startedBy: 'orchestrator', outcome: human('success'), turns: 3 });
     const handed = run({ agentId: 'artisan', startedBy: 'orchestrator', reworkOf: first.runId, startedAt: NOW - 3000_000, endedAt: NOW - 1000_000 });
     const ix = earnIndex([first, handed]);
     expect(decisionSignals(first, ix)).toEqual({ redelegated: true, reworked: true, plan: null });
     expect(routeVerdict(decisionSignals(first, ix))).toBe('fail');
-    expect(decisionXp(first, ix)).toBe(1.5 * 0.5);
     const clean = run({ agentId: 'strategist', startedBy: 'orchestrator', plan: { proposals: 1, changes: 0, approvedAt: NOW - 5000_000 } });
     const changed = run({ agentId: 'strategist', startedBy: 'orchestrator', plan: { proposals: 2, changes: 1, approvedAt: NOW - 5000_000 } });
     const ix2 = earnIndex([clean, changed]);
     expect(routeVerdict(decisionSignals(clean, ix2))).toBe('success');
     expect(routeVerdict(decisionSignals(changed, ix2))).toBe('partial');
-    expect(decisionXp(clean, ix2)).toBe(PLAN_XP);  // the user's approval, even before the job's outcome
-    expect(decisionXp(changed, ix2)).toBe(0);
     const o = standings([clean, changed], [], NOW).get('orchestrator')!;
-    expect(o).toMatchObject({ wins: 0, xp: PLAN_XP, sources: { decision: 2 } });
+    expect(o).toMatchObject({ wins: 0, sources: { decision: 2 } });
     // silence is no signal
     expect(routeVerdict({ redelegated: false, reworked: false, plan: null })).toBeNull();
   });
@@ -420,21 +376,18 @@ describe('XP, decision signals and the Bayesian performance (ADR 0131)', () => {
     expect(twenty.spread!).toBeLessThan(five.spread!);
     expect(five.spread!).toBeLessThanOrEqual(MAX_SPREAD);
   });
-  it('rollups keep the XP (and the Orchestrator\'s receipts successes, lost at a prune before); a legacy rollup counts its successes at 1 XP', () => {
+  it('rollups keep the wins (the Orchestrator\'s receipts successes too); an older rollup\'s XP is dropped (ADR 0380)', () => {
     const r = run({ agentId: 'artisan', startedBy: 'orchestrator', report: done, receipts: receipts(0, 12), turns: 9, executionMs: 45 * 60_000 });
     const rolled = rollUp([], [r], [r], NOW)[0]!;
-    expect(rolled).toMatchObject({ earnedWins: 1, decisions: 1, decisionWins: 1, xp: 4, decisionXp: 4 });
-    expect(standings([], [rolled], NOW).get('orchestrator')).toMatchObject({ wins: 1, xp: 4 });
-    expect(standings([], [rolled], NOW).get('artisan')).toMatchObject({ wins: 1, xp: 4 });
-    expect(readTally(JSON.parse(JSON.stringify(rolled)))).toMatchObject({ xp: 4, decisionXp: 4 });
-    expect(readTally({ ...rolled, xp: 6 })).toBeNull();          // more than XP_MAX a run
-    expect(readTally({ ...rolled, decisionXp: -1 })).toBeNull();
+    expect(rolled).toMatchObject({ earnedWins: 1, decisions: 1, decisionWins: 1 });
+    expect(rolled).not.toHaveProperty('xp');
+    expect(standings([], [rolled], NOW).get('orchestrator')).toMatchObject({ wins: 1 });
+    expect(standings([], [rolled], NOW).get('artisan')).toMatchObject({ wins: 1 });
+    const old = readTally({ ...JSON.parse(JSON.stringify(rolled)), xp: 4, decisionXp: 4 });
+    expect(old).toMatchObject({ earnedWins: 1, decisionWins: 1 });
+    expect(old).not.toHaveProperty('xp'); expect(old).not.toHaveProperty('decisionXp');
     const legacy = { ...emptyTally('artisan', 1), ended: 4, verdicts: { success: 3, partial: 0, fail: 1 }, decisions: 4, decisionWins: 2 };
-    expect(standings([], [legacy], NOW).get('artisan')).toMatchObject({ xp: 3 });
-    expect(standings([], [legacy], NOW).get('orchestrator')).toMatchObject({ xp: 2 });
-    expect(mergeTallies(legacy, rolled)).toMatchObject({ xp: 3 + 4, decisionXp: 2 + 4 });
-    // pruning onto a legacy rollup keeps its floor and adds the new XP
-    expect(rollUp([legacy], [r], [r], NOW).find(t => t.agentId === 'artisan')).toMatchObject({ xp: 3 + 4, decisionXp: 2 + 4 });
+    expect(mergeTallies(legacy, rolled)).toMatchObject({ decisions: 5, decisionWins: 3, earnedWins: 1 });
   });
   it('the retired roles and the removed Battito\'s old \'pulse\' runs get no standing nor catalog stats; their runs stay readable (ADR 0186, 0201)', () => {
     const pulse = run({ agentId: 'pulse', source: 'oneshot', startedBy: 'orchestrator', oneshot: { engine: 'anthropic', job: 'pulse', fallback: false, costBasis: 'reported', ok: true }, outcome: human('success') });

@@ -2,11 +2,9 @@
 // run's JSON) and a small key/value table for what is not a run (the rollups of pruned runs, prunedThrough).
 // AgentRunStore (runs.ts) keeps the runs in memory as before and writes here only the runs whose JSON changed,
 // in one transaction; the one-time move from agent-runs.json is an import in one transaction whose counts are checked
-// before it commits. `exportRuns` gives the old file's shape back, read only (the levels CLI via readRunsSource, tests).
-import fs from 'node:fs';
-import path from 'node:path';
+// before it commits. `exportRuns` gives the old file's shape back, read only (tests).
 import type { DatabaseSync } from 'node:sqlite';
-import { APP_DB, migrate, openAppDbReadOnly, areaVersion, reopenAppDb, tx, type Migration } from '../app-db';
+import { migrate, openAppDbReadOnly, areaVersion, reopenAppDb, tx, type Migration } from '../app-db';
 import { coordinationSchema } from '../coordination/store';
 import { writeAssignment } from '../coordination/assignments';
 import type { AgentRun } from '../../shared/agents';
@@ -127,34 +125,4 @@ export function exportRuns(file: string): { version: 1; runs: unknown[]; rollups
       ...(rollups !== undefined ? { rollups: rollups as unknown[] } : {}),
       ...(meta.has('prunedThrough') ? { prunedThrough: Number(meta.get('prunedThrough')) } : {}) };
   } finally { db.close(); }
-}
-
-/** The first bytes of every SQLite database file. */
-const SQLITE_MAGIC = Buffer.from('SQLite format 3\0', 'latin1');
-export function isSqliteFile(file: string): boolean {
-  let fd: number | undefined;
-  try {
-    fd = fs.openSync(file, 'r');
-    const head = Buffer.alloc(SQLITE_MAGIC.length);
-    return fs.readSync(fd, head, 0, head.length, 0) === head.length && head.equals(SQLITE_MAGIC);
-  } catch { return false; } finally { if (fd !== undefined) fs.closeSync(fd); }
-}
-
-/** The runs the levels CLI diagnoses (`npm run levels -- <path>`), read only: an app.db, an agent-runs.json (or a
- *  migrated copy of it), or a userData folder (its app.db when that holds runs, else its agent-runs.json). Throws with
- *  a readable reason when there is nothing to read. */
-export function readRunsSource(p: string): { file: string; content: unknown } {
-  if (fs.statSync(p).isDirectory()) {
-    const db = path.join(p, APP_DB), json = path.join(p, 'agent-runs.json');
-    const content = fs.existsSync(db) ? exportRuns(db) : null;
-    if (content) return { file: db, content };
-    if (fs.existsSync(json)) return { file: json, content: JSON.parse(fs.readFileSync(json, 'utf8')) as unknown };
-    throw new Error(`no agent runs in ${p} (neither app.db nor agent-runs.json holds any)`);
-  }
-  if (isSqliteFile(p)) {
-    const content = exportRuns(p);
-    if (!content) throw new Error(`no agent runs in ${p}`);
-    return { file: p, content };
-  }
-  return { file: p, content: JSON.parse(fs.readFileSync(p, 'utf8')) as unknown };
 }

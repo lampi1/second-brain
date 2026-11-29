@@ -4,7 +4,7 @@ import type { AgentRun } from '../../shared/agents';
 import type { AgentFeedbackArgs } from '../../shared/agent-lifecycle';
 import type { ChatSummary, Harness, NewChat } from '../../shared/contract';
 import { isWorkRole, type WorkRoleId } from '../../shared/roles';
-import { REVIEW_CRITERIA, reviewPrompt } from '../agents/judge-sample';
+import { REVIEW_CRITERIA, reviewPrompt } from '../agents/run-verdicts';
 import type { ReplayExecution } from './evaluation';
 
 export interface ReplayExecutorDeps {

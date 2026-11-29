@@ -72,13 +72,14 @@ layer classes in `chats/manager-*.ts` under `chats/manager.ts` (layout: `docs/ag
   passed skill's tools into launch warnings. The role gate runs a granted bare skill name as `<launch plugin>:<name>`
   (an `answer` patch → Claude's `updatedInput`); the Orchestrator's Claude session has a per-turn workspace budget, an
   in-process PreToolUse hook (`agents/orchestrator-budget.ts`, `hook_callback`, ADR 0090).
-- **Five work roles, verdicts from facts, honest levels** (ADR 0100): `shared/roles.ts` holds the Orchestrator and the
+- **Five work roles, verdicts from facts** (ADR 0100; no levels since ADR 0380): `shared/roles.ts` holds the Orchestrator and the
   five work roles (Strategist, Scout, Artisan, Sentinel, Herald); `RETIRED_ROLE_IDS` maps Router, Judge, Scribe to their
   successor wherever stored data names them (catalog load, launches, chat owners, delegations, packs; their MCP access
   entries are dropped). `shared/run-verdict.ts` computes a run's verdict from facts on read (agent_report done with every
   criterion met, no correction, no rework within 7 days; provisional until then): verified evidence for
-  `run-metrics.ts`, `trials.ts`, `suggestions.ts` and `agents/standing.ts`, whose level counts
-  only verified successes (`AgentStanding.wins`) and whose performance gives the agent's own word no weight.
+  `run-metrics.ts`, `trials.ts`, `suggestions.ts` and `agents/standing.ts`, whose wins count
+  only verified successes (`AgentStanding.wins`) and whose performance gives the agent's own word no weight. The free
+  verdict of a run's receipts is recorded by `agents/run-verdicts.ts` (zero tokens); no review runs at night.
 - **The task estimate** (ADR 0087): `agents/task-estimate.ts` groups the ended agent runs by agent × kind (the keyword
   classifier of `brain/estimates.ts` on the run's goal), kind, agent; a request takes the median of the first group with
   3 or more (the 30 most recent), its middle half, a confidence and its parts, and a path (self / one-agent / tree). The
@@ -149,7 +150,6 @@ layer classes in `chats/manager-*.ts` under `chats/manager.ts` (layout: `docs/ag
   `main/agents/runs-db.ts`, ADR 0199). At the first start of a release with it, `agent-runs.json` is imported in one
   transaction and kept as `agent-runs.json.migrated-<date>`; when the database cannot be used the store stays on
   `agent-runs.json` (the fallback). A damaged `app.db` is renamed `app.db.corrupt-<date>`, never deleted.
-  `npm run levels` reads either, read only.
   Browser sign-in/password hand-offs follow their explicit user-action flow; profile backups must be treated as private.
 - Logs (ADR 0192): the technical log `userData/logs/app-YYYY-MM-DD.jsonl` (`main/log.ts`, 14 days; lines about a chat
   carry its agent run as `run`, and `op`/`step` named after the OpenTelemetry GenAI operations: `npm run logs -- --run <id>`),

@@ -1,23 +1,5 @@
 // Catalogue overview strings for Italian users; composed into the typed UI dictionary.
 export const catalogIt = {
-  // the Agenti page's review switch (JudgingSwitch.tsx)
-  'catalog.judging.title': 'Abilita controllo livello e performance',
-  'catalog.judging.onDesc': 'Acceso: una volta al giorno un Sentinel nascosto (nessuna chat sulla Grindhouse) rivede un campione dei lavori finiti che test e tuoi voti non decidono già: 25% per ruolo, 10% se il ruolo è stabile. Quando: alle 3:00 solo se il PC e l’app sono accesi; altrimenti alla prima pausa dopo il riavvio (app aperta da 5 minuti, nessun tasto o mouse da 10 minuti), oppure subito con la Modalità notte. Se salti più notti resta una sola revisione sui lavori degli ultimi 7 giorni, entro il tetto di spesa.',
-  'catalog.judging.receipts': (p: { runs: string }) => `Altri ${p.runs} lavori al giorno li decidono le ricevute (i test e i controlli eseguiti dopo l’ultima modifica): nessuna revisione, nessun costo.`,
-  'catalog.judging.offDesc': 'Spento: nessuna revisione. Livello e performance contano solo i voti tuoi, dell’Orchestrator e i fatti.',
-  'catalog.judging.offSince': (p: { day: string }) => `Controllo spento dal ${p.day}: nessuna revisione indipendente, contano solo i tuoi voti.`,
-  'catalog.judging.offNoDay': 'Controllo spento: nessuna revisione indipendente, contano solo i tuoi voti.',
-  'catalog.judging.cost': (p: { cost: string; sampled: string; runs: string; each: string }) => `Costo stimato: circa ${p.cost} al giorno (${p.sampled} lavori campionati su ${p.runs} al giorno × ${p.each} a revisione).`,
-  'catalog.judging.costNoReview': (p: { sampled: string; runs: string }) => `Costo stimato: ${p.sampled} lavori campionati su ${p.runs} al giorno; il prezzo di una revisione si vedrà dopo la prima notte.`,
-  'catalog.judging.last': (p: { when: string; runs: number; cost: string }) => `Ultima revisione ${p.when}: ${p.runs} lavori giudicati, ${p.cost}.`,
-  'catalog.judging.capLabel': 'Tetto al giorno',
-  'catalog.when.night': (p: { time: string }) => `stanotte alle ${p.time}`,
-  'catalog.when.today': (p: { time: string }) => `oggi alle ${p.time}`,
-  'catalog.when.yesterday': (p: { time: string }) => `ieri alle ${p.time}`,
-  'catalog.when.date': (p: { date: string; time: string }) => `il ${p.date} alle ${p.time}`,
-  'catalog.updated': (p: { when: string }) => `Aggiornato ${p.when}`,
-  'catalog.updated.tip': 'Le revisioni del Sentinel arrivano una volta al giorno: alle 3:00 se il PC è acceso, altrimenti alla prima pausa dopo l’avvio; i tuoi voti e le ricevute contano subito.',
-  'catalog.judging.costNone': 'Costo stimato: ancora nessun dato (nessun lavoro finito negli ultimi 7 giorni).',
   'runs.version': 'Versione fissata all’avvio',
   'runs.auto': 'Avviata dall’Orchestrator', 'runs.outcome': 'Com’è andata?',
   'runs.success': 'Riuscita', 'runs.partial': 'In parte', 'runs.fail': 'Non riuscita',
@@ -43,7 +25,7 @@ export const catalogIt = {
   'catalog.costsWhy.noWins': 'Costo per successo: ancora nessun successo verificato.',
   'catalog.costsWhy.noTotal': 'Costo per successo: manca il totale dei lavori più vecchi, compare con i prossimi.',
   'catalog.costsWhy.partial': ({ n, total }: { n: number; total: number }) => `Costo per successo: il costo è noto solo per ${n} lavori su ${total}.`,
-  'catalog.costsHelp': 'Costo mediano: la metà dei lavori conclusi è costata meno, su quelli con un costo noto. Costo per successo verificato: il costo di tutti i lavori conclusi diviso per quelli riusciti e verificati (quelli che contano per il livello). Equivalente al listino API: con un abbonamento non è ciò che paghi.',
+  'catalog.costsHelp': 'Costo mediano: la metà dei lavori conclusi è costata meno, su quelli con un costo noto. Costo per successo verificato: il costo di tutti i lavori conclusi diviso per quelli riusciti e verificati. Equivalente al listino API: con un abbonamento non è ciò che paghi.',
   'catalog.metricsError': 'Statistiche non disponibili. Riprova.', 
   // the built-in roles' purpose (name, purpose and character always come from the role: lib/role-text.ts)
   'catalog.purpose.orchestrator': 'Coordina il lavoro: gestisce piani, delega ai ruoli giusti e ti tiene al corrente dello stato.',

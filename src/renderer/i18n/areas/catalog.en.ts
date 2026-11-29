@@ -1,24 +1,6 @@
 // Catalogue overview strings for English users; parity checked against the Italian source.
 import type { catalogIt } from './catalog.it';
 export const catalogEn: typeof catalogIt = {
-  // the Agenti page's review switch (JudgingSwitch.tsx)
-  'catalog.judging.title': 'Enable level and performance check',
-  'catalog.judging.onDesc': 'On: once a day a hidden Sentinel (no chat on the Grindhouse) reviews a sample of the finished tasks that tests and your votes do not already decide: 25% per role, 10% when the role is steady. When: at 3:00 only if the PC and the app are on; otherwise at the first pause after the next start (app open for 5 minutes, no key or mouse for 10 minutes), or at once with Night mode. After several missed nights it is still one review, over the last 7 days of tasks, within the spending cap.',
-  'catalog.judging.receipts': (p: { runs: string }) => `Another ${p.runs} tasks a day are decided by their receipts (the tests and checks run after the last change): no review, no cost.`,
-  'catalog.judging.offDesc': 'Off: no reviews. Level and performance count only your votes, the Orchestrator’s and the facts.',
-  'catalog.judging.offSince': (p: { day: string }) => `Check off since ${p.day}: no independent review, only your own votes count.`,
-  'catalog.judging.offNoDay': 'Check off: no independent review, only your own votes count.',
-  'catalog.judging.cost': (p: { cost: string; sampled: string; runs: string; each: string }) => `Estimated cost: about ${p.cost} a day (${p.sampled} sampled tasks of ${p.runs} a day × ${p.each} per review).`,
-  'catalog.judging.costNoReview': (p: { sampled: string; runs: string }) => `Estimated cost: ${p.sampled} sampled tasks of ${p.runs} a day; the price of one review shows after the first night.`,
-  'catalog.judging.last': (p: { when: string; runs: number; cost: string }) => `Last review ${p.when}: ${p.runs} tasks judged, ${p.cost}.`,
-  'catalog.judging.capLabel': 'Daily cap',
-  'catalog.when.night': (p: { time: string }) => `last night at ${p.time}`,
-  'catalog.when.today': (p: { time: string }) => `today at ${p.time}`,
-  'catalog.when.yesterday': (p: { time: string }) => `yesterday at ${p.time}`,
-  'catalog.when.date': (p: { date: string; time: string }) => `on ${p.date} at ${p.time}`,
-  'catalog.updated': (p: { when: string }) => `Updated ${p.when}`,
-  'catalog.updated.tip': 'The Sentinel’s reviews come once a day: at 3:00 if the PC is on, otherwise at the first pause after the next start; your votes and the receipts count at once.',
-  'catalog.judging.costNone': 'Estimated cost: no data yet (no task finished in the last 7 days).',
   'runs.version': 'Version pinned at launch',
   'runs.auto': 'Started by the Orchestrator', 'runs.outcome': 'How did it go?',
   'runs.success': 'Success', 'runs.partial': 'Partial', 'runs.fail': 'Failed',
@@ -43,7 +25,7 @@ export const catalogEn: typeof catalogIt = {
   'catalog.costsWhy.noWins': 'Cost per success: no verified success yet.',
   'catalog.costsWhy.noTotal': 'Cost per success: the total of the oldest runs is missing; it shows with the next ones.',
   'catalog.costsWhy.partial': ({ n, total }) => `Cost per success: the cost is known for only ${n} of ${total} runs.`,
-  'catalog.costsHelp': 'Median cost: half of the ended runs cost less, among those with a known cost. Cost per verified success: the cost of every ended run divided by the verified successful ones (those the level counts). At API list prices: with a subscription it is not what you pay.',
+  'catalog.costsHelp': 'Median cost: half of the ended runs cost less, among those with a known cost. Cost per verified success: the cost of every ended run divided by the verified successful ones. At API list prices: with a subscription it is not what you pay.',
   'catalog.metricsError': 'Statistics unavailable. Please retry.', 
   // the built-in roles' purpose (name, purpose and character always come from the role: lib/role-text.ts)
   'catalog.purpose.orchestrator': 'Coordinates the work: manages plans, delegates to the right roles and keeps you posted on where things stand.',

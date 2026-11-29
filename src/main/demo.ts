@@ -559,7 +559,7 @@ export class DemoChats implements ChatService {
   pending(): PendingRequest[] { return [...this.pend]; }
   /** no engine: the "/" list comes from the demo's skills on disk (skills/demo.ts) */
   commands(): null { return null; }
-  /** made-up ended runs per role (demo-agent-runs.ts): the Agenti cards' level, performance and metrics */
+  /** made-up ended runs per role (demo-agent-runs.ts): the Agenti cards' metrics and the role pages' performance */
   runMetrics(): AgentMetrics[] { return demoAgentMetrics(this.now()); }
 
   markRun(chatId: string, verdict: AgentRunOutcome['verdict']): ChatSummary {

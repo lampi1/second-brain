@@ -1,7 +1,6 @@
 // Impostazioni → Ruoli e deleghe (ADR 0083): the limits of delegation between role chats (how deep a chain of children
 // may go; no limit on children at once since 2026-11-23; after how many quiet minutes a child counts as stalled;
-// stallMin is read by agents/delegation.ts stalledMin). The independent reviews are one switch on the Agenti page
-// (JudgingSwitch, 2026-10-22). Models, presets, effort and Code Mode are chosen on each role's card since 2026-11-23
+// stallMin is read by agents/delegation.ts stalledMin). Models, presets, effort and Code Mode are chosen on each role's card since 2026-11-23
 // (the owner: «solo ed esclusivamente dalle card degli agenti oppure che lo setti l'orchestrator, non dalle
 // impostazioni»). Each change saves at once through settings:set (the main side checks the range; agents cannot
 // change these keys). Mounted by SettingsPage.tsx.

@@ -18,12 +18,9 @@ export const studioIt = {
   'studio.trialOpen': 'C’è una prova in corso su questo ruolo: chiudila in Memoria → Proposte prima di cambiarlo.',
   'studio.saveError': ({ detail }: { detail: string }) => `Non salvato: ${detail} La bozza resta qui.`,
   'studio.hold': 'Attendi il salvataggio del ruolo.',
-  'studio.customized': 'Personalizzato',
-  'studio.builtIn': 'Predefinito',
   'studio.trial': 'In prova',
-  // «Modello», not «Livello»: on the card «Livello» is only the agent's level (ADR 0100)
   'studio.models': 'Per modello',
-  'studio.modelsHint': 'Il livello è del ruolo e non cambia col modello. La performance è del modello: parte da quella del ruolo con gli altri modelli e si sposta con i suoi verdetti. Conta i lavori ancora in archivio.',
+  'studio.modelsHint': 'La performance è del modello: parte da quella del ruolo con gli altri modelli e si sposta con i suoi verdetti. Conta i lavori ancora in archivio.',
   'studio.modelsModel': 'Modello',
   'studio.modelsRuns': 'Lavori',
   'studio.modelsPerf': 'Performance',

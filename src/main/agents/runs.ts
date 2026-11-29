@@ -3,11 +3,11 @@
 // cannot be used; runs a fallback session wrote there are merged in at the next start) after chats.json forgets the chat (60 closed chats). The pure lifecycle steps live here; ChatManager calls them on start,
 // end (completed / closed / stale), Brother's reopen, pending requests and settled turns. A run's receipts (what it did,
 // agents/receipts.ts, ADR 0130) are bounded there and read back here; ones out of shape are dropped, never the run.
-// The same file keeps a Strategist run's plan record (`plan`, a decision signal for the Orchestrator); both read leniently. The nightly batch review's run keeps its reviewed runs (`reviewBatch`, ADR 0203).
+// The same file keeps a Strategist run's plan record (`plan`, a decision signal for the Orchestrator); both read leniently.
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import type { AgentRun, AgentRunCorrections, AgentRunEnd, AgentRunOutcome, AgentRunPlan, AgentRunReport, AgentRunTags, AgentRunTokens, AgentRunTouch, ReviewBatchEntry } from '../../shared/agents';
+import type { AgentRun, AgentRunCorrections, AgentRunEnd, AgentRunOutcome, AgentRunPlan, AgentRunReport, AgentRunTags, AgentRunTokens, AgentRunTouch } from '../../shared/agents';
 import { ONE_SHOT_PURPOSES, RUN_END_CAUSES, type AgentRunEndCause } from '../../shared/agents';
 import { goalText } from '../../shared/agent-label';
 import { errText, log } from '../log';
@@ -20,7 +20,6 @@ import { cleanOrphanTmps, readLocal, renameWithRetry, writeLocalText, writeLocal
 import { APP_DB, openAppDb, type OpenedDb } from '../app-db';
 import { RunsDb, type RunRow } from './runs-db';
 import { readReceipts } from './receipts';
-import { XP_MAX } from './xp';
 import { slowStep } from '../perf';
 import { jsonArray, stringifyEach } from '../chunked-json';
 
@@ -158,19 +157,6 @@ function readCorrections(v: unknown): AgentRunCorrections | null {
   return c && typeof c === 'object' && count(c.tagged) && count(c.afterReport) ? { tagged: c.tagged, afterReport: c.afterReport } : null;
 }
 
-/** The nightly batch review's entries (judge-sample.ts, ADR 0203): run ids with an optional verdict and verification. */
-export const REVIEW_BATCH_MAX = 40;
-function readReviewBatch(v: unknown): ReviewBatchEntry[] | null {
-  if (!Array.isArray(v) || !v.length || v.length > REVIEW_BATCH_MAX) return null;
-  const out: ReviewBatchEntry[] = [];
-  for (const x of v as Partial<ReviewBatchEntry>[]) {
-    if (!x || typeof x !== 'object' || typeof x.runId !== 'string' || !RUN_ID.test(x.runId)) return null;
-    if (x.verdict !== undefined && !['success', 'partial', 'fail'].includes(x.verdict)) return null;
-    if (x.verified !== undefined && !['yes', 'partial', 'no'].includes(x.verified)) return null;
-    out.push({ runId: x.runId, ...(x.verdict ? { verdict: x.verdict } : {}), ...(x.verified ? { verified: x.verified } : {}) });
-  }
-  return out;
-}
 /** A stored run, or null when any field is out of shape (the store skips that record; chats.json drops the mirror). */
 export function readRun(v: unknown): AgentRun | null {
   const r = v as Record<string, unknown> | null;
@@ -219,8 +205,6 @@ export function readRun(v: unknown): AgentRun | null {
   if (snapshot !== undefined && (!snapshot || !time(snapshot.at) || !skillList(snapshot.suggested) || !skillList(snapshot.used))) return null;
   if (r.taskId !== undefined && !str(r.taskId, 80) || r.taskVersion !== undefined && (!count(r.taskVersion) || r.taskVersion < 1)) return null;
   if (report?.canonical && (report.canonical.runId !== r.runId || report.canonical.taskId !== r.taskId || report.canonical.taskVersion !== r.taskVersion)) return null;
-  const batch = r.reviewBatch === undefined ? undefined : readReviewBatch(r.reviewBatch);
-  if (batch === null) return null;
   return {
     ...(r.taskId ? { taskId: r.taskId as string } : {}), ...(r.taskVersion ? { taskVersion: r.taskVersion as number } : {}),
     ...(scope ? { scope: { brainRoot: scope.brainRoot, projectRoot: scope.projectRoot } } : {}),
@@ -234,7 +218,6 @@ export function readRun(v: unknown): AgentRun | null {
     ...(readRunPreset(r.presetChoice) ? { presetChoice: readRunPreset(r.presetChoice)! } : {}),
     ...(r.reviewOf ? { reviewOf: r.reviewOf as string } : {}), ...(r.reworkOf ? { reworkOf: r.reworkOf as string } : {}),
     ...(r.continuedFrom ? { continuedFrom: r.continuedFrom as string } : {}),
-    ...(batch ? { reviewBatch: batch } : {}),
     ...(r.endedAt !== undefined ? { endedAt: r.endedAt, endReason: r.endReason as AgentRunEnd } : {}),
     ...(r.endReason === 'closed' && RUN_END_CAUSES.includes(r.endCause as AgentRunEndCause) ? { endCause: r.endCause as AgentRunEndCause } : {}),
     ...(outcome ? { outcome } : {}),
@@ -333,21 +316,18 @@ export function readTally(v: unknown): RunTally | null {
   if (t.decisions !== undefined && !count(t.decisions)) return null;
   if (t.decisionWins !== undefined && (!count(t.decisionWins) || t.decisionWins > ((t.decisions as number | undefined) ?? 0))) return null;
   if (t.earnedWins !== undefined && (!count(t.earnedWins) || t.earnedWins > (t.ended as number))) return null;
-  // XP (ADR 0131): at most XP_MAX a run; a rollup saved before it has none (its successes count at their floor)
-  const xpOk = (v: unknown, max: number) => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max);
-  if (!xpOk(t.xp, XP_MAX * (t.ended as number)) || !xpOk(t.decisionXp, XP_MAX * ((t.decisions as number | undefined) ?? 0))) return null;
   if ((t.tags !== undefined && !tagTallies(t.tags)) || (t.tagsLost !== undefined && t.tagsLost !== true) || (t.tags !== undefined && t.tagsLost !== undefined)) return null;
   const result = structuredClone(t) as unknown as RunTally;
-  // the permissions count, the context peak and the ai-errors count are gone (ADR 0186): an older rollup's are dropped, its tags' too
-  const old = result as unknown as { permissions?: number; contextPeak?: unknown; aiErrors?: unknown };
-  delete old.permissions; delete old.contextPeak; delete old.aiErrors;
+  // the permissions count, the context peak and the ai-errors count are gone (ADR 0186), the XP too (ADR 0380): an older
+  // rollup's are dropped, its tags' too
+  const old = result as unknown as { permissions?: number; contextPeak?: unknown; aiErrors?: unknown; xp?: unknown; decisionXp?: unknown };
+  delete old.permissions; delete old.contextPeak; delete old.aiErrors; delete old.xp; delete old.decisionXp;
   for (const bucket of Object.values(result.tags ?? {})) for (const tag of Object.values(bucket as Record<string, TagTally>)) { delete (tag as { permissions?: number }).permissions; delete (tag as { aiErrors?: unknown }).aiErrors; }
   if (result.verdictSchema !== 2) {
     // Old rollups mix self-reported silence with independent outcomes. Counts remain, quality is unknown.
     result.verdicts = { success: 0, partial: 0, fail: 0 };
     result.decisionWins = 0;
     result.earnedWins = 0;
-    delete result.xp; delete result.decisionXp;
     for (const bucket of Object.values(result.tags ?? {})) for (const tag of Object.values(bucket as Record<string, TagTally>)) tag.verdicts = { success: 0, partial: 0, fail: 0 };
     result.verdictSchema = 2;
   }

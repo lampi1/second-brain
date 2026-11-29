@@ -4,7 +4,6 @@
 import { FROZEN_EPOCH } from '../demo';
 import { checkRunIds, demoEstimateRuns, mergeRuns } from '../agents/run-estimates';
 import { errText, log } from '../log';
-import { judgingEstimate, lastNight } from '../agents/judge-sample';
 import { readWorker } from '../read-work';
 import type { HandlerContext, HandlersOf } from './context';
 
@@ -62,12 +61,6 @@ export function agentsHandlers({ s, demo, agentImages, workflows, orchestrator, 
       // a run with tokens and no cost counts at list price (ADR 0284): the table of those runs' models goes with the request
       const prices = s.chats.listPrices?.(runs.flatMap(r => !(typeof r.costUsd === 'number' && r.costUsd > 0) && r.model ? [r.model] : [])) ?? {};
       return readWorker.call({ op: 'estimates', runs, runIds: checkRunIds(a?.runIds), now, prices }, key);
-    },
-    'agents:judgingEstimate': () => {
-      const now = demo && process.env.SB_DEMO_FREEZE === '1' ? FROZEN_EPOCH : Date.now();
-      // the user's app: its sampler (shares, cap, last batch, ADR 0203); the demo: its own runs, a batch at 03:14 today
-      return !demo && s.judging ? s.judging.estimate(now) : judgingEstimate(mergeRuns(demo ? demoEstimateRuns(now) : s.agentRuns?.list() ?? [], s.chats.list().map(c => c.run)), now,
-        demo ? { lastBatch: { at: lastNight(now) + 14 * 60_000, runs: 4, costUsd: 0.62 } } : {});
     },
     'agents:restoreVersion': a => s.agents.restoreVersion(a.id, a.version),
     // the user's own picture for a role (the role's page): a PNG checked and re-encoded by main, never sent to an engine

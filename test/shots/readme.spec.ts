@@ -1,7 +1,7 @@
 // The README screenshots, generated from the frozen demo (SB_DEMO=1 SB_DEMO_FREEZE=1, the synthetic brain of
 // scripts/demo-brain.mjs) so they always show the current UI with fictional data only: English UI (SB_LANG=en), dark
 // theme, 1600x1000, saved as WebP (< 300 KB each) in docs/screenshots/: the whole window, one part of it, or two parts
-// side by side. The showcase (memory, agent-levels, brain-map, orchestrator-column, reactions, plan, plans), the app's own pages
+// side by side. The showcase (memory, orchestrator-column, reactions, plan, plans), the app's own pages
 // (voice, log, recordings, quality, news, trends, maintenance, chess) and the rest. Not part
 // of `npm run check`: run by `npm run shots` (its own Playwright config, playwright.shots.config.ts). The app runs hidden
 // (SB_HIDDEN, set by launch()). The 3D map needs WebGL: on a machine without a GPU set
@@ -153,7 +153,7 @@ const frameOf = (el: Locator): Promise<Clip> => el.evaluate(e => {
   return { x: Math.round(r.left), y: Math.round(y), width: Math.round(r.width), height: Math.round(b - y) };
 });
 
-test('README showcase: Memoria, agent levels, Orchestrator, reactions', async () => {
+test('README showcase: Memoria, Orchestrator, reactions', async () => {
   test.setTimeout(180_000);
   await goPage(page, 'home');
 
@@ -176,21 +176,6 @@ test('README showcase: Memoria, agent levels, Orchestrator, reactions', async ()
   await page.mouse.move(x, y); // back below the threshold: the card springs back, nothing decided
   await page.mouse.up();
   await expect(page.getByTestId('pd-stamp-yes')).toHaveCSS('opacity', '0');
-
-  // Agents: every role's card with its level from verified outcomes and its performance %, the level's "?" open on the
-  // Sentinel (who judges the judge)
-  await goPage(page, 'agenti');
-  const overview = page.getByTestId('agent-overview');
-  await expect(overview.getByTestId('catalog-card-sentinel')).toBeVisible({ timeout: 30_000 });
-  const cards: Buffer[] = [];
-  for (const id of ['orchestrator', 'artisan', 'sentinel']) {
-    const card = overview.getByTestId(`catalog-card-${id}`);
-    await card.scrollIntoViewIfNeeded();
-    await page.mouse.move(2, 2);
-    await page.waitForTimeout(300);
-    cards.push(await png(card));
-  }
-  await saveBuffers('agent-levels', cards);
   await setSize(app, W, H);
 
   // the Orchestrator's column

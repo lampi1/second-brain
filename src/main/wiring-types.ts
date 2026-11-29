@@ -5,7 +5,6 @@ import type { SkillLibrary } from './skills/library';
 import type { SkillLessons } from './skills/lessons';
 import type { LearningReviewService } from './brainmodel/learning-review';
 import type { CliStatus, Harness } from '../shared/contract';
-import type { JudgingEstimate } from '../shared/agents';
 import type { AgentCatalogService } from './agents/catalog';
 import type { RunFeedback } from './agents/run-feedback';
 import type { createAgentPacks } from './agents/pack/wiring';
@@ -48,14 +47,12 @@ export interface Ctx { emitter: Emitter; window: () => BrowserWindow | null; use
 export interface Wired {
   /** «Riprova ora» on the limits panel (ADR 0354): reads the pool again; if still stopped by an error, one chat tries */
   creditRetry?: (pool: string) => Promise<{ state: string; why: string; until: number | null }>;
-  /** the verdicts on role runs (a parent's, a sampled Sentinel review's) and the user's Annulla on a change the app applied */
+  /** the verdicts on role runs (a parent's, a Sentinel review's, the receipts') and the user's Annulla on a change the app applied */
   runFeedback?: RunFeedback;
   /** the agents' "Da approvare" queue: read at /api/agents/lifecycle, decided only through agents:lifecycleDecide */
   agentLifecycle?: LifecycleApi;
   oneShot?: OneShotService;
   agentRuns?: AgentRunStore;
-  /** what «Abilita controllo livello e performance» costs a day and when its last nightly batch ran (ADR 0203) */
-  judging?: { estimate: (now: number) => JudgingEstimate };
   memoryReview?: MemoryService;
   learningReview?: LearningReviewService;
   /** the brain's saved queries (ADR 0124; in their skill's assets/queries/ since ADR 0263), queries:* IPC */

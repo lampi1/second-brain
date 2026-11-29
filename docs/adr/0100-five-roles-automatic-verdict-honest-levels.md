@@ -1,6 +1,6 @@
 # ADR 0100 · Five work roles, a verdict from facts, honest levels
 
-Date: 2026-10-20 · Status: accepted (owner, 2026-10-20) · Amends: ADR 0083 (nine fixed roles), ADR 0097 (Router and
+Date: 2026-10-20 · Status: partly superseded by ADR 0380 (no levels); accepted (owner, 2026-10-20) · Amends: ADR 0083 (nine fixed roles), ADR 0097 (Router and
 Judge in the Orchestrator's rules, the Orchestrator's level), ADR 0095 (what counts as verified), `docs/VISION.md` ("no
 gamification")
 

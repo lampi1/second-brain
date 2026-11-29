@@ -7,8 +7,8 @@
 // edit rows when it ran no command that may write, turnFilesWithoutGit), and the commits and PRs it made. Bounded:
 // RECEIPT_COMMANDS commands and RECEIPT_FILES paths per run, cut texts (agent-runs.json has a byte budget, runs.ts).
 // receiptVerdict decides pass / fail / unknown without a model; receiptDecision says whether that is clear enough to
-// skip the Sentinel's review (judge-sample.ts): only a verdict the agent's own report agrees with. Pure: ChatManager
-// feeds it, judge-sample.ts reads it; pinned by test/unit/agents/receipts.test.ts.
+// be the run's verdict (run-verdicts.ts): only a verdict the agent's own report agrees with. Pure: ChatManager
+// feeds it, run-verdicts.ts reads it; pinned by test/unit/agents/receipts.test.ts.
 import type { AgentRun, AgentRunCommand, AgentRunReceipts, AgentRunReport, ReceiptReason, ReceiptResult } from '../../shared/agents';
 import type { ChatItem } from '../../shared/contract';
 import { COMMAND_TOOLS } from './tool-policy';
@@ -176,9 +176,9 @@ export const runReceiptVerdict = (run: Pick<AgentRun, 'receipts' | 'report' | 't
   !run.receipts ? null : run.receipts.verdict ? { result: run.receipts.verdict.result, reason: run.receipts.verdict.reason }
     : receiptVerdict({ receipts: run.receipts, ...(run.report ? { report: run.report } : {}), doneWhen: run.taskContract?.doneWhen ?? [] });
 
-/** Whether the receipts decide the run with no review (judge-sample.ts): a pass the report agrees with (done), or a
- *  failed check the report agrees with (partial or blocked). Unknown, or a receipt the report contradicts, goes to the
- *  Sentinel. */
+/** Whether the receipts decide the run with no review (run-verdicts.ts): a pass the report agrees with (done), or a
+ *  failed check the report agrees with (partial or blocked). Unknown, or a receipt the report contradicts, decides
+ *  nothing. */
 export function receiptDecision(run: Pick<AgentRun, 'receipts' | 'report' | 'taskContract'>): { verdict: 'success' | 'fail'; reason: ReceiptReason } | null {
   const v = runReceiptVerdict(run), said = run.report?.outcome;
   if (!v || !said) return null;
@@ -187,7 +187,7 @@ export function receiptDecision(run: Pick<AgentRun, 'receipts' | 'report' | 'tas
   return null;
 }
 
-/** One line for the reviewer (judge-sample.ts reviewPrompt) and the outcome's note: what the receipts saw. */
+/** One line for the reviewer (run-verdicts.ts reviewPrompt) and the outcome's note: what the receipts saw. */
 export function receiptLine(rc: AgentRunReceipts, v: ReceiptVerdict | null): string {
   const checks = rc.commands.filter(c => c.check).map(c => `${c.cmd} → ${c.masked ? 'masked' : c.exit ?? 'exit unknown'}`);
   return [`receipts: ${v ? `${v.result} (${v.reason})` : 'none'}`, `checks: ${checks.length ? checks.join('; ') : 'none'}`,

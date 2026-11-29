@@ -5,7 +5,7 @@ import type { AgentImages } from '../agent-images';
 import type { DailyQuips } from '../agent-quips';
 import type { AgentLifecycleDecide, AgentLifecycleSnapshot } from '../agent-lifecycle';
 import type { LearnedRuleProposal } from '../agent-pack';
-import type { AgentCatalog, AgentDraft, AgentMetrics, AgentMetricsFilter, AgentProfile, AgentUndo, AgentVersion, JudgingEstimate } from '../agents';
+import type { AgentCatalog, AgentDraft, AgentMetrics, AgentMetricsFilter, AgentProfile, AgentUndo, AgentVersion } from '../agents';
 import type { ConnectorId, ConnectorState, ConnectorToken } from '../connectors';
 import type { McpImportCandidate, McpServerDef, McpServerView, McpServersState, McpToolAccess } from '../mcp-servers';
 import type { RoleId } from '../roles';
@@ -69,8 +69,6 @@ export interface AgentsInvokeMap {
   /** the task estimates of these runs (estimate made before each started, actual once ended) and the estimator's weekly
    *  accuracy (ADR 0087, src/main/agents/run-estimates.ts) */
   'agents:estimates': [{ runIds?: string[] } | undefined, RunEstimates];
-  /** what «Abilita controllo livello e performance» costs a day (agents/judge-sample.ts judgingEstimate), zero tokens */
-  'agents:judgingEstimate': [void, JudgingEstimate];
   'agents:restoreVersion': [{ id: string; version: number }, AgentProfile];
   /** the user's own pictures for the roles (shared/agent-images.ts): the role's page sets one (a square PNG the
    *  renderer cropped) or removes it to bring the character back. Main renderer only. */

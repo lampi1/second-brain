@@ -1,19 +1,20 @@
 // Role card of the Agenti catalogue (AgentCatalogPage): on the front the role's little person at its vice, large, in the
 // workshop (ADR 0313), playing it again and again and speaking at a click (ADR 0295, the vice ADR 0311, ADR 0312; a picture the
 // user gave the role stays a portrait in its circle), its name only (what it is for, the engine and the model are on
-// the back: the owner, 2026-11-15, «si ripetono troppe info»), a live status, its level (from the XP of its verified successful runs, ADR 0131,
-// shown beside it: «Lv 7 Praticante · 124 XP», ADR 0100; for a work role, when the nightly review last updated it, ADR 0203) and performance % (a Bayesian estimate of the verdicts weighted by trust and
-// recency, with its ±, the agent's own word excluded, with the verdicts it rests on; main/agents/standing.ts), each with a "?" giving the formula, and four compact run metrics (the success rate among them: verified verdicts only, shared/success.ts, ADR 0186); a click anywhere on the card flips it in 3D (#81)
-// to the back: the role's instructions, the skills it loads at every launch, the marks of the engines its levels use (no
-// model, no permissions, no version: owner 2026-11-24, ADR 0347), the run facts, its costs (median per run, per verified success, over how many runs: the only per-agent costs in
-// the app since #125) and "Apri". A second click, or Esc, flips it back; the hidden face is inert, so
-// keyboard and screen readers only reach the visible one. The front stays quiet (ADR 0287): the origin only when the user
-// changed the role, the status only while it works or is on trial, the "?" marks only under the pointer or the focus. Under prefers-reduced-motion the faces fade instead of turning.
+// the back: the owner, 2026-11-15, «si ripetono troppe info»), a live status and four compact run metrics (the success
+// rate among them: verified verdicts only, shared/success.ts, ADR 0186), each with a "?" giving the formula; no level
+// and no origin label (ADR 0380). A click anywhere on the card flips it in 3D (#81) to the back: the role's
+// instructions, the skills it loads at every launch, the marks of the engines its levels use (no model, no permissions,
+// no version: owner 2026-11-24, ADR 0347), the run facts, its costs (median per run, per verified success, over how many
+// runs: the only per-agent costs in the app since #125) and "Apri". A second click, or Esc, flips it back; the hidden
+// face is inert, so keyboard and screen readers only reach the visible one. The front stays quiet (ADR 0287): the status
+// only while it works or is on trial, the "?" marks only under the pointer or the focus. Under prefers-reduced-motion
+// the faces fade instead of turning.
 // Authoritative run metrics keep their sample sizes and unknown values: a missing value is shown as a dash with "Non
 // disponibile" for screen readers and in its tooltip, never as zero. Styles: styles/agent-catalog.css (card) and
 // styles/brain-model.css (flip).
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { completedRuns, type AgentMetrics, type AgentProfile, type AgentStanding } from '@shared/agents';
+import { completedRuns, type AgentMetrics, type AgentProfile } from '@shared/agents';
 import { characterOf } from '@shared/characters';
 import { MIN_SUCCESS_SAMPLE, enoughVerdicts } from '@shared/success';
 import { characterTone } from '../lib/character-art';
@@ -25,8 +26,6 @@ import { useOwnPicture } from '../lib/agent-images';
 import { cardPresets } from '@shared/model-presets';
 import { levelEngines, levelsOf } from '@shared/model-levels';
 import { HarnessMark } from './Icons';
-import { updatedWhen } from './JudgingSwitch';
-import { now as clockNow } from '../lib/clock';
 import { HelpTip } from './HelpTip';
 import { formatCost, minutes } from '../lib/format';
 import { rolePurpose } from '../lib/role-text';
@@ -66,7 +65,7 @@ function Costs({ id, metrics, wins, loaded }: { id: string; metrics: AgentMetric
         <div data-testid={`catalog-cost-median-${id}`}><dt>{t('catalog.cost')}</dt><dd>{med?.value != null ? formatCost(med.value) : dash}
           {med?.value != null && known < ended && <small>{t('catalog.samples', { n: known, total: ended })}</small>}</dd></div>
         <div data-testid={`catalog-cost-win-${id}`}><dt>{t('catalog.costPerWin')}</dt><dd>{perWin !== null ? formatCost(perWin) : dash}
-          {perWin !== null && <small>{t('agentsGrid.levelWins', { n: wins! })}</small>}</dd></div>
+          {perWin !== null && <small>{t('agentsGrid.wins', { n: wins! })}</small>}</dd></div>
       </dl>
       {why && <p className="catalog-costs-note" data-testid={`catalog-costs-why-${id}`}>{why}</p>}
     </>}
@@ -75,38 +74,8 @@ function Costs({ id, metrics, wins, loaded }: { id: string; metrics: AgentMetric
 
 const pct = (v: number) => new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: 0 }).format(v);
 
-/** Clean zero-token RPG level & XP bar spanning full width (no competing Bayesian Performance % gauge). */
-const NONE: AgentStanding = { runs: 0, wins: 0, xp: 0, level: 1, levelAt: 0, nextAt: 6, progress: 0, performance: null, spread: null, evaluated: 0, minRuns: 5,
-  sources: { human: 0, review: 0, receipts: 0, graded: 0, facts: 0, orchestrator: 0, decision: 0, chain: 0, self: 0 } };
-function Standing({ id, standing: s, reviewedAt = null }: { id: string; standing: AgentStanding | null; reviewedAt?: number | null }) {
-  const xp = s ? Math.floor(s.xp) : 0;
-  const left = s && s.nextAt !== null ? Math.max(1, Math.ceil(s.nextAt - s.xp)) : 0;
-  const nextLabel = !s ? t('catalog.unknown') : s.wins === 0 && s.xp === 0 ? t('agentsGrid.noRuns') : s.nextAt === null ? t('agentsGrid.levelTop') : t('agentsGrid.levelNext', { left, next: s.level + 1 });
-  return <div className="catalog-standing" data-testid={`catalog-standing-${id}`}>
-    <section className="catalog-level" aria-label={t('agentsGrid.level')} data-testid={`catalog-level-${id}`} data-level={s?.level}>
-      <div className="catalog-level-head">
-        <h4>{t('agentsGrid.level')}
-          <HelpTip title={t('agentsGrid.levelHelpTitle')} wide testid={`catalog-level-help-${id}`}>
-            <p>{t('agentsGrid.levelHelp1')}</p><p>{t('agentsGrid.levelHelp2')}</p>
-            {id === 'orchestrator' ? <p>{t('agentsGrid.levelHelpOrchestrator')}</p> : <p>{t('levels.verified')}</p>}
-            <p>{t('agentsGrid.levelHelp3')}</p>
-            {s && <p className="catalog-help-now">{t('agentsGrid.levelHelpEx', { xp, wins: s.wins, runs: s.runs, level: s.level, next: s.nextAt === null ? null : s.level + 1, left })}</p>}
-          </HelpTip></h4>
-        <small className="catalog-level-next">{nextLabel}</small>
-      </div>
-      <p className="catalog-level-value">{s ? <><b>{t('agentsGrid.levelShort', { n: s.level })}</b> <span>{t('agentsGrid.levelTitle', { n: s.level })}</span>
-        <span className="catalog-level-wins" data-testid={`catalog-level-wins-${id}`} title={t('agentsGrid.levelWins', { n: s.wins })}> · {t('agentsGrid.levelXp', { n: xp })}</span></> : <span aria-hidden="true">—</span>}</p>
-      <div className="catalog-level-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={s ? Math.round(s.progress * 100) : undefined}
-        aria-label={s && s.nextAt !== null ? t('agentsGrid.levelNext', { left, next: s.level + 1 }) : t('agentsGrid.levelTop')}>
-        <i style={{ width: `${s ? Math.round(s.progress * 100) : 0}%` }} /></div>
-      {reviewedAt !== null && <small className="catalog-updated" data-testid={`catalog-updated-${id}`} title={t('catalog.updated.tip')}>{t('catalog.updated', { when: updatedWhen(reviewedAt, clockNow()) })}</small>}
-    </section>
-  </div>;
-}
-
-export function AgentCatalogCard({ profile, metrics, loaded, engine: _engine, lastStart, onOpen, onSkill, index = 0, reviewedAt = null }: {
+export function AgentCatalogCard({ profile, metrics, loaded, engine: _engine, lastStart, onOpen, onSkill, index = 0 }: {
   profile: AgentProfile; metrics?: AgentMetrics; loaded: boolean; engine: string; lastStart: number | null; onOpen: () => void;
-  /** when the nightly review last updated its verdicts (ADR 0203); null = not shown */ reviewedAt?: number | null;
   index?: number;
   /** a skill chip on the back: go to that skill */ onSkill?: (name: string) => void;
 }) {
@@ -124,7 +93,7 @@ export function AgentCatalogCard({ profile, metrics, loaded, engine: _engine, la
     window.addEventListener('keydown', esc, true);
     return () => window.removeEventListener('keydown', esc, true);
   }, [flipped]);
-  const stats = metrics?.all, standing = loaded ? metrics?.standing ?? NONE : null;
+  const stats = metrics?.all, wins = loaded ? metrics?.standing?.wins ?? 0 : null;
   const ended = loaded ? completedRuns(metrics) : null;
   const unknown = t('catalog.unknown');
   const rate = stats?.successRate, cost = stats?.costPerRun.median, execTime = stats?.timeToDone.execution;
@@ -145,7 +114,6 @@ export function AgentCatalogCard({ profile, metrics, loaded, engine: _engine, la
   const ownPicture = useOwnPicture(profile.avatar);
   const person = !ownPicture && profile.avatar.kind === 'character' && isSpriteId(profile.avatar.value) ? profile.avatar.value : null;
   const state = trial ? 'trial' : working ? 'working' : 'active';
-  const origin = t(profile.userLocked ? 'studio.customized' : 'studio.builtIn');
   const skills = profile.skills;
   const last = lastStart === null ? unknown : new Date(lastStart).toLocaleString(locale());
   const prompt = profile.instructions.trim();
@@ -156,10 +124,9 @@ export function AgentCatalogCard({ profile, metrics, loaded, engine: _engine, la
     style={{ '--row-index': Math.min(index, 8), '--tone': characterTone(characterOf(profile.id)) } as CSSProperties}>
     <div className="bm-flip-inner">
       <div className="bm-face bm-face-front" inert={flipped} aria-hidden={flipped || undefined} data-testid={`catalog-front-${profile.id}`}>
-        {(profile.userLocked || state !== 'active') && <div className="catalog-front-top">
-          {profile.userLocked && <span className="catalog-origin">{origin}</span>}
-          {state !== 'active' && <span className="catalog-badge" data-state={state}>
-            <i aria-hidden="true" />{trial ? t('studio.trial') : t('agentsGrid.workingCount', { n: busy })}</span>}
+        {state !== 'active' && <div className="catalog-front-top">
+          <span className="catalog-badge" data-state={state}>
+            <i aria-hidden="true" />{trial ? t('studio.trial') : t('agentsGrid.workingCount', { n: busy })}</span>
         </div>}
         <header className="catalog-hero">
           <span className="catalog-hero-avatar" data-person={person ? true : undefined}>
@@ -176,7 +143,6 @@ export function AgentCatalogCard({ profile, metrics, loaded, engine: _engine, la
           </div>
           <span id={`${backId}-f`} className="sr-only">{t('bm.card.flip', { name: profile.name })}</span>
         </header>
-        <Standing id={profile.id} standing={standing} reviewedAt={reviewedAt} />
         <dl className="catalog-stats">
           <Metric label={t('agentsGrid.runs')} full={t('catalog.runs')} value={values.runs} unknown={unknown} />
           <Metric label={t('agentsGrid.medianTime')} full={t('agentsGrid.medianTimeFull')} value={values.time} unknown={unknown} />
@@ -208,7 +174,7 @@ export function AgentCatalogCard({ profile, metrics, loaded, engine: _engine, la
           <div><dt>{t('rolePage.engines')}</dt><dd className="catalog-engines" data-testid={`catalog-engine-${profile.id}`}>{engines.map(h => <HarnessMark key={h} harness={h} size={16} />)}</dd></div>
           <div><dt>{t('catalog.last')}</dt><dd>{last}</dd></div>
         </dl>
-        <Costs id={profile.id} metrics={stats} wins={standing?.wins ?? null} loaded={loaded} />
+        <Costs id={profile.id} metrics={stats} wins={wins} loaded={loaded} />
         <footer className="bm-back-foot">
           <span className="bm-flip-hint" aria-hidden="true">{t('bm.card.back')}</span>
           <button type="button" className="btn btn-ghost btn-s" onClick={onOpen} data-testid={`catalog-open-${profile.id}`}>{t('agentsGrid.openProfile')}</button>

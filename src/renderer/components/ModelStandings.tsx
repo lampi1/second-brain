@@ -1,8 +1,8 @@
 // A role's results by model (ADR 0284), on its page in Agent Studio: one row per model its runs used, with the runs,
-// the performance (the same estimate as the card's, started from the role's on its other models) and its ±, what one verified success
-// cost (marked «stima» when part of it is list price × tokens) and the median working time. The level is the role's
-// and does not change with the model; the performance is the model's. Data: AgentStanding.models (main/agents/
-// standing.ts), read with the role's metrics; only the runs still kept whole. Used by AgentStudio.tsx.
+// the performance (main/agents/standing.ts: a Bayesian estimate of the verdicts, started from the role's on its other
+// models) and its ±, what one verified success cost (marked «stima» when part of it is list price × tokens) and the
+// median working time. Data: AgentStanding.models, read with the role's metrics; only the runs still kept whole. Used
+// by AgentStudio.tsx.
 import type { AgentStanding } from '../../shared/agents';
 import { locale, t } from '../i18n';
 import { formatCost, minutes, prettyModel } from '../lib/format';

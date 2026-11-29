@@ -160,7 +160,7 @@ export interface DelegationSettings {
   /** minutes without any event before a running child counts as stalled */
   stallMin: number;
 }
-// The daily review count (judgeDaily) is gone: reviews are only on/off (Settings.judging); a stored value is dropped here.
+// The daily review count (judgeDaily) is gone with the nightly review (ADR 0380); a stored value is dropped here.
 // So is maxParallel (2026-11-23): config.ts RETIRED_KEYS drops the saved delegation.maxParallel once.
 export const DELEGATION_DEFAULTS: DelegationSettings = { maxDepth: 2, stallMin: 10 };
 export const DELEGATION_RANGE: Record<keyof DelegationSettings, { min: number; max: number }> = {

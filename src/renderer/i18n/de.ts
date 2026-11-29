@@ -39,7 +39,6 @@ import { brainLibDe } from './areas/brainLib.de';
 import { SYS_DE } from '@shared/sys';
 import { productDe } from './areas/product.de';
 import { agentsGridDe } from './areas/agents-grid.de';
-import { levelsDe } from './areas/levels.de';
 import { explainDe } from './areas/explain.de';
 import { agentDetailDe } from './areas/agent-detail.de';
 import { rolePageDe } from './areas/role-page.de';
@@ -122,7 +121,6 @@ export const de: Dict = {
   ...memoryHubDe,
   ...productDe,
   ...agentsGridDe,
-  ...levelsDe,
   ...explainDe,
   ...agentDetailDe,
   ...rolePageDe,

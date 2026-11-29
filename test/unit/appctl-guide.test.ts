@@ -97,13 +97,13 @@ it('returns the complete live description for an exact tool name, including its 
   expect(await tool.run({ topic: 'app_flow_cancel_propose' })).toContain(description);
 });
 
-it('knows the review switch (a nightly sample under a daily cap, never a review of a review) and how completed work and levels are counted', async () => {
+it('says how completed work and verified success are counted, with no levels, no nightly review and no review setting (ADR 0380)', async () => {
   const tool = guideTool(deps());
-  const reviews = String(await tool.run({ topic: 'revisioni automatiche' }));
-  expect(reviews).toContain('judgingCapUsd'); expect(reviews).toContain('03:00'); expect(reviews).toContain('hidden'); expect(reviews).toContain('judging'); expect(reviews).not.toContain('Revisioni indipendenti al giorno');
-  const levels = String(await tool.run({ topic: 'livelli lavori conclusi' }));
-  expect(levels).toMatch(/Orchestrator.*root jobs/); expect(levels).not.toContain('Pulse');
-  expect(schema().some(x => String(x.key) === 'delegation.judgeDaily')).toBe(false);
+  const stats = String(await tool.run({ topic: 'lavori conclusi riuscite' }));
+  expect(stats).toMatch(/Orchestrator.*root jobs/); expect(stats).toContain('No levels'); expect(stats).not.toContain('Pulse');
+  const all = String(await tool.run({ topic: 'revisioni automatiche notturne' }));
+  expect(all).not.toContain('judgingCapUsd'); expect(all).not.toContain('Revisione notturna: N run');
+  expect(schema().some(x => ['judging', 'judgingSince', 'judgingCapUsd', 'delegation.judgeDaily'].includes(String(x.key)))).toBe(false);
 });
 
 describe('app_guide and Andamento (ADR 0379)', () => {

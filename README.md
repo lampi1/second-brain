@@ -46,17 +46,6 @@ needs you.
 
 <p align="center"><img src="docs/screenshots/crew.webp" alt="The animated crew characters: Orchestrator, Strategist, Scout, Artisan, Sentinel, plus Herald in Chess" width="544"></p>
 
-Each character has a vice for the quiet moments (all six also play in **Chess**):
-
-<p align="center">
-  <img src="docs/vices/orchestrator.webp" alt="The Orchestrator at rest: a long pipe and smoke rings" width="128">
-  <img src="docs/vices/strategist.webp" alt="The Strategist at rest: two moves on a chess board, then fists on the table" width="128">
-  <img src="docs/vices/scout.webp" alt="The Scout at rest: a sip from a metal hip flask" width="128">
-  <img src="docs/vices/artisan.webp" alt="The Artisan at rest: a stein of beer" width="128">
-  <img src="docs/vices/sentinel.webp" alt="The Sentinel at rest: an energy drink, then a flex" width="128">
-  <img src="docs/vices/herald.webp" alt="The Herald at rest: a glass of red wine" width="128">
-</p>
-
 | Role | Does |
 |------|------|
 | **Orchestrator** | Your single entry. Routes work, manages plans, answers the crew's questions, asks you only what is yours. |
@@ -68,7 +57,7 @@ Each character has a vice for the quiet moments (all six also play in **Chess**)
 ## What you get
 
 - **Orchestrator-first cockpit.** A chat-focused sidebar with role mini-icons keeps up to 20 parallel chats in sight, while secondary views live in a quiet hamburger menu (**Work**, **Leisure**, **System**). In the Orchestrator column: `Ctrl+F` search, `[Topic]` thread filters, hover quote/reply, and an instant red **Stop** button right in the composer.
-- **Every engine, per role.** Claude Code on one role, Codex on another, Cursor or Antigravity/ACP on a third. Manage **Agents** with per-role model presets (`Minimo`, `Base`, `Massimo`), **Model tiers**, code mode, and zero-token RPG levels (`Lv N` + Pat/Whack).
+- **Every engine, per role.** Claude Code on one role, Codex on another, Cursor or Antigravity/ACP on a third. Manage **Agents** with per-role model presets (`Minimo`, `Base`, `Massimo`), **Model tiers** and code mode; pat or whack a role's little person to tell it how it did.
 - **Plans you can see.** Every job has its own clean map managed through the Orchestrator: you approve, start, adjust or stop it there, with tolerant remaining-time estimates (parallel and sequential) and boxes that turn green as the crew finishes.
 - **Only the questions nobody else can answer.** A worker's question goes to its Strategist, then to the Orchestrator, then to you; one open doubt and the plan cannot be approved. Commands state what they do in one clear line with explicit **Run**, **Already done**, and **Skip** choices.
 - **No collisions, no freezes, no leftovers.** Every writing agent gets its own git worktree, lifecycle scans run in `O(N)` with indexed SQLite assignments and 60fps CSS-composited sprites, and when a chat ends, what it started ends with it (except leased shared environments).
@@ -85,20 +74,28 @@ Each character has a vice for the quiet moments (all six also play in **Chess**)
 
 ## Quick start
 
-No installer yet: it runs from source. You need git and Node.js 22 or newer.
+No installer yet: it runs from source. The easy way: open the AI agent you already trust (Claude Code, Codex, Cursor…)
+in an empty folder and give it this:
+
+```text
+Clone https://github.com/lampi1/second-brain.git and set it up for me to use on this computer, following its README.md
+(AGENTS.md is only for agents that change the app's code). Check that git and Node.js 22 or newer are installed and
+install what is missing the right way for my operating system (ask me before anything that needs admin rights). Then
+run `npm run setup` and `npm run build`, and `npm run doctor -- --dev`: tell me in plain words what is still missing,
+such as a login to `claude`, `codex` or Cursor's `agent`. Finally start the app with a visible window (`npm start`,
+not hidden), in the background so it keeps running after you are done, or tell me to run `npm start` myself.
+```
+
+Or by hand, with git and Node.js 22 or newer, after logging in to at least one of `claude`, `codex` or Cursor's
+`agent`:
 
 ```sh
 git clone https://github.com/lampi1/second-brain.git
 cd second-brain
-npm run setup    # pinned dependencies, the Electron binary, the git hooks
-npm run demo     # the whole app on fictional data: no login, no tokens
-```
-
-For the real thing, log in to at least one of `claude`, `codex` or Cursor's `agent`, then:
-
-```sh
-npm run build && npm start
-npm run doctor   # says in plain words what is still missing
+npm run setup             # pinned dependencies, the Electron binary, the git hooks
+npm run build
+npm run doctor -- --dev   # says in plain words what is still missing
+npm start
 ```
 
 Lost? Ask the Orchestrator. It knows the app inside out and changes any setting for you, with an Undo.

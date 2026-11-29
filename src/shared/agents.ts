@@ -10,9 +10,9 @@ import type { RoleLevels } from './model-levels';
 import type { RoleJudges } from './ppi';
 
 /** One-shot purposes: the service and persisted run reader share this list so new jobs survive a restart. */
-/** 'pulse' and 'headline' were the Battito's jobs (removed, ADR 0201): kept so the runs it left still load; review = the
- *  nightly batch review (agents/judge-sample.ts, ADR 0203): a hidden run, never a chat; topic = the Orchestrator's topic of
- *  a message the rules were not sure of (ADR 0369), a light run that is no role's work */
+/** 'pulse' and 'headline' were the Battito's jobs (removed, ADR 0201), 'review' the nightly batch review (removed, ADR
+ *  0380): kept so the runs they left still load; topic = the Orchestrator's topic of a message the rules were not sure of
+ *  (ADR 0369), a light run that is no role's work */
 export const ONE_SHOT_PURPOSES = ['pulse', 'headline', 'upgrade', 'phrases', 'guide', 'review', 'topic'] as const;
 export type OneShotPurpose = (typeof ONE_SHOT_PURPOSES)[number];
 
@@ -167,7 +167,7 @@ export interface AgentRunTokens { input: number; cacheRead: number; cacheWrite: 
 export type CanonicalResult = DelegationResult & { at: number; taskId: string; runId: string; taskVersion: number };
 /** The run's agent_report (agents/delegation.ts): the child's self-report of its delegation contract. */
 export interface AgentRunReport { canonical?: CanonicalResult; at: number; outcome: 'done' | 'partial' | 'blocked'; verified: 'yes' | 'partial' | 'no'; summary: string; findings?: number; blocking?: number;
-  /** an independent review's verdict on the run it reviews (agents/judge-sample.ts: a Sentinel's, a Judge's before ADR 0100) */
+  /** an independent review's verdict on the run it reviews (agents/run-verdicts.ts: a Sentinel's, a Judge's before ADR 0100) */
   verdict?: 'success' | 'partial' | 'fail';
   /** given with agent_report (its result was delivered to the parent or the Orchestrator as a message), not a
    *  run-report block in a reply */
@@ -235,27 +235,20 @@ export interface VersionMetrics {
   judges?: RoleJudges;
 }
 export interface AgentMetrics { agentId: string; versions: VersionMetrics[]; all: VersionMetrics | null; open: number;
-  /** level and performance on the agent card (agents/standing.ts), over all its runs whatever the filter */
+  /** performance on the agent card (agents/standing.ts), over all its runs whatever the filter */
   standing?: AgentStanding }
 /** The card's «Lavori conclusi»: the agent's ended runs, or its standing's count when that is larger. The Orchestrator
  *  has no run of its own (its count is the ended root jobs it opened, ADR 0097): reading only `all.ended` showed 0
  *  however much it did. */
 export const completedRuns = (m: AgentMetrics | null | undefined): number => Math.max(m?.all?.ended ?? 0, m?.standing?.runs ?? 0);
-/** The agent card's level (from the XP of its verified successful runs, ADR 0100, 0131) and performance % (a Bayesian
- *  estimate of its verdicts weighted by trust and recency): agents/standing.ts. */
+/** The agent card's performance % (a Bayesian estimate of its verdicts weighted by trust and recency, ADR 0131; no
+ *  level since ADR 0380): agents/standing.ts. */
 export interface AgentStanding {
   /** ended runs (kept + rolled up) */
   runs: number;
   /** verified successful runs (the user's verdict, a verified review's, the receipts', a verified parent's for a delegated
    *  child, the later outcome's for a Sentinel's review: standing.ts earnedVerdict, ADR 0125) */
   wins: number;
-  /** the level's XP: each verified success weighted by the size of its job, 1..5 (agents/xp.ts, ADR 0131) */
-  xp: number;
-  level: number;
-  /** XP where this level starts, and where the next one does (null at the top level) */
-  levelAt: number; nextAt: number | null;
-  /** 0..1 of the way to the next level (1 at the top) */
-  progress: number;
   /** 0..1, the posterior mean; null while too few verdicts or too wide a spread ("in rodaggio") */
   performance: number | null;
   /** the 90% spread (±, 0..1) of the estimate; null = no verdict */
@@ -358,35 +351,11 @@ export interface AgentRun {
   plan?: AgentRunPlan;
   /** the user's pat or whack on this run's little person (ADR 0297); one per run, the last one stands */
   touch?: AgentRunTouch;
-  /** the nightly batch review's own run (agents/judge-sample.ts, ADR 0203): the runs it reviewed, each with the verdict
-   *  and verification the Sentinel gave it (absent = it gave none); written by the app from the parsed answer */
-  reviewBatch?: ReviewBatchEntry[];
 }
-export interface ReviewBatchEntry { runId: string; verdict?: 'success' | 'partial' | 'fail'; verified?: 'yes' | 'partial' | 'no' }
 export interface AgentRunPlan { proposals: number; changes: number; approvedAt?: number; /** approved by the app for the absent user (ADR 0191): no decision signal */ byApp?: boolean }
 /** skills = skill ids it started with plus the ones its engine loaded while open; app = the product it is about;
  *  repo = the name of the git top-level folder of its cwd (null outside a repository). */
 export interface AgentRunTags { skills: string[]; app: string | null; repo: string | null }
-/** What the judging switch costs a day (main/agents/judge-sample.ts judgingEstimate, ADR 0203: a sample of the runs,
- *  reviewed in one hidden batch a night, under a daily cap). */
-export interface JudgingEstimate {
-  /** finished root runs a day that no free signal decides (last 7 days): the ones the sample is drawn from */
-  runsPerDay: number;
-  /** finished root runs a day that their receipts decide with no review (ADR 0130): zero tokens */
-  receiptsPerDay: number;
-  /** of runsPerDay, the ones a day the sample picks (25% per role, 10% for a steady one) */
-  sampledPerDay: number;
-  /** what reviewing one run has cost so far (past nightly batches per run, else past single reviews); null = no data */
-  reviewUsd: number | null;
-  /** min(sampledPerDay × reviewUsd, capUsd); null = no data */
-  perDayUsd: number | null;
-  /** the daily cap on reviews (Settings.judgingCapUsd) */
-  capUsd: number;
-  /** how many costs reviewUsd is made of */
-  basis: number;
-  /** the last nightly batch: when it ended, how many runs it judged, what it cost; null = none yet */
-  lastBatch: { at: number; runs: number; costUsd: number | null } | null;
-}
 /** Metric filters (all optional; together they must all match). */
 export interface AgentMetricsFilter { since?: number; skill?: string; app?: string; repo?: string }
 export interface AgentModelChoice {
