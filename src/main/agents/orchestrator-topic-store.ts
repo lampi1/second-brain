@@ -13,6 +13,8 @@ import { errText, log } from '../log';
 
 /** A topic stays open this long after its last message. */
 export const TOPIC_OPEN_MS = 3 * 24 * 60 * 60_000;
+/** A closed topic stays closed this long whatever is filed under it (the turn that closed it goes on). */
+export const REOPEN_GRACE_MS = 10 * 60_000;
 const MAX_TOPICS = 200, MAX_MARKS = 4000, MAX_CHATS = 2000, GIST = 120;
 /** A transcript's time of a message may differ a little from the live one. */
 const RECALL_MS = 5 * 60_000;
@@ -103,8 +105,9 @@ export class OrchestratorTopicStore {
       this.data.topics.push(t);
       if (this.data.topics.length > MAX_TOPICS) this.data.topics.sort((a, b) => a.lastAt - b.lastAt).splice(0, this.data.topics.length - MAX_TOPICS);
     } else if (origin === 'user') { delete t.provisional; t.named = true; }
-    // a closed topic opens again with something new in it (ADR 0377)
-    if (t.closedAt !== undefined && at > t.closedAt) delete t.closedAt;
+    // a closed topic opens again with a new message of his in it (ADR 0377), not with the closing turn's own replies
+    // («ok, grazie») nor with a chat linked to it
+    if (t.closedAt !== undefined && gist && at > t.closedAt + REOPEN_GRACE_MS) delete t.closedAt;
     t.lastAt = Math.max(t.lastAt, at);
     if (gist) t.gist = gist.replace(/\s+/g, ' ').trim().slice(0, GIST);
     this.save();
@@ -185,6 +188,8 @@ export class OrchestratorTopicStore {
       if (t.lastAt > into.lastAt) { into.lastAt = t.lastAt; if (t.gist) into.gist = t.gist; }
       into.chatIds = [...new Set([...into.chatIds, ...t.chatIds])].slice(-50);
       if (force) { delete into.provisional; into.named = true; }
+      // something newer than its closing comes in: open again
+      if (into.closedAt !== undefined && t.lastAt > into.closedAt) delete into.closedAt;
       this.data.topics.splice(this.data.topics.indexOf(t), 1);
     } else {
       t.label = clean;

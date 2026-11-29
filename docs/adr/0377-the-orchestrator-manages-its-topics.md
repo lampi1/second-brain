@@ -17,7 +17,9 @@ the Plans instead.
    - `rename {topic, to}`: its messages, chats and tab follow (`OrchestratorTopicService.rename` →
      `ManagerTopics.renameTopicItems`). A name already taken makes the two one.
    - `merge {topics, into}`: several topics become one.
-   - `close {topics}`: off the tabs, into the menu's «Chiusi». A new message in a closed topic opens it again.
+   - `close {topics}`: off the tabs, into the menu's «Chiusi». A new message of his filed under it more than 10 minutes
+     later opens it again (not the closing turn's own replies, nor a chat linked to it); so does a newer topic merged
+     into it.
    - `reopen {topic}`.
 2. **What it does counts as the user's** (ADR 0275). A rename or merge is forced even on a topic the user or the model
    named (`OrchestratorTopicStore.rename(…, force)`). The result is named, so the light model never renames it back

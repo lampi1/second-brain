@@ -6,7 +6,7 @@
 // state: the chat manager gives it what it reads (chats/manager.ts, manager-core.ts addItem). Unit tests:
 // test/unit/agents/orchestrator-topic-service.test.ts.
 import type { ChatItem, OrchestratorTopics, TopicSource } from '../../shared/contract';
-import { cleanTopic, sameTopic } from '../../shared/orchestrator-topics';
+import { cleanTopic, sameTopic, TOPIC_MAX } from '../../shared/orchestrator-topics';
 import { errText, log } from '../log';
 import { assignTopic, classifyPrompt, namePrompt, readClassified, readName, replyQuote, topicOfChat, type TopicAssignment, type TopicChat, type TopicWorld } from './orchestrator-topics';
 import type { OrchestratorTopicStore } from './orchestrator-topic-store';
@@ -71,7 +71,7 @@ export class OrchestratorTopicService {
   rename(chatId: string | null, from: string, to: string): string {
     if (!this.d.store.has(from)) throw new Error(`Argomento «${from}» non trovato (app_topics action list).`);
     const label = this.d.store.rename(from, to, true);
-    if (!label) throw new Error('Nome non valido: 2-60 caratteri, senza parentesi quadre.');
+    if (!label) throw new Error(`Nome non valido: 2-${TOPIC_MAX} caratteri, senza parentesi quadre.`);
     if (!sameTopic(label, from)) { try { this.renamed?.(from, label); } catch (e) { log.warn('chats', 'renamed topic not shown', { cause: errText(e), hint: 'the items keep the old label until the Orchestrator is opened again' }); } }
     this.changed(chatId);
     return label;

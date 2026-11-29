@@ -4,7 +4,7 @@
 // never undone by the app's light model (the topic is named), its messages, chats and tab follow
 // (OrchestratorTopicService.rename → ManagerTopics.renameTopicItems); a closed topic leaves the tabs for the menu's
 // «Chiusi» and opens again with a new message in it. Tests: test/unit/appctl-topics.test.ts, with a fake TopicsControl.
-import { TOPIC_MAX } from '../../shared/orchestrator-topics';
+import { sameTopic, TOPIC_MAX } from '../../shared/orchestrator-topics';
 import type { OrchestratorTopic } from '../../shared/contract';
 
 /** What the tool needs (wiring.ts: the Orchestrator's topic service, with the open Orchestrator's id). */
@@ -25,7 +25,7 @@ export function topicsTool(svc: TopicsControl): Tool {
   const view = () => svc.list().map(t => ({ topic: t.label, open: t.open, lastAt: new Date(t.lastAt).toISOString(), messages: svc.messages(t.label), chats: t.chatIds.length, ...(t.gist ? { gist: t.gist } : {}) }));
   const known = (label: string): string => {
     const all = svc.list();
-    const hit = all.find(t => t.label.toLowerCase() === label.toLowerCase());
+    const hit = all.find(t => sameTopic(t.label, label));
     if (!hit) throw new Error(`argomento sconosciuto: «${label}». Gli argomenti: ${all.slice(0, 30).map(t => `«${t.label}»`).join(', ') || 'nessuno'}`);
     return hit.label;
   };
@@ -44,12 +44,14 @@ export function topicsTool(svc: TopicsControl): Tool {
       const action = str(a.action);
       if (action === 'list') return { topics: view() };
       if (action === 'rename') {
-        const from = known(str(a.topic)), to = str(a.to, TOPIC_MAX + 10);
+        const from = known(str(a.topic)), to = str(a.to, 200);
         if (!to) throw new Error('manca `to`: il nuovo nome');
+        if (to.length > TOPIC_MAX) throw new Error(`nome troppo lungo: al massimo ${TOPIC_MAX} caratteri`);
         return { renamed: { from, to: svc.rename(from, to) }, topics: view() };
       }
       if (action === 'merge') {
-        const from = [...new Set(list(a.topics).map(known))], into = str(a.into, TOPIC_MAX + 10) || from[0] || '';
+        const from = [...new Set(list(a.topics).map(known))], into = str(a.into, 200) || from[0] || '';
+        if (into.length > TOPIC_MAX) throw new Error(`nome troppo lungo: al massimo ${TOPIC_MAX} caratteri`);
         if (from.length < 2 && !from.some(f => f.toLowerCase() !== into.toLowerCase())) throw new Error('merge: almeno due argomenti in `topics`, o uno e un `into` diverso');
         let label = into;
         for (const f of from) label = svc.rename(f, label);

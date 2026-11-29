@@ -37,6 +37,7 @@ describe('app_topics', () => {
     expect(store.rename('Air su Linux · prestazioni', 'Altro')).toBeNull();
     expect(store.unnamed()).toEqual([{ label: 'Air Linux', gist: 'air' }]);
     expect(() => run(tool, { action: 'rename', topic: 'Nessuno', to: 'X y' })).toThrow(/sconosciuto/);
+    expect(() => run(tool, { action: 'rename', topic: 'AIR LINUX', to: 'x'.repeat(40) })).toThrow(/troppo lungo/);
   });
   it('merges several into one, a user topic too', () => {
     const { tool, store } = setup();
@@ -49,9 +50,20 @@ describe('app_topics', () => {
     const t = setup();
     run(t.tool, { action: 'close', topics: ['Air Linux', 'Redis Azure'] });
     expect(t.store.openLabels()).toEqual(['Secondo performance guadagnamo']);
+    // the closing turn's own replies and a chat linked to it keep it closed; a later message of his opens it
     t.at(NOW + 100);
-    t.store.touch('Air Linux', NOW + 100);
+    t.store.touch('Air Linux', NOW + 100, 'ok grazie');
+    t.store.linkChat('c1', 'Air Linux');
+    expect(t.store.openLabels()).not.toContain('Air Linux');
+    t.at(NOW + 20 * 60_000);
+    t.store.touch('Air Linux', NOW + 20 * 60_000, 'e air su linux allora?');
     expect(t.store.openLabels()).toContain('Air Linux');
+    // a newer topic merged into a closed one opens it
+    run(t.tool, { action: 'close', topics: ['Redis Azure'] });
+    t.store.touch('Redis prezzi', NOW + 30 * 60_000, 'quanto costa redis', 'provisional');
+    run(t.tool, { action: 'merge', topics: ['Redis prezzi'], into: 'Redis Azure' });
+    expect(t.store.openLabels()).toContain('Redis Azure');
+    run(t.tool, { action: 'close', topics: ['Redis Azure'] });
     run(t.tool, { action: 'reopen', topic: 'Redis Azure' });
     expect(t.store.openLabels()).toContain('Redis Azure');
   });
