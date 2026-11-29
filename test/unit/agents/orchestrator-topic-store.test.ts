@@ -174,6 +174,9 @@ describe('the topic service', () => {
     expect(renames).toEqual([[a.topic, 'Air su Linux · prestazioni']]);
     expect(store.recall('E secondo te in performance ne guadagnamo o peggioriamo andando su linux?', NOW)?.topic).toBe('Air su Linux · prestazioni');
     expect(moved).toEqual([]);
+    // a message still on its way lands under the clear name; a named topic is not renamed by the app again
+    expect(svc.current(a.topic)).toBe('Air su Linux · prestazioni');
+    expect(store.rename('Air su Linux · prestazioni', 'Altro nome')).toBeNull();
     // the model names a second subject with the same name: one topic
     const b = svc.assign('o', 'quanto costa un nodo di test per misurarlo', NOW + 1, { ...world, items: [] }, t => moved.push(t));
     await new Promise(r => setImmediate(r));

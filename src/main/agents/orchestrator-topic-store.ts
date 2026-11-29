@@ -64,6 +64,8 @@ export class OrchestratorTopicStore {
   private data: Stored;
   private timer: NodeJS.Timeout | null = null;
   private gen = 0;
+  /** The renames made since the start, oldest first (current()). */
+  private readonly renames: [string, string][] = [];
   /** the file could not be read: it is never overwritten (local-store.ts), the topics live in memory only */
   private readonly keepFile: boolean = false;
 
@@ -173,7 +175,7 @@ export class OrchestratorTopicStore {
     const t = this.find(from), clean = cleanTopic(to);
     if (!t || !clean) return null;
     if (sameTopic(t.label, clean)) { if (t.label !== clean) t.label = clean; t.named = true; this.save(); return t.label; }
-    if (!t.provisional) return null;
+    if (!t.provisional || t.named) return null;
     const into = this.find(clean);
     if (into) {
       into.createdAt = Math.min(into.createdAt, t.createdAt);
@@ -185,10 +187,20 @@ export class OrchestratorTopicStore {
       t.named = true;
     }
     const label = into?.label ?? clean;
+    this.renames.push([from, label]);
+    if (this.renames.length > 50) this.renames.shift();
     for (const m of this.data.marks) if (sameTopic(m.topic, from)) m.topic = label;
     for (const [id, c] of Object.entries(this.data.chats)) if (sameTopic(c, from)) this.data.chats[id] = label;
     this.save();
     return label;
+  }
+
+  /** The label a topic has now, following the renames made since the app started (ADR 0375): a message still on its
+   *  way to the transcript when its topic got its clear name lands under that name. */
+  current(label: string): string {
+    let out = label;
+    for (let i = 0; i < 10; i++) { const r = this.renames.find(([from]) => sameTopic(from, out)); if (!r || sameTopic(r[1], out)) break; out = r[1]; }
+    return out;
   }
 
   /** A chat (and its plan) belongs to this topic from now on. */

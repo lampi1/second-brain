@@ -154,7 +154,7 @@ export const reqKey = (r: Pick<PendingRequest, 'chatId' | 'id'>) => `${r.chatId}
 
 // ---------------------------------------------------------------- places, history, links
 
-const samePlace = (a: Place | undefined, b: Place) => !!a && a.page === b.page && (a.arg ?? null) === (b.arg ?? null) && (a.element ?? null) === (b.element ?? null) && (a.chat ?? null) === (b.chat ?? null);
+const samePlace = (a: Place | undefined, b: Place) => !!a && a.page === b.page && (a.arg ?? null) === (b.arg ?? null) && (a.element ?? null) === (b.element ?? null);
 
 /** A brain target ("esplora/now.md", "costi/30", "mappa/tutto") or a page id → a place. */
 export function placeOf(target: string): Place | null {
@@ -245,18 +245,23 @@ export function noteOpenChat(chat: string | null): void {
   const u = ui.get();
   if (u.page !== 'home' || u.map) return;
   const here = u.history[u.hist];
-  if (here?.page === 'home' && (here.chat ?? null) === chat) return;
-  const target: Place = { page: 'home', ...(chat ? { chat } : {}) };
+  if (here?.page === 'home' && here.chat !== undefined && (here.chat ?? null) === chat) return;
+  // the Grindhouse's own step that does not say its chat yet (go() pushed it), or one whose chat cannot be shown any
+  // more (closed since): it takes this chat in place, so a step back leaves the page and the steps ahead stay
+  const gone = (id: string | null | undefined) => !!id && (!app.get().chats[id] || !!app.get().chats[id]!.closedAt);
+  const replace = here?.page === 'home' && (here.chat === undefined || gone(here.chat));
+  const target: Place = { ...(replace ? here : { page: 'home' as const }), chat };
   ui.set(s => {
-    const history = [...s.history.slice(0, s.hist + 1), target].slice(-50);
-    return { ...s, history, hist: history.length - 1 };
+    const history = replace ? s.history.map((p, i) => i === s.hist ? target : p) : [...s.history.slice(0, s.hist + 1), target].slice(-50);
+    return { ...s, history, hist: replace ? s.hist : history.length - 1 };
   });
 }
 
 /** Show a place of the history: its page, and on the Grindhouse the chat it had open (or the strips). */
 function showPlace(p: Place): void {
   go(p, { push: false });
-  if (p.page !== 'home') return;
+  // a step that never said its chat (taken before the chat view noted it) leaves the chats as they are
+  if (p.page !== 'home' || p.chat === undefined) return;
   const want = p.chat ?? null, open = ui.get().prefs.chatExpanded;
   for (const [id, on] of Object.entries(open)) if (on && id !== want) setChatExpanded(id, false);
   if (want && app.get().chats[want] && !app.get().chats[want]!.closedAt) setChatExpanded(want, true);

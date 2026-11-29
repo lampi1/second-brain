@@ -63,6 +63,9 @@ export class OrchestratorTopicService {
     return n;
   }
 
+  /** The label a topic has now (a rename may have come while its message was on its way). */
+  current(label: string): string { return this.d.store.current(label); }
+
   list(chatId: string | null): OrchestratorTopics { return { chatId, topics: this.d.store.list() }; }
   changed(chatId: string | null): void { try { this.d.emit?.(this.list(chatId)); } catch { /* the renderer reads them again on its next open */ } }
 
@@ -85,16 +88,18 @@ export class OrchestratorTopicService {
     const a = assignTopic(text, w);
     const words = replyQuote(text)?.body ?? text;
     // a new subject the rules named is the app's guess (dropped if its message moves away); his own tag is his
+    // a topic this message opens (not one the rules' label happened to match): only such a one is named after it
+    const fresh = a.by === 'new' && !this.d.store.has(a.topic);
     const label = this.d.store.touch(a.topic, at, words, a.by === 'new' ? 'provisional' : a.by === 'tag' ? 'user' : undefined);
     this.d.store.mark(text, at, label, a.by, id, true);
     const out = { ...a, topic: label };
     this.changed(chatId);
     // a new topic always gets its name from the lightest model (ADR 0375); an unsure choice its pick among the open ones
-    if (this.classify && moved && (a.by === 'new' || (!a.sure && a.candidates.length))) void this.refine(chatId, text, at, out, moved, id);
+    if (this.classify && moved && (a.by === 'new' || (!a.sure && a.candidates.length))) void this.refine(chatId, text, at, out, moved, id, fresh);
     return out;
   }
 
-  private async refine(chatId: string, text: string, at: number, a: TopicAssignment, moved: (topic: string) => void, id?: string): Promise<void> {
+  private async refine(chatId: string, text: string, at: number, a: TopicAssignment, moved: (topic: string) => void, id?: string, fresh = false): Promise<void> {
     const topics = this.d.store.list();
     const rows = a.candidates.map(label => ({ label, ...(topics.find(t => sameTopic(t.label, label))?.gist ? { gist: topics.find(t => sameTopic(t.label, label))!.gist! } : {}) }));
     const { system, prompt } = classifyPrompt(replyQuote(text)?.body ?? text, rows);
@@ -110,7 +115,7 @@ export class OrchestratorTopicService {
     if (this.d.store.recall(text, at, id)?.by === 'user') return;
     // a new subject: the topic the rules opened from the message's first words takes the model's name (ADR 0375); a
     // name that is already another topic makes them one
-    if (pick.isNew && a.by === 'new') { this.applyName(chatId, a.topic, pick.topic); return; }
+    if (pick.isNew && fresh) { this.applyName(chatId, a.topic, pick.topic); return; }
     if (sameTopic(pick.topic, a.topic)) return;
     const label = this.d.store.touch(pick.topic, at, undefined, pick.isNew ? 'provisional' : undefined);
     if (pick.isNew) this.d.store.rename(label, label);

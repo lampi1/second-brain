@@ -685,6 +685,8 @@ export class ChatManager extends ManagerRemote implements ChatService {
     const estimate = r.s.isOrchestrator && !from && !resumed && t && !t.startsWith('[') && newRequest(t, ongoing) ? this.requestEstimate(t) : null;
     // the estimate rides beside the user's words as metadata (ADR 0367): his bubble keeps his text, a chip shows it
     const estimateMeta = estimate ? splitEstimate(estimate).estimate : undefined;
+    // the topic may have got its clear name while the engine started (ADR 0375): the message lands under it
+    if (topic) topic.topic = this.opts.topics?.current(topic.topic) ?? topic.topic;
     if (topic) r.turnTopic = topic.topic; else if (news && !this.midTurn(r)) r.turnTopic = news;
     this.addItem(r, { kind: 'user', id: userItemId, at: Date.now(), text: t, ...(estimateMeta ? { estimate: estimateMeta } : {}), ...(imgs.length ? { images: imgs.length } : {}), ...(thumbs.length ? { thumbs } : {}), ...(from ? { from: from.slice(0, 80) } : {}), ...(fromPhone ? { via: 'phone' as const, ...(phoneVoice ? { voice: true } : {}) } : {}), ...(topic ? { topic: topic.topic, topicBy: topic.by } : news ? { topic: news, topicBy: 'chat' as const } : {}) }, false);
     // the topic brief of a fresh context leaves this message out (it is sent right after it); the item's own topic,

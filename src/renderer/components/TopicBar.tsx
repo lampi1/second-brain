@@ -56,6 +56,7 @@ export const TopicBar = memo(function TopicBar({ chatId, items, picked, pick }: 
   const [menu, setMenu] = useState(false);
   const [edge, setEdge] = useState({ left: false, right: false });
   const tabs = useMemo(() => tabLabels(topics, labels, picked, now), [topics, labels, picked, now]);
+  const shown = tabs.length >= 2 || topics.length >= 2;
   const stateOf = (label: string): TopicState => topicState(topics.find(x => sameTopic(x.label, label))?.chatIds ?? [], chats);
   // a picked topic renamed or gone (ADR 0375: a topic gets its clear name a moment after it opens): back to all
   useEffect(() => { if (picked && topics.length && !topics.some(x => sameTopic(x.label, picked)) && !labels.some(l => sameTopic(l, picked))) pick(''); }, [picked, topics, labels, pick]);
@@ -70,8 +71,8 @@ export const TopicBar = memo(function TopicBar({ chatId, items, picked, pick }: 
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
     ro?.observe(el);
     return () => { el.removeEventListener('wheel', wheel); ro?.disconnect(); };
-  }, [tabs.length]);
-  if (tabs.length < 2 && topics.length < 2) return null;
+  }, [shown, tabs.length]);
+  if (!shown) return null;
   const open = [...topics].filter(x => x.open).sort((a, b) => b.lastAt - a.lastAt);
   const closed = [...topics].filter(x => !x.open).sort((a, b) => b.lastAt - a.lastAt).slice(0, 30);
   return (
