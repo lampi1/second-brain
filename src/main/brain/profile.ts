@@ -1,5 +1,5 @@
 // The owner's profile in the brain's me.md: read for Settings → Il mio profilo and the first interview, patched only in
-// its managed fields (name, role, language, "Main work", "Reply style"); every other byte of the file is kept as it is,
+// its managed fields (name, language, "Main work", "Reply style"); every other byte of the file is kept as it is,
 // so the rules the brain-edit skill adds keep growing untouched. Why patch, not render: me.md belongs to the owner
 // and their agents; the app writes the least it can. Safety: a regular file directly inside the brain folder (no symlink, size
 // cap), the save carries the revision it read (a concurrent edit is refused, never overwritten), the write goes to a
@@ -18,11 +18,19 @@ const MAX_BYTES = 256 * 1024;
 const BOM = String.fromCharCode(0xfeff), BOM_START = new RegExp('^' + BOM);
 const PLACEHOLDER = '- **Main work**: (one line per area; the agents learn the rest from `now.md` and the journal)';
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** the role a fresh brain wrote before ADR 0378 («Tu, Da conoscere insieme. Language: …»): never the owner's words, so
+ *  the next rewrite of the Who line drops it; a role the owner wrote stays as written */
+const OLD_PLACEHOLDER_ROLES = ['Da conoscere insieme', 'To discover together', 'Gemeinsam herauszufinden'];
+const withoutPlaceholderRole = (line: string, name: string): string => {
+  const rest = line.slice(name.length);
+  const role = OLD_PLACEHOLDER_ROLES.find(r => rest.startsWith(`, ${r}. Language: `));
+  return role ? name + rest.slice(role.length + 2) : line;
+};
 
 interface Parsed {
   lines: string[];
   name: string; nameAt: number;
-  role: string; language: string; whoAt: number;
+  language: string; whoAt: number;
   mainWork: string[]; workAt: number; workEnd: number;
   rules: (ProfileRule & { at: number; end: number })[];
   howAt: number; howEnd: number;
@@ -46,13 +54,15 @@ export function parseProfile(text: string): Parsed {
   const nameAt = lines.findIndex(l => /^# \S/.test(l));
   const name = nameAt >= 0 ? lines[nameAt]!.slice(2).trim() : '';
   const [whoStart, whoEnd] = section(lines, /^## Who\s*$/);
-  let whoAt = -1, role = '', language = '', workAt = -1, workEnd = -1;
+  let whoAt = -1, language = '', workAt = -1, workEnd = -1;
   const mainWork: string[] = [];
   if (whoStart >= 0) {
     for (let i = whoStart + 1; i < whoEnd; i++) {
       const line = lines[i]!, lang = line.lastIndexOf('. Language: ');
-      if (whoAt < 0 && name && line.startsWith(name + ', ') && lang > name.length) {
-        whoAt = i; role = line.slice(name.length + 2, lang).trim();
+      // "Name. Language: x in chat"; a brain made before ADR 0378 has "Name, role. Language: …": the part before
+      // ". Language: " is kept as written and never read
+      if (whoAt < 0 && name && lang >= name.length && line.startsWith(name) && (lang === name.length || line.startsWith(name + ', '))) {
+        whoAt = i;
         const rest = line.slice(lang + 12), stop = rest.indexOf(' in chat');
         language = (stop >= 0 ? rest.slice(0, stop) : rest.split(/[;.]/)[0]!).trim();
       }
@@ -74,7 +84,7 @@ export function parseProfile(text: string): Parsed {
     rules.push({ title: rule[1]!.replace(/:$/, '').trim(), text: [rule[2]!, ...lines.slice(i + 1, end).map(l => l.trim())].join(' ').trim(), at: i, end });
     i = end - 1;
   }
-  return { lines, name, nameAt, role, language, whoAt, mainWork, workAt, workEnd, rules, howAt, howEnd };
+  return { lines, name, nameAt, language, whoAt, mainWork, workAt, workEnd, rules, howAt, howEnd };
 }
 const isReply = (r: ProfileRule) => /^reply style$/i.test(r.title);
 const mentions = (line: string, name: string) => new RegExp(`(^|[^\\p{L}\\p{N}])${escape(name)}([^\\p{L}\\p{N}]|$)`, 'u').test(line);
@@ -85,7 +95,7 @@ export function lockedFields(p: Parsed, template = ''): (keyof ProfileFields)[] 
   // a name the owner also wrote into their own lines (not the template's) would be left stale there
   const owner = ownerLines(template), managed = new Set([p.nameAt, p.whoAt, p.howAt]);
   if (p.nameAt < 0 || p.lines.some((l, i) => !managed.has(i) && mentions(l, p.name) && renameLine(l, p.name, p.name, owner) === null)) locked.push('name');
-  if (p.whoAt < 0) locked.push('role', 'language');
+  if (p.whoAt < 0) locked.push('language');
   // Main work is rewritten whole: only a placeholder, an inline list or plain one-line sub-bullets survive that
   const block = p.workAt >= 0 ? p.lines.slice(p.workAt + 1, p.workEnd) : [];
   if ((p.workAt < 0 && p.whoAt < 0) || block.some(l => !/^ {2}- \S/.test(l)) || p.mainWork.length > PROFILE_LIMITS.areas) locked.push('mainWork');
@@ -103,13 +113,12 @@ const oneLine = (value: unknown, max: number): string => {
 export function checkFields(value: unknown): Partial<ProfileFields> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('PROFILE_FIELDS');
   const v = value as Record<string, unknown>, out: Partial<ProfileFields> = {};
-  for (const key of Object.keys(v)) if (!['name', 'role', 'language', 'mainWork', 'replyStyle'].includes(key)) throw new Error('PROFILE_FIELDS');
+  for (const key of Object.keys(v)) if (!['name', 'language', 'mainWork', 'replyStyle'].includes(key)) throw new Error('PROFILE_FIELDS');
   if ('name' in v) {
     const name = oneLine(v.name, PROFILE_LIMITS.name);
     if (!name || PROFILE_FORBIDDEN.name.test(name)) throw new Error('PROFILE_FIELDS');
     out.name = name;
   }
-  if ('role' in v) { out.role = oneLine(v.role, PROFILE_LIMITS.role); if (!out.role || PROFILE_FORBIDDEN.role.test(out.role)) throw new Error('PROFILE_FIELDS'); }
   if ('language' in v) { out.language = oneLine(v.language, PROFILE_LIMITS.language); if (!out.language || PROFILE_FORBIDDEN.language.test(out.language)) throw new Error('PROFILE_FIELDS'); }
   if ('replyStyle' in v) { out.replyStyle = oneLine(v.replyStyle, PROFILE_LIMITS.replyStyle); if (!out.replyStyle) throw new Error('PROFILE_FIELDS'); }
   if ('mainWork' in v) {
@@ -149,12 +158,11 @@ export function patchProfile(text: string, fields: Partial<ProfileFields>, templ
     const block = fields.mainWork.length ? ['- **Main work**:', ...fields.mainWork.map(a => `  - ${a}`)] : [PLACEHOLDER];
     edits.push(p.workAt >= 0 ? { at: p.workAt, end: p.workEnd, with: block } : { at: p.whoAt + 1, end: p.whoAt + 1, with: ['', ...block] });
   }
-  if (fields.role !== undefined || fields.language !== undefined) {
+  if (fields.language !== undefined) {
     const line = lines[p.whoAt]!, lang = line.lastIndexOf('. Language: ');
     const rest = line.slice(lang + 12), stop = rest.indexOf(' in chat');
-    const language = fields.language ?? p.language, tail = stop >= 0 ? rest.slice(stop) : rest.slice(rest.indexOf(p.language) + p.language.length);
-    const role = fields.role ?? p.role;
-    edits.push({ at: p.whoAt, end: p.whoAt + 1, with: [`${p.name}, ${role}. Language: ${language}${tail}`] });
+    const tail = stop >= 0 ? rest.slice(stop) : rest.slice(rest.indexOf(p.language) + p.language.length);
+    edits.push({ at: p.whoAt, end: p.whoAt + 1, with: [withoutPlaceholderRole(`${line.slice(0, lang)}. Language: ${fields.language}${tail}`, p.name)] });
   }
   edits.sort((a, b) => b.at - a.at);
   for (const e of edits) { lines.splice(e.at, e.end - e.at, ...e.with); cr.splice(e.at, e.end - e.at, ...e.with.map(() => crNew)); }
@@ -163,7 +171,7 @@ export function patchProfile(text: string, fields: Partial<ProfileFields>, templ
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]!;
       if (/^# /.test(line) && line.slice(2).trim() === from) lines[i] = `# ${to}`;
-      else if (line.startsWith(from + ', ') && line.includes('. Language: ')) lines[i] = to + line.slice(from.length);
+      else if ((line.startsWith(from + '. Language: ') || line.startsWith(from + ', ')) && line.includes('. Language: ')) lines[i] = withoutPlaceholderRole(to + line.slice(from.length), to);
       else if (line === `## How to work with ${from}`) lines[i] = `## How to work with ${to}`;
       else if (line.includes(from)) lines[i] = renameLine(line, from, to, owner) ?? line;
     }
@@ -213,8 +221,8 @@ export class ProfileService {
   private async view(file: string, text: string, mtime: number): Promise<OwnerProfile> {
     const p = parseProfile(text.replace(BOM_START, ''));
     return {
-      name: p.name, role: p.role, language: p.language, mainWork: p.mainWork, replyStyle: p.rules.find(isReply)?.text ?? '',
-      rules: p.rules.map(r => ({ title: r.title, text: r.text })), replyStyleDefault: parseProfile(this.host.template ?? '').rules.find(isReply)?.text ?? '', locked: lockedFields(p, this.host.template ?? ''),
+      name: p.name, language: p.language, mainWork: p.mainWork, replyStyle: p.rules.find(isReply)?.text ?? '',
+      rules: p.rules.map(r => ({ title: r.title, text: r.text })), locked: lockedFields(p, this.host.template ?? ''),
       revision: hash(text), updatedAt: mtime, growth: await this.growth(file), path: file,
     };
   }

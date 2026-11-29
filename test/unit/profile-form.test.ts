@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { OwnerProfile } from '../../src/shared/profile';
 import { changedFields, profileError, profileForm, rebaseForm, tooManyAreas, workAreas } from '../../src/renderer/lib/profile';
 
-const base: OwnerProfile = { name: 'Tu', role: 'dev', language: 'italiano', mainWork: ['Billing'], replyStyle: 'short', replyStyleDefault: 'default', rules: [], locked: [], revision: 'r', updatedAt: 0, growth: { journalDays: 0, lastJournal: null }, path: 'me.md' };
+const base: OwnerProfile = { name: 'Tu', language: 'italiano', mainWork: ['Billing'], replyStyle: 'short', rules: [], locked: [], revision: 'r', updatedAt: 0, growth: { journalDays: 0, lastJournal: null }, path: 'me.md' };
 
 describe('profile form', () => {
   it('reads work areas one per line, bullets and blanks dropped, markdown kept, never truncated', () => {
@@ -16,14 +16,14 @@ describe('profile form', () => {
   });
   it('sends only what the user edited and never a locked field', () => {
     expect(changedFields(base, profileForm(base))).toEqual({});
-    expect(changedFields(base, { ...profileForm(base), role: ' qa ', mainWork: 'Billing\nSearch' })).toEqual({ role: 'qa', mainWork: ['Billing', 'Search'] });
-    expect(changedFields({ ...base, locked: ['role', 'language'] }, { ...profileForm(base), role: 'qa', name: 'Giulia' })).toEqual({ name: 'Giulia' });
+    expect(changedFields(base, { ...profileForm(base), language: ' English ', mainWork: 'Billing\nSearch' })).toEqual({ language: 'English', mainWork: ['Billing', 'Search'] });
+    expect(changedFields({ ...base, locked: ['language'] }, { ...profileForm(base), language: 'English', name: 'Giulia' })).toEqual({ name: 'Giulia' });
     // areas the form would normalize are not rewritten unless the user edits them
     const odd = { ...base, mainWork: ['**Acme**: billing', '  spaced  '] };
     expect(changedFields(odd, { ...profileForm(odd), name: 'Giulia' })).toEqual({ name: 'Giulia' });
   });
   it('after a concurrent edit keeps the user edits and takes the new values elsewhere', () => {
-    const after = { ...base, replyStyle: 'new style', role: 'lead' };
+    const after = { ...base, replyStyle: 'new style', language: 'English' };
     const form = rebaseForm({ ...profileForm(base), name: 'Giulia' }, base, after);
     expect(form).toEqual({ ...profileForm(after), name: 'Giulia' });
     expect(changedFields(after, form)).toEqual({ name: 'Giulia' });

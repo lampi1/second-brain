@@ -3,7 +3,7 @@ import type { profileIt } from './profile.it';
 export const profileEn: typeof profileIt = {
  'profile.group':'My profile',
  'profile.lead':'How your agents know you: the me.md file of your memory, read at the start of every chat.',
- 'profile.name':'Name','profile.role':'Role','profile.language':'Chat language','profile.mainWork':'Work areas','profile.replyStyle':'Reply style',
+ 'profile.name':'Name','profile.language':'Chat language','profile.mainWork':'Work areas','profile.replyStyle':'Reply style',
  'profile.mainWorkHint':'One line per area: projects, clients or topics you follow.','profile.empty':'Not set yet',
  'profile.edit':'Edit','profile.save':'Save profile','profile.saved':'Profile saved to me.md.','profile.open':'Open me.md',
  'profile.rules':p=>p.n===1?'1 rule on how to work with you':`${p.n} rules on how to work with you`,

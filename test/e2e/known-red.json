@@ -464,13 +464,6 @@
       "reason": "chats, questions, agent pages and the Orchestrator: panels, counts and texts changed; Error: expect(received).toEqual(expected) // deep equality"
     },
     {
-      "file": "role-preferences.spec.ts",
-      "title": "role selection previews, cancels, persists and restores the previous choice",
-      "since": "2026-10-21",
-      "group": "group-A",
-      "reason": "Impostazioni page: settings groups, switches and search not found or not reachable; Error: expect(locator).toBeVisible() failed"
-    },
-    {
       "file": "role-run.spec.ts",
       "title": "a chat started with a role is a run of that role; one without a role is plain",
       "since": "2026-10-21",

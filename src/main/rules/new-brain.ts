@@ -25,9 +25,9 @@ const MAIN_WORK = '- **Main work**: (one line per area; the agents learn the res
  * (brain/profile.ts), no preset rules. The working style and safety rules the template's me.md carried are product
  * rules now (rules/instructions.ts). */
 export function freshProfile(v: TemplateValues): string {
-  const owner = v.OWNER?.trim() || 'Owner', role = v.ROLE?.trim() || 'professional', lang = v.LANG?.trim() || 'italiano';
-  if (/[\x00-\x1f\x7f]/.test(owner + role + lang)) throw new Error('Invalid profile value.');
-  return [`# ${owner}`, '', '## Who', '', `${owner}, ${role}. Language: ${lang} in chat.`, '', MAIN_WORK, '', `## How to work with ${owner}`, ''].join('\n');
+  const owner = v.OWNER?.trim() || 'Owner', lang = v.LANG?.trim() || 'italiano';
+  if (/[\x00-\x1f\x7f]/.test(owner + lang)) throw new Error('Invalid profile value.');
+  return [`# ${owner}`, '', '## Who', '', `${owner}. Language: ${lang} in chat.`, '', MAIN_WORK, '', `## How to work with ${owner}`, ''].join('\n');
 }
 /** Day-one commit of the prepared brain, isolated from the user's git config and hooks (same as install.mjs). */
 function commit(root: string, owner: string): void {

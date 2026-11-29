@@ -333,6 +333,9 @@ and the project uses [Semantic Versioning](https://semver.org) once it reaches 1
   terminal routines.
 
 ### Removed
+- The user's job profile (ADR 0378): the «Il mio profilo di lavoro» picker (Dev, QA, PO, CTO) in Settings → Il mio
+  spazio, the role in me.md (a new brain writes «Name. Language: …»; Settings → Il mio profilo, app_config and
+  `install.mjs --role` have no role) and the old wizard's job questions kept in the setup draft.
 - The project maps and the work maps, with app_project_map and project_map_* (the plans replace them).
 - Project maps: the strip of a plan's steps over the drawing («insieme», the step cards, «Chiudi i passi»). The plan is
   told in the side panel; one line over the drawing stays only while a plan waits for «Approva e parti» (ADR 0326).

@@ -20,6 +20,6 @@ it('drops retired switches and falls back from a retired Orchestrator engine', (
   expect(value.orchestratorChats.harness).toBe('claude');
 });
 it('preserves preferences but restarts engine choice for a retired guide', () => {
-  const value = checkSetup({ step: 2, work: '', goals: 'Keep my goals', tools: '', style: 'balanced', agentIds: [], guide: { stage: 'guided', engine: 'kimi', chatId: 'old-chat' } });
-  expect(value.guide).toEqual({ stage: 'choosing' }); expect(value.goals).toBe('Keep my goals');
+  const value = checkSetup({ step: 2, engines: ['codex'], agentIds: [], guide: { stage: 'guided', engine: 'kimi', chatId: 'old-chat' } });
+  expect(value.guide).toEqual({ stage: 'choosing' }); expect(value).toMatchObject({ step: 2, engines: ['codex'] });
 });

@@ -28,7 +28,7 @@ export const APP_PLUGIN_PARTS: readonly { from: string; to: string }[] = [
   { from: 'harness/claude/output-styles', to: 'output-styles' },
 ];
 /** Values the installer rendered that are not derived from the brain folder; stored in brain.json `template`. */
-export const STORED_VALUES = ['OWNER', 'ROLE', 'LANG', 'REPOS', 'DEVOPS_ORG', 'DEVOPS_PROJECT', 'HARNESSES', 'TODAY'] as const;
+export const STORED_VALUES = ['OWNER', 'LANG', 'REPOS', 'DEVOPS_ORG', 'DEVOPS_PROJECT', 'HARNESSES', 'TODAY'] as const;
 export type TemplateValues = Partial<Record<(typeof STORED_VALUES)[number], string>>;
 
 let home: string | null = null;
@@ -65,7 +65,7 @@ function values(root: string): Record<string, string> {
     BRAIN: B, BRAIN_WIN: win(B), BRAIN_JS: B, BRAIN_RE: B.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'),
     REPOS: R, REPOS_WIN: win(R), REPOS_JS: R, HOME: H, HOME_WIN: win(H), HOME_JS: H,
     DEVOPS_ORG: stored.DEVOPS_ORG ?? 'your-org', DEVOPS_PROJECT: stored.DEVOPS_PROJECT ?? 'your-project',
-    ROLE: stored.ROLE ?? 'developer', LANG: stored.LANG ?? 'italiano', HARNESSES: stored.HARNESSES ?? 'Claude Code',
+    LANG: stored.LANG ?? 'italiano', HARNESSES: stored.HARNESSES ?? 'Claude Code',
     OS: process.platform === 'win32' ? 'Windows' : process.platform === 'darwin' ? 'macOS' : 'Linux', SHELL: process.platform === 'win32' ? 'PowerShell' : userShellName().name,
   };
   for (const [k, v] of Object.entries(out)) if (/[\x00-\x1f]/.test(v)) throw new Error(`Invalid template value ${k}.`);

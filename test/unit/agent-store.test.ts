@@ -21,7 +21,7 @@ it('does not let a read begun during a save replace its completed state',async()
 it('serializes a draft and terminal completion so the final write wins',async()=>{
   const draft=deferred<SetupState>();
   bridge.invoke.mockImplementation((_channel:string,args:{status:string})=>args.status==='draft'?draft.promise:Promise.resolve(state('completed')));
-  const first=saveSetup(emptySetup(),'draft'),second=saveSetup({...emptySetup(),goals:'finish'},'completed');
+  const first=saveSetup(emptySetup(),'draft'),second=saveSetup({...emptySetup(),step:1},'completed');
   await Promise.resolve();await Promise.resolve();
   expect(bridge.invoke).toHaveBeenCalledTimes(1);
   draft.resolve(state('draft'));await first;await second;

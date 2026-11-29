@@ -423,17 +423,13 @@ export interface AgentCatalog {
 export type SetupGuide = { stage: 'choosing' | 'fallback' } | { stage: 'connecting' | 'guided'; engine: 'claude' | 'codex' | 'cursor'; chatId: string };
 export interface SetupDraft {
   step: number;
-  work: '' | 'employee' | 'independent' | 'other';
-  goals: string;
-  tools: string;
-  style: 'balanced' | 'concise' | 'detailed';
   /** Explicit engine preferences; never a trust or login grant. */
   engines?: string[];
   guide?: SetupGuide;
   /** the me.md answers the owner gave in this run (unanswered ones are read from me.md), written on confirm */
   profile?: SetupProfile;
 }
-export interface SetupProfile { name?: string; role?: string; language?: string; areas?: string; style?: SetupDraft['style'] }
+export interface SetupProfile { name?: string; language?: string }
 export interface SetupState {
   version: 1;
   status: 'new' | 'existing' | 'draft' | 'completed' | 'skipped';

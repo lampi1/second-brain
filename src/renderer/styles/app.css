@@ -852,6 +852,12 @@ button.lc-row:focus-visible { outline: 2px solid var(--focus); outline-offset: 1
 .orchestrator-tile .composer { padding: 8px 10px 10px; border-top: 1px solid var(--orchestrator-line); background: color-mix(in srgb, var(--surface) 60%, var(--orchestrator-bg)); }
 .orchestrator-tile .composer-box { background: var(--orchestrator-input); border-color: var(--orchestrator-line-2); border-radius: var(--r-l); }
 .orchestrator-tile .composer-box:focus-within { border-color: color-mix(in srgb, var(--violet) 70%, transparent); box-shadow: 0 0 0 3px var(--violet-bg); }
+/* an agent's field is the Orchestrator's (owner 2026-11-29: «questa orribile outline toglila, falla come quella
+   dell'orchestrator»): one frame, rounded like it, a soft ring on focus; never the page's own ring on the textarea
+   (brain.css .bx :focus-visible, which beat .composer textarea and drew a second frame inside) */
+.composer textarea:focus-visible { outline: none; }
+.chat-tile:not(.orchestrator-tile) .composer-box { border-radius: var(--r-l); }
+.chat-tile:not(.orchestrator-tile) .composer-box:focus-within { border-color: color-mix(in srgb, var(--accent) 70%, transparent); box-shadow: 0 0 0 3px var(--accent-bg); }
 .orchestrator-tile .tile-requests { padding-top: 2px; flex: 0 1 auto; min-height: 120px; } /* a long decision scrolls inside, the header stays */
 .decision {
   display: flex; flex-direction: column; gap: 6px; padding: 9px 11px 10px; border-radius: var(--r-m); background: var(--orchestrator-surface); border: 1px solid var(--orchestrator-line-2);

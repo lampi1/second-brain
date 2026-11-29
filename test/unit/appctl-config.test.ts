@@ -82,8 +82,8 @@ describe('app_config: roles, view, connectors, later', () => {
     await expect(Promise.resolve().then(() => configTool(d).run({ action: 'set', area: 'agent', agentId: 'scout', key: 'name', value: 'X' }))).rejects.toThrow(/key:/);
   });
 
-  it('view: only density and work profile (no theme: dark only, ADR 0366), applied through the renderer', async () => {
-    let view = { density: 'comfortable', workProfile: null, orchestratorOpen: true, workProfiles: [] };
+  it('view: only density (no theme: dark only, ADR 0366; no work profile, ADR 0378), applied through the renderer', async () => {
+    let view = { density: 'comfortable', orchestratorOpen: true };
     const apply = vi.fn(async (p: Record<string, unknown>) => {
       if (p.density === 'huge') return { ok: false, error: 'density: not a valid field or value', view };
       view = { ...view, ...p } as typeof view; return { ok: true, view };
@@ -93,6 +93,7 @@ describe('app_config: roles, view, connectors, later', () => {
     expect(r).toMatchObject({ before: 'comfortable', after: 'compact' });
     await expect(configTool(d).run({ action: 'set', area: 'view', key: 'orchestratorSize', value: 1 })).rejects.toThrow(/key:/);
     await expect(configTool(d).run({ action: 'set', area: 'view', key: 'theme', value: 'light' })).rejects.toThrow(/key:/);
+    await expect(configTool(d).run({ action: 'set', area: 'view', key: 'workProfile', value: 'qa' })).rejects.toThrow(/key:/);
     await expect(configTool(d).run({ action: 'set', area: 'view', key: 'density', value: 'huge' })).rejects.toThrow(/not a valid/);
   });
 
@@ -117,15 +118,16 @@ describe('app_config: roles, view, connectors, later', () => {
   });
 
   it('profile: reads and changes a managed field of me.md through the page\'s save, refuses a locked one', async () => {
-    const me = { name: 'Davide', role: 'dev', language: 'italiano', mainWork: ['app'], replyStyle: 'short', revision: 'r1', updatedAt: 1, rules: [], replyStyleDefault: '', locked: ['replyStyle'], growth: { journalDays: 0, lastJournal: null }, path: '/b/me.md' };
+    const me = { name: 'Davide', language: 'italiano', mainWork: ['app'], replyStyle: 'short', revision: 'r1', updatedAt: 1, rules: [], locked: ['replyStyle'], growth: { journalDays: 0, lastJournal: null }, path: '/b/me.md' };
     const save = vi.fn(async (req: { revision: string; fields: Record<string, unknown> }) => ({ ...me, ...req.fields, revision: 'r2' }));
     const d = deps({ profile: { get: async () => ({ ok: true, profile: me }) as never, save: save as never } });
     expect(await configTool(d).run({ action: 'get', area: 'profile' })).toMatchObject({ name: 'Davide', locked: ['replyStyle'] });
-    expect(await configTool(d).run({ action: 'set', area: 'profile', key: 'role', value: 'designer' })).toMatchObject({ changed: 'role', before: 'dev', after: 'designer' });
-    expect(save).toHaveBeenCalledWith({ revision: 'r1', fields: { role: 'designer' } });
+    expect(await configTool(d).run({ action: 'set', area: 'profile', key: 'language', value: 'English' })).toMatchObject({ changed: 'language', before: 'italiano', after: 'English' });
+    expect(save).toHaveBeenCalledWith({ revision: 'r1', fields: { language: 'English' } });
+    await expect(configTool(d).run({ action: 'set', area: 'profile', key: 'role', value: 'designer' })).rejects.toThrow(/key:/); // no job role (ADR 0378)
     await expect(configTool(d).run({ action: 'set', area: 'profile', key: 'replyStyle', value: 'x' })).rejects.toThrow(/brain-edit/);
     await expect(configTool(d).run({ action: 'set', area: 'profile', key: 'mainWork', value: 'x' })).rejects.toThrow(/array/);
-    await expect(configTool({ ...d, userAsked: () => false }).run({ action: 'set', area: 'profile', key: 'role', value: 'x' })).rejects.toThrow();
+    await expect(configTool({ ...d, userAsked: () => false }).run({ action: 'set', area: 'profile', key: 'language', value: 'x' })).rejects.toThrow();
   });
 });
 

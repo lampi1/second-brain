@@ -2,7 +2,8 @@
 
 Date: 2026-11-13 · Status: accepted (owner, 2026-11-13, report «Verso la 1.0», section «Onboarding»: «Approvo tutte
 le tue modifiche del report») · Supersedes: ADR 0119's six steps (its tool catalog, token vault and Settings →
-Avanzate form stay) · Builds on: ADR 0072 (clean install = point zero), ADR 0275 (the Orchestrator is the app's master)
+Avanzate form stay) · Builds on: ADR 0072 (clean install = point zero), ADR 0275 (the Orchestrator is the app's master) ·
+Amended by: ADR 0378 (the setup keeps only the name and the language)
 
 ## Context
 The first-run setup asked six things in a row: language, AI, tools, about you, folders, ready. A person who arrives
