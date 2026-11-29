@@ -313,7 +313,8 @@ export class ResearchService {
     const fence = makeFence(), state = this.d.brain.state();
     const pack = buildPack({ now: this.now(), runs: this.d.runs(), state, past: this.store.all(), appVersion: this.d.appVersion(), decisions: allPolicies(readLedger(this.d.userData)) });
     pack.context = await brainEvidence(root, fence, t => scrub(t, this.privacy()));
-    pack.repeats = repeatsSection(this.repeats(true).map(g => ({ ...g, label: scrub(g.label, this.privacy()), examples: g.examples.map(e => ({ ...e, text: scrub(e.text, this.privacy()), chatTitle: scrub(e.chatTitle, this.privacy()) })) })), fence.wrap, fence.note);
+    // scrubbed whole, before a message is cut for the pack (a cut secret would no longer match the scrub)
+    pack.repeats = repeatsSection(this.repeatGroups(state.skills, t => scrub(t, this.privacy())), fence.wrap, fence.note);
     const since = this.sinceLast();
     this.conversationIndex = this.d.conversationList?.(since).slice(0, CONVERSATIONS_MAX) ?? [];
     this.conversationSince = since;
@@ -613,13 +614,17 @@ export class ResearchService {
 
   // ── Andamento → Manutenzione (ADR 0379) ─────────────────────────────────────────────────────────────────────────
   private repeatsCache: { at: number; groups: RepeatGroup[] } | null = null;
-  /** The user's requests that came back in the last 30 days (repeats.ts), computed at most every 10 minutes. */
-  repeats(fresh = false): RepeatGroup[] {
+  /** The user's requests that came back in the last 30 days (repeats.ts); `clean` runs on each whole message first. */
+  private repeatGroups(skills: readonly { name: string; description: string }[], clean?: (s: string) => string): RepeatGroup[] {
     const now = this.now();
-    if (!fresh && this.repeatsCache && now - this.repeatsCache.at < 10 * 60_000) return this.repeatsCache.groups;
-    let groups: RepeatGroup[] = [];
-    try { groups = this.d.userMessages ? repeatedAsks(this.d.userMessages(now - 30 * 86_400_000), this.d.brain.state().skills, now) : []; }
-    catch (e) { log.warn('brain', 'repeated requests not read', { cause: errText(e), hint: 'Andamento shows none until the next read' }); }
+    try { return this.d.userMessages ? repeatedAsks(this.d.userMessages(now - 30 * 86_400_000), skills, now, 30, clean) : []; }
+    catch (e) { log.warn('brain', 'repeated requests not read', { cause: errText(e), hint: 'Andamento shows none until the next read' }); return []; }
+  }
+  /** The same for the tab, read at most every 10 minutes (it reads every chat of the month). */
+  repeats(skills: readonly { name: string; description: string }[]): RepeatGroup[] {
+    const now = this.now();
+    if (this.repeatsCache && now - this.repeatsCache.at < 10 * 60_000) return this.repeatsCache.groups;
+    const groups = this.repeatGroups(skills);
     this.repeatsCache = { at: now, groups };
     return groups;
   }
@@ -627,12 +632,12 @@ export class ResearchService {
    *  since; the user's own changes and the app's layout upgrades are not maintenance), and how many of its cards still
    *  wait for the user. */
   overview(): MaintenanceOverview {
-    const now = this.now(), since = now - 30 * 86_400_000, runs = this.d.runs();
-    const changes = this.d.brain.state().changes.filter(c => !NOT_MAINTENANCE.has(c.job) && c.at >= since).sort((a, b) => b.at - a.at).map(c => {
+    const now = this.now(), since = now - 30 * 86_400_000, runs = this.d.runs(), state = this.d.brain.state();
+    const changes = state.changes.filter(c => !NOT_MAINTENANCE.has(c.job) && c.at >= since).sort((a, b) => b.at - a.at).map(c => {
       const after = runs.filter(r => (r.endedAt ?? r.startedAt) >= c.at);
       const uses = c.kind !== 'skill' || c.action === 'remove' || !after.some(r => r.tags) ? null : skillUse(after).get(c.target)?.uses ?? 0;
       return { changeId: c.id, at: c.at, kind: c.kind, action: c.action, name: c.target, summary: c.summary, reason: c.reason, uses, canRollback: c.canRollback, ...(c.rolledBackAt ? { rolledBackAt: c.rolledBackAt } : {}) };
     });
-    return { at: now, repeats: this.repeats(), changes, waiting: this.cards().length };
+    return { at: now, repeats: this.repeats(state.skills), changes, waiting: this.cards().length };
   }
 }

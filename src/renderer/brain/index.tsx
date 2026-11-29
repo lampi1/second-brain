@@ -40,7 +40,7 @@ export const BRAIN_PAGES: { id: BrainPageId; readonly label: string; key: string
   // Skill and Script are Memoria's Skill tab (ADR 0122, 0263): their ids, keys and links stay and land on it
   // (actions.ts go() → lib/memory-hub.ts); the sidebar does not list them
   // Andamento (ADR 0202, 0379): Manutenzione and Qualità as tabs (components/andamento/), rendered by App.tsx
-  // PageFrame; the old ids and their keys (G Q, G J below in GO_ALIASES) open the matching tab
+  // PageFrame; the old ids and their key (G Q below in GO_ALIASES) open the matching tab
   page('andamento', 'G C'),
   // the brain's scripts (ADR 0076): a Memoria tab; the app's Log, which also holds the brain's changelog since the
   // Changelog page left (ADR 0111), is rendered by App.tsx PageFrame

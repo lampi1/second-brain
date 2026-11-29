@@ -16,7 +16,6 @@ export const maintenance = createStore<{ status: MaintenanceStatus | null; error
 /** Andamento → Manutenzione (null until read) */
 const maintenanceOverview = createStore<{ data: MaintenanceOverview | null; error: string | null }>({ data: null, error: null });
 let started = false;
-let watching = false;
 let doneTimer: ReturnType<typeof setTimeout> | null = null;
 
 export async function refreshMaintenance(): Promise<void> {
@@ -55,14 +54,15 @@ async function refreshOverview(): Promise<void> {
   try { const data = await sb.invoke('maintenance:overview', undefined); maintenanceOverview.set({ data, error: null }); }
   catch (e) { maintenanceOverview.set(s => ({ ...s, error: errText(e) })); }
 }
-/** The tab's data, read when it opens and again when the maintenance, the brain or the cards change. */
+/** The tab's data, read when it opens and, while it is open, again when the maintenance, the brain or the cards change
+ *  (one read for a burst of events: main sends proposals:changed after every brainmodel:changed). */
 export function useMaintenanceOverview() {
   useEffect(() => {
-    if (!watching) {
-      watching = true;
-      for (const ev of ['maintenance:changed', 'brainmodel:changed', 'proposals:changed'] as const) sb.on(ev, () => { void refreshOverview(); });
-    }
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const later = () => { if (timer) clearTimeout(timer); timer = setTimeout(() => { timer = null; void refreshOverview(); }, 400); };
+    const offs = (['maintenance:changed', 'brainmodel:changed', 'proposals:changed'] as const).map(ev => sb.on(ev, later));
     void refreshOverview();
+    return () => { if (timer) clearTimeout(timer); for (const off of offs) off(); };
   }, []);
   return maintenanceOverview.use(s => s);
 }

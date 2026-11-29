@@ -1,7 +1,7 @@
 // End-to-end: the Qualità page in the frozen demo (SB_DEMO=1 SB_DEMO_FREEZE=1) pointed at the synthetic brain of
 // test/fixtures/brain-ui (SB_BRAIN), with the demo's /api/quality (demo.ts demoQuality: turns, held PRs, reopened bugs).
-// Four metrics, each with its source and dates; rows out of the count said on screen; the details open; proposals in
-// one row that opens the Proposte deck in Memoria. Screenshots: test-results/shots/qualita-*.png.
+// Three metrics, each with its source and dates; rows out of the count said on screen; the details open; no proposals
+// row (ADR 0379). Screenshots: test-results/shots/qualita-*.png.
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -27,7 +27,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await app?.close(); });
 
-test('Qualità: three true metrics with source and dates, no rules card (ADR 0248), proposals in one row', async () => {
+test('Qualità: three true metrics with source and dates, no rules card (ADR 0248), no proposals row (ADR 0379)', async () => {
   await goPage(page, 'qualita');
   const p = page.getByTestId('an-panel-qualita');
   await expect(p.getByTestId('bx-q-trovati')).toBeVisible({ timeout: 30000 });
@@ -56,6 +56,5 @@ test('Qualità: three true metrics with source and dates, no rules card (ADR 024
   await expect(caught.getByTestId('bx-q-trovati-days').locator('li').first()).toBeVisible();
   await shot(page, 'qualita-dettagli');
 
-  await p.getByTestId('bx-q-proposte').getByRole('button', { name: 'Decidi in Memoria' }).click();
-  await expect(page.getByTestId('page-memoria')).toBeVisible();
+  await expect(p.getByTestId('bx-q-proposte')).toHaveCount(0);
 });

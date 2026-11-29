@@ -362,6 +362,19 @@ describe('ResearchStore', () => {
     expect(again.lastDone()).toMatchObject({ state: 'done', proposals: 2 });
     expect(again.all().map(p => p.id)).toEqual([b.id]);
   });
+  it('drops the open cards of an older version it cannot carry out: candidate brain, role link, rule (ADR 0379)', () => {
+    const d = tmp();
+    const base = { chatId: null, kind: 'skill', title: 't', adds: 'a', removes: '', why: 'w', evidence: [], sources: [], expected: '', risk: '', state: 'open', at: NOW };
+    fs.writeFileSync(path.join(d, 'maintenance-research.json'), JSON.stringify({ version: 1, runs: [], proposals: [
+      { ...base, id: 'ok', change: { target: 'skill', name: 'a', text: 'x' } },
+      { ...base, id: 'held', candidateId: 'c1', change: { target: 'skill', name: 'b', text: 'x' } },
+      { ...base, id: 'role', change: { target: 'skill', name: 'c', text: 'x', role: 'artisan' } },
+      { ...base, id: 'rule', change: { target: 'rule', text: 'x' } },
+      { ...base, id: 'forget-rule', kind: 'forget', forget: { what: 'rule', name: 'rules/x.md' } },
+      { ...base, id: 'decided', state: 'approved', decidedAt: NOW, candidateId: 'c1', change: { target: 'skill', name: 'd', text: 'x' } },
+    ] }));
+    expect(new ResearchStore(d, () => NOW).all().map(p => p.id)).toEqual(['ok', 'decided']);
+  });
 });
 
 // ADR 0257 (Davide, 2026-11-10): skill changes come only from the maintenance, which reads every chat and work thread

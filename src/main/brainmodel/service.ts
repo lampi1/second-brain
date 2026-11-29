@@ -25,7 +25,7 @@ import { timedStep } from '../perf';
 import { readNoise, scanLogs, writeNoise } from './log-scan';
 import { landsInsideBrain, readRules, readSkills, readSmall, type SkillDir } from './model';
 import type { ResearchProposal } from '../../shared/maintenance-research';
-import { NAME_RE, parseMd, setBody } from '../../shared/skillmd';
+import { NAME_RE, field, parseMd, setBody } from '../../shared/skillmd';
 import { checkPermissionText } from '../agents/tool-policy';
 import { canUndoMemoryTidy, readMemoryRecords, tidyMemory, undoMemoryTidy } from '../rules/memory-records';
 import { queueMemoryInvalidation } from '../rules/memory-invalidations';
@@ -395,7 +395,13 @@ export class BrainModelService {
     if (!have && !landsInsideBrain(root, file)) throw new Error('La cartella delle skill del brain è un collegamento fuori dal brain: la manutenzione non ci scrive.');
     const before = have ? readSmall(file) : null;
     if (have && before === null) throw new Error('Skill non leggibile.');
-    const next = before !== null ? setBody(before, appendUnder(parseMd(before).body, 'Dalla manutenzione', text)) : skillText(name, oneLine(p.title, 300), text);
+    // a new skill written whole (frontmatter included, as the research tool asks): its own description, one header only;
+    // lines for an existing skill go under «Dalla manutenzione» (a frontmatter in them is dropped)
+    const own = text.startsWith('---') ? parseMd(text) : null;
+    const lines = own?.front ? own.body.trim() : text;
+    if (!lines) throw new Error('Testo della modifica vuoto o troppo lungo.');
+    const next = before !== null ? setBody(before, appendUnder(parseMd(before).body, 'Dalla manutenzione', lines))
+      : skillText(name, oneLine((own?.front && field(own, 'description')) || p.title, 1000), lines);
     // «riuscito se…» goes with the change: checked a week later (checkOutcomes)
     const c = this.log.apply({ job: 'research', kind: 'skill', action: have ? 'update' : 'create', target: name, summary: `${have ? 'Skill aggiornata' : 'Nuova skill'} «${name}»: ${oneLine(p.title, 100)}`, reason: why, evidence, ...(p.success ? { success: p.success } : {}) }, [{ file, text: next }]);
     if (!c) throw new Error('Niente da cambiare.');

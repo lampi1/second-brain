@@ -1,4 +1,4 @@
-// IPC handlers, App: info and usage (and the usage counter, ADR 0202), the folder pickers and the file viewer, CLI status, «Aggiorna» (source, update),
+// IPC handlers, App: info and usage, the folder pickers and the file viewer, CLI status, «Aggiorna» (source, update),
 // setup and profile, the global layer, the Task page, search, the Log. Registered by src/main/index.ts
 // with every other group (Handlers in ipc.ts keeps the set complete); each channel's shape is in
 // src/shared/contract/*.ts.

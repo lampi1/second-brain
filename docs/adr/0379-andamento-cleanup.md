@@ -31,8 +31,10 @@ works, was one among them.
    - the last maintenance, its cost and the skills it made; «Avvia manutenzione», or while it works what it spent and
      «Ferma»;
    - **«Richieste che ripeti»** (`brainmodel/repeats.ts`, zero tokens): the user's own messages of the last 30 days
-     grouped by shared words (at least 3 messages on 2 days), each group with examples and the skill whose name and
-     description share most of its words, or «nessuna skill»;
+     grouped by shared words (at least 3 messages on 2 local days), each group with examples and the skill whose name
+     and description share most of its words, or «nessuna skill». Only what the user typed: no relay, no app note («[…»), no
+     app plan line, no chat the app, the Orchestrator or a parent started (a replay, a delegation). The research pack
+     gets them scrubbed whole, before they are cut; the tab reads them at most every 10 minutes and only while open;
    - **«Cosa ha cambiato»**: every change the maintenance made in 30 days (not the user's own, not the app's migration
      or upgrade), a skill with its uses since (runs that loaded it), each with «Annulla» (the change log's rollback).
      This is the one place where the maintenance's work is taken back;
@@ -61,5 +63,10 @@ works, was one among them.
   and app_guide were cleaned with it; a scan of i18n keys and of files nothing imports found nothing new.
 - Old links and keys still land on a tab. A change made by the maintenance is undone only from Manutenzione (or its
   card, while it is on the deck); a memory change also from Memoria → Diario.
+- Open cards of the older maintenance that this one cannot carry out (held for the candidate brain, tied to a role, a
+  rule change or a rule to forget) are dropped when its file is read; decided ones stay as history. A new skill the
+  research writes whole keeps its own frontmatter (one header, its own description).
+- The top bar's «Tutte (N)» opens the day's whole cost list in place (it opened Costi).
 - Not tried on the owner's PC yet: the repeated requests come from his real chats and their grouping is lexical, so
-  near-synonyms stay apart.
+  near-synonyms stay apart; an agent's mail rebuilt from an engine transcript after a restart may carry no `from` and
+  count as the user's.

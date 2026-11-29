@@ -8,7 +8,7 @@ import { useRef, useState } from 'react';
 import type { ChatSummary, Harness, HarnessUsage, HarnessUsageWindow, Usage } from '@shared/contract';
 import { formatCost, until } from '../lib/format';
 import { costRows, liveTotal } from '../lib/live-costs';
-import { go, focusChat } from '../actions';
+import { focusChat } from '../actions';
 import { LiveCostList } from './LiveCosts';
 import { useNow } from '../lib/clock';
 import { refreshUsage, useApp } from '../store/store';
@@ -223,6 +223,8 @@ function Details({
   onTogglePin: (h: Harness) => void; chats: ChatSummary[]; now: number; close: () => void;
 }) {
   const [refreshing, setRefreshing] = useState(false);
+  /** «Tutte (N)» opens the whole list here (there is no costs page since ADR 0379) */
+  const [allChats, setAllChats] = useState(false);
   const total = liveTotal(usage, chats);
   const rows = costRows(usage, chats);
   const onRefresh = () => {
@@ -272,8 +274,8 @@ function Details({
       </section>
       <section className="ub-sec" data-testid="usage-pop-chats">
         <div className="ub-sec-head"><span>{auditText('audit.UsageBar.todaySChatsMostExpensiveFirst')}</span><small>{auditText('audit.UsageBar.live')}</small></div>
-        <LiveCostList rows={rows} limit={POP_ROWS} testid="usage-pop-list" unpricedModels={usage?.cursorUnpriced?.models}
-          onOpen={id => { close(); focusChat(id); }} onMore={() => { close(); go({ page: 'andamento', arg: 'costi/1' }); }} />
+        <LiveCostList rows={rows} limit={allChats ? undefined : POP_ROWS} testid="usage-pop-list" unpricedModels={usage?.cursorUnpriced?.models}
+          onOpen={id => { close(); focusChat(id); }} onMore={() => setAllChats(true)} />
       </section>
     </div>
   );

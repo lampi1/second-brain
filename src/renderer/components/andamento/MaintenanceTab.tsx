@@ -19,7 +19,8 @@ import { toast } from '../../store/ui';
 import { IconSparkle } from '../Icons';
 
 const usd = (n: number) => `${n.toFixed(2)} $`;
-const day = (ms: number) => fmt.day(new Date(ms).toISOString().slice(0, 10));
+/** the local day (not UTC's) as fmt.day reads it */
+const day = (ms: number) => { const d = new Date(ms); return fmt.day(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); };
 /** a research ends within two hours of its start (research.ts RESEARCH_MAX_MS): its skills are the ones made then */
 const RESEARCH_SPAN = 2 * 60 * 60_000;
 
@@ -42,7 +43,7 @@ function Hero({ changes }: { changes: readonly MaintenanceChange[] }) {
 }
 
 function Repeat({ g }: { g: RepeatGroup }) {
-  const others = g.examples.filter(e => e.text !== g.label).slice(0, 2);
+  const others = g.examples.slice(0, 2);
   return <li className="mt-row" data-testid="mt-repeat">
     <div className="mt-row-main">
       <b className="mt-quote">«{g.label}»</b>

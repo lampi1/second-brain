@@ -593,6 +593,14 @@ describe('applyResearch (ADR 0132)', () => {
     w.service.rollback(id2); w.service.rollback(id);
     expect(fs.existsSync(file)).toBe(false);
   });
+  it('a new skill written whole keeps one header, with its own description (ADR 0379)', () => {
+    const w = world();
+    w.service.applyResearch(card({ change: { target: 'skill', name: 'stato-routine', text: '---\nname: stato-routine\ndescription: Come sta la routine notturna, quando l\'utente lo chiede.\n---\n\n1. Leggi l\'ultimo run.' } }));
+    const text = fs.readFileSync(path.join(w.brain, '.agents/skills/stato-routine/SKILL.md'), 'utf8');
+    expect(text.match(/^---$/gm)).toHaveLength(2);
+    expect(text).toContain('description: Come sta la routine notturna');
+    expect(text).toContain('1. Leggi l\'ultimo run.');
+  });
   it('the maintenance changes only skills: a rule, a line of an always-loaded file and a forget of a rule are refused', () => {
     const w = world();
     expect(() => w.service.applyResearch(card({ kind: 'rule' as never, change: { target: 'rule', text: 'x' } as never }))).toThrow(/solo skill/);

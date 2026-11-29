@@ -40,7 +40,7 @@ export interface ResearchForget {
   uses?: number;
 }
 
-/** The GitHub issue an app idea or bug becomes, already written. */
+/** The GitHub issue an app bug from the logs becomes, already written. */
 export interface ResearchIssue {
   /** Exact destination; null means the brain/project has no verified issue repository. Never infer it from the app. */
   repo?: string | null;

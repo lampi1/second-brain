@@ -61,7 +61,7 @@ function TabContent({ tab }: { tab: TrendTab }) {
 export function AndamentoPage() {
   const arg = ui.use(s => s.pageArg);
   const { tab } = useMemo(() => parseTrendArg(arg), [arg]);
-  // a tab change is a place of its own (back / forward, links, the usage counter)
+  // a tab change is a place of its own (back / forward, links)
   const onTab = (next: TrendTab) => { if (next !== tab) go({ page: 'andamento', arg: trendArg(next) }); };
   // a new tab starts from its top, the sticky head still on screen
   const scroller = useRef<HTMLDivElement>(null);

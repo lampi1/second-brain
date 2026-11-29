@@ -157,8 +157,8 @@ layer classes in `chats/manager-*.ts` under `chats/manager.ts` (layout: `docs/ag
   (`main/log-digest.ts`, 90 days: per day levels, warn/error groups, stalls, interface errors, journal kinds; written
   for each finished day before its raw files may go). The page's uncaught errors, unhandled rejections and the render
   errors of each page's `ErrorBoundary` («Questa pagina ha avuto un errore», «Ricarica la pagina») reach the log as
-  scope `renderer` through `log:renderer` (`main/renderer-errors.ts`, rate-limited). The maintenance pack reads the
-  period since the previous pass from them (sections journal, perf, ui-errors, digest; `brainmodel/research-pack-logs.ts`).
+  scope `renderer` through `log:renderer` (`main/renderer-errors.ts`, rate-limited). The maintenance's free log step reads them
+  for new error groups (`brainmodel/log-scan.ts`); its research reads the chats, not the logs (ADR 0379).
 - Every record has an `id`; owner fields can be added for the team horizon (`VISION.md`) without breaking shapes.
 
 ## Instances and processes
