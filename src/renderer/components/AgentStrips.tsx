@@ -5,8 +5,9 @@
 // chat it delegated under it as an indented strip joined by a thin tree line, the ones that need someone first; a chat
 // with no team is a strip alone. A finished unit is one still line. The people are today's (AgentSprite.tsx), on no
 // stage. A click on a strip opens its chat in place of the page: only that chat, its views (Chat · Affiancati · Browser,
-// ADR 0287) in its head, and above it the team as tabs (the chat that delegated and every chat under it) with
-// «← Grindhouse» to go back; a delegated chat opens as its card (DelegationCard.tsx). The Orchestrator stays beside it.
+// ADR 0287) in its head, and above it one thin bar (ADR 0375): ‹ › back and forward like a browser (the mouse's side
+// buttons too) and the path «Grindhouse / the chats above / this one»; a delegated chat opens whole like any chat, one
+// scroll, no card around it. The Orchestrator stays beside it.
 // There is no drag and no saved order (SPEC 10-11); F11 still takes a chat to full screen (FullScreen.tsx). A browser
 // without a strip is a row of its own after the sections; a root chat the app started or resumed by itself says so
 // above its strip (Origin, ADR 0102).
@@ -19,7 +20,7 @@ import { sameRecord } from '../lib/memo';
 import { schedule } from '../lib/viewports';
 import { app, useApp } from '../store/store';
 import { leaveGhost } from '../lib/leave-ghost';
-import { sameList, showsWork } from '../store/state';
+import { sameList } from '../store/state';
 import { useHandoffTabs } from '../store/handoffs';
 import { setPrefs, ui } from '../store/ui';
 import { t as tr, locale } from '../i18n';
@@ -27,22 +28,18 @@ import { ChatTile } from './ChatTile';
 import { BrowserTile } from './BrowserTile';
 import { ChildStrips } from './ChildStrips';
 import { DelegationCard } from './DelegationCard';
-import { AgentAvatar } from './AgentAvatar';
-import { IconArrowLeft } from './Icons';
-import { childState, type ChildState } from '../lib/chat-tree';
+import { IconChevronLeft, IconChevronRight } from './Icons';
+import { childState } from '../lib/chat-tree';
 import { grindSections, holdStatuses, kidCount, kidStatus, rootStatus, visualOrder, type GrindKid, type GrindStatus } from '../lib/grind-groups';
 import { useDayStart } from '../lib/clock';
-import { LINE } from './DelegationCard';
 import type { StripRow } from './ChatTile';
 import { setChatExpanded } from '../store/ui';
-import { go } from '../actions';
+import { back, forward, go, noteOpenChat } from '../actions';
 import { GrindhouseEmpty } from './MorningBlock';
 import '../styles/alive.css';
 import '../styles/agent-strips.css';
 
 const equalTiles = (a: TileRef[], b: TileRef[]) => a === b || sameList(a.map(tileKey), b.map(tileKey));
-/** The dot's tone of a delegated chat's state (the same tints as its thread line). */
-const kidTone = (state: ChildState): string => LINE[state];
 
 export function AgentStrips() {
   const ready = useApp(s => s.ready);
@@ -97,6 +94,8 @@ export function AgentStrips() {
   // the chat on screen: the one opened last, else any open one (one at a time; the others stay as they were)
   const open = shown.filter(t => t.kind === 'chat' && expansion[t.id] === true).map(t => t.id);
   const openId = opened && open.includes(opened) ? opened : open[0];
+  // the chat on screen is a place of the back/forward history (ADR 0375: the mouse's side buttons, Alt+←/→)
+  useEffect(() => { if (ready) noteOpenChat(openId ?? null); }, [ready, openId]);
   // a browser on the page: under the strip of the chat that owns it (a hand-off waiting for the user), else a row of its
   // own after the sections (the user's, the Orchestrator's, one whose chat is not on the page)
   const tabsOf = new Map<string, TileRef[]>();
@@ -115,13 +114,16 @@ export function AgentStrips() {
     while (nodes.get(root)?.parentId && nodes.has(nodes.get(root)!.parentId!)) root = nodes.get(root)!.parentId!;
     const team = tree.filter(n => n.id === root || isUnder(n, root, nodes)).map(n => n.id);
     const lead = shown.find(t => t.kind === 'chat' && t.id === openId)!;
-    const depth = nodes.get(openId)?.depth ?? 0;
+    // the path from the root down to the open chat
+    const path: string[] = [];
+    for (let id: string | undefined = openId; id && nodes.has(id); id = nodes.get(id)!.parentId ?? undefined) path.unshift(id);
     // back to the workshop: every open chat of the team folds (their drafts and transcripts stay mounted elsewhere)
-    const back = () => { for (const id of new Set([...team, ...open])) if (expansion[id] === true) setChatExpanded(id, false); };
+    const toStrips = () => { for (const id of new Set([...team, ...open])) if (expansion[id] === true) setChatExpanded(id, false); };
+    // the chat whole, as the Orchestrator beside it (ADR 0375): any depth opens as its own chat, one scroll
     return <div ref={openRef} className="agent-strips bench-open" data-testid="view-agents" data-open={openId}>
-      <TeamTabs team={team} openId={openId} onBack={back} />
+      <ChatNav path={path} openId={openId} onBack={toStrips} />
       <ChildStrips chatId={openId} />
-      <div className="bench-open-chat">{depth > 0 ? <DelegationCard chatId={openId} /> : pane(lead, undefined, 1)}</div>
+      <div className="bench-open-chat">{lead ? pane(lead, undefined, 1) : <DelegationCard chatId={openId} />}</div>
     </div>;
   }
   // a strip with the hand-off tab that hangs under it
@@ -200,20 +202,22 @@ function isUnder(n: TreeNode, root: string, nodes: ReadonlyMap<string, TreeNode>
 
 /** The open chat's bar: back to the workshop, then the team as tabs (only when there is a team): the chat that delegated
  *  and every chat under it, each with its state dot, its face, its name and what it does now. */
-function TeamTabs({ team, openId, onBack }: { team: readonly string[]; openId: string; onBack: () => void }) {
-  const chats = useApp(s => team.map(id => s.chats[id]), sameList);
-  return <div className="bench-bar">
-    <button type="button" className="bench-back" onClick={onBack} data-testid="bench-back"><IconArrowLeft size={13} />{tr('product.benchBack')}</button>
-    {team.length > 1 && <div className="bench-tabs" role="tablist" aria-label={tr('product.benchTeam')}>
-      {chats.map((c, i) => {
-        if (!c) return null;
-        const name = c.agent?.name || c.title, tone = i === 0 ? (c.state === 'waiting' ? 'wait' : c.state === 'error' ? 'err' : showsWork(c) ? 'run' : 'off') : kidTone(childState(c));
-        return <button key={c.id} type="button" role="tab" aria-selected={c.id === openId} className={`bench-tab${c.id === openId ? ' on' : ''}`} data-testid={`bench-tab-${c.id}`} onClick={() => setChatExpanded(c.id, true)}>
-          <span className={`bench-dot tone-${tone}`} aria-hidden="true" /><AgentAvatar avatar={c.agent?.avatar} name={name} size={16} /><b>{name}</b>{c.id === openId && <span>{i === 0 ? c.title : c.delegation?.goal || c.title}</span>}
-        </button>;
-      })}
-    </div>}
-  </div>;
+/** The open chat's bar (ADR 0375, the owner's pick 3A): ‹ › go back and forward like a browser (the mouse's side
+ *  buttons and Alt+←/→ too, actions.ts back/forward), then the path to the chat: «Grindhouse» (back to the strips), each
+ *  chat above it (a click opens it), the chat itself. No tabs of the whole team: the chat is shown whole. */
+function ChatNav({ path, openId, onBack }: { path: readonly string[]; openId: string; onBack: () => void }) {
+  const chats = useApp(s => path.map(id => s.chats[id]), sameList);
+  const canBack = ui.use(s => s.hist > 0), canFwd = ui.use(s => s.hist < s.history.length - 1);
+  return <nav className="bench-bar" aria-label={tr('product.benchPath')} data-testid="bench-nav">
+    <button type="button" className="bench-nav-btn" onClick={back} disabled={!canBack} aria-label={tr('product.navBack')} data-tip={`${tr('product.navBack')}|Alt+←`} data-testid="bench-nav-back"><IconChevronLeft size={15} /></button>
+    <button type="button" className="bench-nav-btn" onClick={forward} disabled={!canFwd} aria-label={tr('product.navForward')} data-tip={`${tr('product.navForward')}|Alt+→`} data-testid="bench-nav-forward"><IconChevronRight size={15} /></button>
+    <ol className="bench-crumbs">
+      <li><button type="button" className="bench-crumb" onClick={onBack} data-testid="bench-back">{tr('product.benchBack')}</button></li>
+      {chats.map(c => c && <li key={c.id}>{c.id === openId
+        ? <span className="bench-crumb is-here" aria-current="page" title={c.title}>{c.title}</span>
+        : <button type="button" className="bench-crumb" onClick={() => setChatExpanded(c.id, true)} title={c.title} data-testid={`bench-tab-${c.id}`}>{c.title}</button>}</li>)}
+    </ol>
+  </nav>;
 }
 
 /** One stable ref per chat row: when the row leaves because the app closed its chat by itself, a copy of it fades and

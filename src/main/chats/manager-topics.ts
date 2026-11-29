@@ -142,6 +142,20 @@ export abstract class ManagerTopics extends ManagerContinuity {
     return topics.list(r.s.id);
   }
 
+  /** A topic got its clear name (ADR 0375, OrchestratorTopicService.applyName): the open Orchestrator's items and its
+   *  turn under the old label take the new one. Returns the Orchestrator's id (null = none open). */
+  renameTopicItems(from: string, to: string): string | null {
+    const r = this.openOrchestrator();
+    if (!r) return null;
+    for (const it of [...r.items]) if ('topic' in it && it.topic && sameTopic(it.topic, from)) this.retag(r, it, to);
+    if (r.turnTopic && sameTopic(r.turnTopic, from)) r.turnTopic = to;
+    if (r.topicMove && sameTopic(r.topicMove.topic, from)) r.topicMove = { ...r.topicMove, topic: to };
+    return r.s.id;
+  }
+
+  /** The open Orchestrator's id (null = none). */
+  orchestratorId(): string | null { return this.openOrchestrator()?.s.id ?? null; }
+
   private retag(r: Rec, item: ChatItem, topic: string, by?: 'user' | 'model'): void {
     const next = item.kind === 'user' ? { ...item, topic, ...(by ? { topicBy: by } : {}) } : { ...item, topic } as ChatItem;
     const i = r.items.indexOf(item);

@@ -1,7 +1,7 @@
 # ADR 0367 · The Orchestrator column: thin rows, short cards, «Stai aspettando», the estimate as metadata, and a credentials card the model never reads
 
-Date: 2026-11-27 · Status: accepted (owner, restyle of 2026-11-27, mockup `restyle-2026-11-27/nuova-ui.html`, issue #491) ·
-Amends: [0012](0012-login-handoff.md) (the clipboard gets its earlier text back), [0087](0087-quick-path-and-task-estimates.md) (where the
+Date: 2026-11-27 · Status: accepted (owner, restyle of 2026-11-27, mockup `restyle-2026-11-27/nuova-ui.html`, issue #491);
+partly superseded by ADR 0375 (the estimate chip under the bubble, the «Stai aspettando» row) · Amends: [0012](0012-login-handoff.md) (the clipboard gets its earlier text back), [0087](0087-quick-path-and-task-estimates.md) (where the
 estimate lives), #351 (the folded result card). A rule-2 exception (`docs/agents/rules.md` §2).
 
 ## Context

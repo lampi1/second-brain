@@ -1,5 +1,6 @@
-// The Orchestrator's topics at run time (ADR 0369): the rules (orchestrator-topics.ts) on each of the user's messages,
-// the lightest model only when they are not sure (never in the way of the turn: the message goes at once with the
+// The Orchestrator's topics at run time (ADR 0369, 0375): the rules (orchestrator-topics.ts) on each of the user's
+// messages, the lightest model when they are not sure and to name every new topic clearly (never the message's first
+// words; old ones named once at start, nameOld) (never in the way of the turn: the message goes at once with the
 // rules' choice, and the model's later answer moves it), the topic of the chats' news and results, the user's own move
 // of a message, and the list the renderer shows ('orchestrator:topics', 'orchestrator:topicsChanged'). Holds no chat
 // state: the chat manager gives it what it reads (chats/manager.ts, manager-core.ts addItem). Unit tests:
@@ -7,7 +8,7 @@
 import type { ChatItem, OrchestratorTopics, TopicSource } from '../../shared/contract';
 import { cleanTopic, sameTopic } from '../../shared/orchestrator-topics';
 import { errText, log } from '../log';
-import { assignTopic, classifyPrompt, readClassified, replyQuote, topicOfChat, type TopicAssignment, type TopicChat, type TopicWorld } from './orchestrator-topics';
+import { assignTopic, classifyPrompt, namePrompt, readClassified, readName, replyQuote, topicOfChat, type TopicAssignment, type TopicChat, type TopicWorld } from './orchestrator-topics';
 import type { OrchestratorTopicStore } from './orchestrator-topic-store';
 
 /** The lightest model's one-line answer to a prompt (agents/oneshot.ts light run), null when none could answer. */
@@ -23,11 +24,47 @@ export interface TopicServiceDeps {
 
 export class OrchestratorTopicService {
   private classify: TopicClassifier | undefined;
+  private renamed: ((from: string, to: string) => void) | undefined;
+  private naming = false;
   private readonly now: () => number;
   constructor(private readonly d: TopicServiceDeps) { this.classify = d.classify; this.now = d.now ?? Date.now; }
 
   /** The lightest model, once the one-shot service exists (wiring.ts). */
   setClassifier(fn: TopicClassifier | undefined): void { this.classify = fn; }
+
+  /** Who re-tags the items of a renamed topic (the chat manager, ManagerTopics.renameTopicItems). */
+  setRenamed(fn: ((from: string, to: string) => void) | undefined): void { this.renamed = fn; }
+
+  /** A topic gets its clear name: the store moves it (two topics with one name become one), the items follow. */
+  private applyName(chatId: string | null, from: string, to: string): string | null {
+    const label = this.d.store.rename(from, to);
+    if (!label) return null;
+    if (label !== from) { try { this.renamed?.(from, label); } catch (e) { log.warn('chats', 'renamed topic not shown', { cause: errText(e), hint: 'the items keep the old label until the Orchestrator is opened again' }); } }
+    this.changed(chatId);
+    return label;
+  }
+
+  /** The open topics the app named from their first words before ADR 0375 get a clear name from the lightest model,
+   *  a few at a time, once (a named topic is never renamed by the app). Never in tests: the classifier is unset there. */
+  async nameOld(chatId: string | null, max = 8): Promise<number> {
+    if (!this.classify || this.naming) return 0;
+    this.naming = true;
+    let n = 0;
+    try {
+      for (const t of this.d.store.unnamed(max)) {
+        const { system, prompt } = namePrompt(t.label, t.gist);
+        let answer: string | null = null;
+        try { answer = await this.classify(system, prompt); } catch (e) { log.warn('chats', 'topic not named', { cause: errText(e), hint: 'it keeps its label; the next start tries again' }); break; }
+        const name = answer ? readName(answer) : null;
+        if (name && this.applyName(chatId, t.label, name)) n++;
+      }
+    } finally { this.naming = false; }
+    if (n) log.info('chats', 'old topics named', { data: { n } });
+    return n;
+  }
+
+  /** The label a topic has now (a rename may have come while its message was on its way). */
+  current(label: string): string { return this.d.store.current(label); }
 
   list(chatId: string | null): OrchestratorTopics { return { chatId, topics: this.d.store.list() }; }
   changed(chatId: string | null): void { try { this.d.emit?.(this.list(chatId)); } catch { /* the renderer reads them again on its next open */ } }
@@ -51,15 +88,18 @@ export class OrchestratorTopicService {
     const a = assignTopic(text, w);
     const words = replyQuote(text)?.body ?? text;
     // a new subject the rules named is the app's guess (dropped if its message moves away); his own tag is his
+    // a topic this message opens (not one the rules' label happened to match): only such a one is named after it
+    const fresh = a.by === 'new' && !this.d.store.has(a.topic);
     const label = this.d.store.touch(a.topic, at, words, a.by === 'new' ? 'provisional' : a.by === 'tag' ? 'user' : undefined);
     this.d.store.mark(text, at, label, a.by, id, true);
     const out = { ...a, topic: label };
     this.changed(chatId);
-    if (!a.sure && a.candidates.length && this.classify && moved) void this.refine(chatId, text, at, out, moved, id);
+    // a new topic always gets its name from the lightest model (ADR 0375); an unsure choice its pick among the open ones
+    if (this.classify && moved && (a.by === 'new' || (!a.sure && a.candidates.length))) void this.refine(chatId, text, at, out, moved, id, fresh);
     return out;
   }
 
-  private async refine(chatId: string, text: string, at: number, a: TopicAssignment, moved: (topic: string) => void, id?: string): Promise<void> {
+  private async refine(chatId: string, text: string, at: number, a: TopicAssignment, moved: (topic: string) => void, id?: string, fresh = false): Promise<void> {
     const topics = this.d.store.list();
     const rows = a.candidates.map(label => ({ label, ...(topics.find(t => sameTopic(t.label, label))?.gist ? { gist: topics.find(t => sameTopic(t.label, label))!.gist! } : {}) }));
     const { system, prompt } = classifyPrompt(replyQuote(text)?.body ?? text, rows);
@@ -70,12 +110,15 @@ export class OrchestratorTopicService {
     }
     const pick = answer ? readClassified(answer, a.candidates) : null;
     log.info('chats', 'topic chosen by the light model', { data: { by: a.by, sure: false, picked: pick ? (pick.isNew ? 'new' : 'existing') : 'none', moved: !!pick && !sameTopic(pick.topic, a.topic) } });
-    if (!pick || sameTopic(pick.topic, a.topic)) return;
+    if (!pick) return;
     // the user moved it meanwhile: his choice stays
     if (this.d.store.recall(text, at, id)?.by === 'user') return;
-    // a new label the model invented for a message the rules already put in a new topic: keep the rules' words
-    if (pick.isNew && a.by === 'new') return;
+    // a new subject: the topic the rules opened from the message's first words takes the model's name (ADR 0375); a
+    // name that is already another topic makes them one
+    if (pick.isNew && fresh) { this.applyName(chatId, a.topic, pick.topic); return; }
+    if (sameTopic(pick.topic, a.topic)) return;
     const label = this.d.store.touch(pick.topic, at, undefined, pick.isNew ? 'provisional' : undefined);
+    if (pick.isNew) this.d.store.rename(label, label);
     this.d.store.mark(text, at, label, 'model', id);
     // the rules' provisional topic holds nothing else: never left as an empty open topic
     this.d.store.dropIfEmpty(a.topic);

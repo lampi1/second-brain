@@ -802,14 +802,24 @@ button.lc-row:focus-visible { outline: 2px solid var(--focus); outline-offset: 1
 .orch-search-count { flex: none; font: 500 11px var(--mono); color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .orch-search-clear { width: 20px; height: 20px; border: 0; border-radius: var(--r-s); background: none; color: var(--text-3); display: grid; place-items: center; cursor: pointer; }
 .orch-search-clear:hover { background: var(--surface-3); color: var(--text); }
-.orch-topics { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 4px; scrollbar-width: none; }
+.orch-topicbar { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.orch-topics { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 4px; scrollbar-width: none; scroll-behavior: smooth; }
 .orch-topics::-webkit-scrollbar { display: none; }
+/* more tabs beyond an edge: that edge fades, so the row reads as one that scrolls (the wheel scrolls it sideways) */
+.orch-topicbar.fade-r .orch-topics { mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+.orch-topicbar.fade-l .orch-topics { mask-image: linear-gradient(90deg, transparent, #000 36px); }
+.orch-topicbar.fade-l.fade-r .orch-topics { mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
 .orch-topic-pill {
-  flex: none; height: 22px; padding: 0 8px; border-radius: var(--r-s); border: 1px solid transparent; background: none;
-  color: var(--text-3); font: 500 11.5px var(--font); cursor: pointer; transition: background-color var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast);
+  flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; max-width: 260px; padding: 0 10px; border-radius: var(--r-m); border: 1px solid var(--border-2); background: var(--surface);
+  color: var(--text-2); font: 500 12px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: background-color var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast);
 }
 .orch-topic-pill:hover { color: var(--text); background: var(--surface-2); }
-.orch-topic-pill.on { background: var(--violet-bg); border-color: color-mix(in srgb, var(--violet) 40%, transparent); color: var(--violet); font-weight: 600; }
+.orch-topic-pill.on { background: var(--violet-bg); border-color: color-mix(in srgb, var(--violet) 45%, transparent); color: var(--text); font-weight: 600; }
+.orch-topic-more { flex: none; height: 24px; padding: 0 8px; border: 1px dashed var(--border-3); border-radius: var(--r-m); background: none; color: var(--text-3); font: 500 12px var(--font); white-space: nowrap; cursor: pointer; }
+.orch-topic-more:hover, .orch-topic-more[aria-expanded="true"] { color: var(--text); background: var(--surface-2); }
+.orch-topic-row { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; }
+.orch-topic-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.orch-topic-ago { flex: none; color: var(--text-3); font-size: 11px; }
 .queued { display: flex; flex-wrap: wrap; gap: 4px; }
 .queued-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 26px; padding: 0 3px 0 8px; border-radius: var(--r-m); background: var(--surface-2); border: 1px dashed var(--border-3); font-size: 12px; }
 .queued-k { color: var(--accent); font-weight: 600; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; flex: none; }

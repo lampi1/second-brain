@@ -1,6 +1,6 @@
 # ADR 0369 · The app gives each Orchestrator message its topic, and a fresh context starts from that topic
 
-Date: 2026-11-27 · Status: accepted (owner's proposal 3, «Orchestrator veloce») · Amends: the Orchestrator's role rules
+Date: 2026-11-27 · Status: accepted (owner's proposal 3, «Orchestrator veloce») · Amended by: ADR 0375 (topics named by the light model) · Amends: the Orchestrator's role rules
 (`src/main/agents/orchestrator-role.ts`: the `[Topic]` prefix line is gone), ADR 0031 (a rollover is one more kind of
 invisible continuation, with the same divider)
 

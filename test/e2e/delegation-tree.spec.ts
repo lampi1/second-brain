@@ -106,24 +106,24 @@ test('a Strategist launches a Scout and a Sentinel: indented children, results b
     await page.mouse.move(2, 2);
     await shot(page, 'delegation-tree-dark');
 
-    // a click on its title opens the child's chat, writable, with the whole result and the team as tabs
+    // a click on its title opens the child's chat whole, writable, under a path of the chats above it (ADR 0375)
     await row.click();
     await expect(page.getByTestId(`chat-input-${scout.id}`)).toBeVisible();
-    await expect(page.getByTestId(`delegation-res-${scout.id}`)).toContainText('Trovati 3 errori nel servizio ordini');
-    await expect(page.getByTestId(`delegation-card-${scout.id}`)).toContainText('esito inviato a Strategist');
     await expect(page.getByTestId(`bench-tab-${parent.id}`)).toBeVisible();
-    await page.getByTestId(`bench-tab-${sentinelChat.id}`).click();
-    await expect(page.getByTestId(`chat-input-${sentinelChat.id}`)).toBeVisible();
+    await page.mouse.move(2, 2);
+    await shot(page, 'delegation-open-chat');
+    await page.getByTestId(`bench-tab-${parent.id}`).click();
+    await expect(page.getByTestId(`chat-input-${parent.id}`)).toBeVisible();
+    // back and forward go through the chats opened
+    await page.getByTestId('bench-nav-back').click();
+    await expect(page.getByTestId(`chat-input-${scout.id}`)).toBeVisible();
+    await page.getByTestId('bench-nav-forward').click();
+    await expect(page.getByTestId(`chat-input-${parent.id}`)).toBeVisible();
     await page.getByTestId('bench-back').click();
     await expect(team).toBeVisible();
     // a row of the sidebar tree opens that chat too
     await page.getByTestId(`nav-tree-${sentinelChat.id}`).locator('.tn-main').click();
     await expect(page.getByTestId(`chat-input-${sentinelChat.id}`)).toBeVisible();
-    // "Vai alla chat" opens it in focus mode
-    await page.getByTestId(`delegation-open-${sentinelChat.id}`).click();
-    await expect(page.getByTestId('maximized')).toBeVisible();
-    await expect(page.getByTestId('maximized').getByTestId(`chat-input-${sentinelChat.id}`)).toBeVisible();
-    await page.getByTestId('focus-exit').click();
     await page.getByTestId('bench-back').click(); // back to the benches
 
     // folding the parent in the sidebar hides its children there; the Grindhouse keeps its helpers

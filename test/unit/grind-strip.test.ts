@@ -88,10 +88,11 @@ describe('GrindInfoView', () => {
 
 describe('PlanDots', () => {
   const plan = (phase: StrategyPlan['phase'], states: string[]) => ({ phase, at: 0, clarified: [], steps: states.map((state, i) => ({ id: `s${i}`, title: `t${i}`, role: 'artisan', state })) }) as unknown as StrategyPlan;
-  it('draws one dot per step by its state and «done/total»', () => {
+  it('draws one segment per step by its state, the percentage done and «done/total» (ADR 0375)', () => {
     const html = renderToStaticMarkup(createElement(PlanDots, { id: 'p', plan: plan('running', ['done', 'done', 'now', 'blocked', 'todo']) }));
     expect(html.match(/<i class="is-[a-z]+"><\/i>/g)).toEqual(['<i class="is-done"></i>', '<i class="is-done"></i>', '<i class="is-now"></i>', '<i class="is-blocked"></i>', '<i class="is-todo"></i>']);
     expect(html).toContain('<small data-testid="plan-percent-p" aria-hidden="true">2/5</small>');
+    expect(html).toContain('<b class="gs-pct" data-testid="plan-pct-p" aria-hidden="true">40%</b>');
     expect(html).toContain('aria-label="2 di 5 passaggi conclusi"');
   });
   it('says a blocked outcome over a partial one, nothing when the steps go as planned', () => {

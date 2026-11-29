@@ -46,12 +46,10 @@ describe('the plans button on the Orchestrator', () => {
     const head = html.slice(0, menu);
     expect(head).toContain('data-testid="orchestrator-plans"');
   });
-  it('shows «Stai aspettando» under the topics only for chats the user waits for (ADR 0367)', () => {
-    expect(render()).not.toContain('data-testid="orchestrator-waiting"');
+  it("has no «Stai aspettando» row: the topic tabs say each topic's state (ADR 0375)", () => {
     const html = render({ w1: { id: 'w1', title: 'Controllo DB di test', state: 'running', pending: 0, userWait: { since: 1 } } });
-    expect(html).toContain('data-testid="orchestrator-waiting"');
-    expect(html).toContain('Controllo DB di test');
-    expect(html.indexOf('data-testid="orchestrator-waiting"')).toBeGreaterThan(html.indexOf('data-testid="orchestrator-menu"'));
+    expect(html).not.toContain('data-testid="orchestrator-waiting"');
+    expect(html).not.toContain('Stai aspettando');
   });
   it('opens the maps on click, like the top bar\'s button', () => {
     const el = PlansButton({ testid: 'orchestrator-plans' }) as unknown as { props: { onClick: () => void; testid: string; shortcut: string } };

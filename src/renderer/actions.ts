@@ -238,16 +238,45 @@ export function reveal(element: string): void {
   highlight(element);
 }
 
+/** The chat open on the Grindhouse became `chat` (null = the strips): a place of its own in the back/forward history
+ *  (ADR 0375), pushed only while the Grindhouse is the page on screen and only when it differs from where we are (a
+ *  step back or forward that shows it again pushes nothing). Called by AgentStrips.tsx. */
+export function noteOpenChat(chat: string | null): void {
+  const u = ui.get();
+  if (u.page !== 'home' || u.map) return;
+  const here = u.history[u.hist];
+  if (here?.page === 'home' && here.chat !== undefined && (here.chat ?? null) === chat) return;
+  // the Grindhouse's own step that does not say its chat yet (go() pushed it), or one whose chat cannot be shown any
+  // more (closed since): it takes this chat in place, so a step back leaves the page and the steps ahead stay
+  const gone = (id: string | null | undefined) => !!id && (!app.get().chats[id] || !!app.get().chats[id]!.closedAt);
+  const replace = here?.page === 'home' && (here.chat === undefined || gone(here.chat));
+  const target: Place = { ...(replace ? here : { page: 'home' as const }), chat };
+  ui.set(s => {
+    const history = replace ? s.history.map((p, i) => i === s.hist ? target : p) : [...s.history.slice(0, s.hist + 1), target].slice(-50);
+    return { ...s, history, hist: replace ? s.hist : history.length - 1 };
+  });
+}
+
+/** Show a place of the history: its page, and on the Grindhouse the chat it had open (or the strips). */
+function showPlace(p: Place): void {
+  go(p, { push: false });
+  // a step that never said its chat (taken before the chat view noted it) leaves the chats as they are
+  if (p.page !== 'home' || p.chat === undefined) return;
+  const want = p.chat ?? null, open = ui.get().prefs.chatExpanded;
+  for (const [id, on] of Object.entries(open)) if (on && id !== want) setChatExpanded(id, false);
+  if (want && app.get().chats[want] && !app.get().chats[want]!.closedAt) setChatExpanded(want, true);
+}
+
 export function back(): void {
   if (ui.get().hist <= 0) return;
   ui.set(s => ({ ...s, hist: s.hist - 1 }));
-  go(ui.get().history[ui.get().hist]!, { push: false });
+  showPlace(ui.get().history[ui.get().hist]!);
 }
 export function forward(): void {
   const u = ui.get();
   if (u.hist >= u.history.length - 1) return;
   ui.set(s => ({ ...s, hist: s.hist + 1 }));
-  go(ui.get().history[ui.get().hist]!, { push: false });
+  showPlace(ui.get().history[ui.get().hist]!);
 }
 
 /** The recent distinct places, newest first (palette "Recenti"). */
