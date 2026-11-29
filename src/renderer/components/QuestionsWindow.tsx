@@ -13,7 +13,7 @@ import { answeredInField } from '../lib/field-answer';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Harness, PendingRequest } from '@shared/contract';
 import { isYesNo, yesNoOf } from '@shared/yes-no';
-import { focusChat, openPlanOf, reqKey } from '../actions';
+import { focusChat, openAskingChat, openPlanOf, reqKey } from '../actions';
 import { qwinStats } from '../lib/questions';
 import { commandsOfTurn, orchestratorIdOf } from '../lib/orchestrator-route';
 import { sameList } from '../store/state';
@@ -33,6 +33,7 @@ import { durableAsks, withDurableAsks, type DurableAsk } from '../lib/work-ask';
 import { useWorkflows } from '../store/workflows';
 import { WorkApproval } from './WorkApproval';
 import { CommandCard, QuestionCard } from './OrchAskCard';
+import { QuestionDetails } from './QuestionDetails';
 import { AskItemsProvider, useFrozenItems } from '../lib/askItems';
 
 /** A command a chat left right before the question it stopped on comes first (ADR 0259): run it, and its result
@@ -176,7 +177,8 @@ function AskRow({ ask, open, later, onToggle, onClose }: { ask: Ask; open: boole
   if (!open && (isCmd || yn)) return (
     <div className={`oask oask-card-row k-${kind} ${later ? 'later' : ''}`} data-ask-row={k} data-ask-kind={kind} data-testid="orchestrator-ask">
       {isCmd ? <CommandCard req={ask} who={name} onOpen={onToggle} />
-        : <QuestionCard who={name} topic={isOrchestrator ? '' : job} question={yn!.question} sent={sent} onYes={() => quick(yn!.yes)} onNo={() => quick(yn!.no)} onExplain={canExplain ? onExplain : undefined} onOpen={onToggle} />}
+        : <QuestionCard who={name} topic={isOrchestrator ? '' : job} question={yn!.question} sent={sent} onYes={() => quick(yn!.yes)} onNo={() => quick(yn!.no)} onExplain={canExplain ? onExplain : undefined} onOpen={onToggle}
+          onChat={isOrchestrator ? undefined : () => openAskingChat(ask.chatId)} details={isDurable(ask) || ask.type === 'plan' ? undefined : () => <QuestionDetails req={ask} />} />}
     </div>
   );
   return (

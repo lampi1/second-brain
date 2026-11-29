@@ -408,6 +408,14 @@ export function focusChat(chatId: string): void {
   requestFocus(chatId);
 }
 
+/** «Apri chat ↗» on a question (ADR 0376): the asking chat alone beside the Orchestrator (the other open chats fold,
+ *  as a step of the back/forward history), its field ready to write to it. */
+export function openAskingChat(chatId: string): void {
+  if (!app.get().chats[chatId]) return;
+  for (const [id, on] of Object.entries(ui.get().prefs.chatExpanded)) if (on && id !== chatId) setChatExpanded(id, false);
+  focusChat(chatId);
+}
+
 /** Bring a browser tab on screen: beside its agent's strip when nothing is maximized; else maximized (Esc restores),
  *  leaving focus mode first (it shows only its own chat's tabs).
  *  Why: the user, 2026-10-14, clicked a chat's DevOps chips four times and saw nothing: the tab opened behind a

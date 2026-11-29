@@ -60,6 +60,23 @@
 .oc-ask-who { align-self: flex-start; padding: 0; border: 0; background: none; cursor: pointer; text-align: left; }
 .oc-ask-who:hover { color: var(--text-2); }
 .oc-ask-q { color: var(--text); font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* «Dettagli ▾» and «Apri chat ↗» on a question (ADR 0376) */
+.oc-ask-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.oc-ask-head .oc-ask-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.oc-ask-more { flex: none; padding: 0; border: 0; background: none; color: var(--accent); font: 12px var(--font); cursor: pointer; }
+.oc-ask-more:hover { text-decoration: underline; }
+.oc-ask-more:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.oc-ask-q.is-whole { white-space: normal; font-weight: 600; }
+.oc-btn.oc-open-chat { margin-left: auto; border-color: color-mix(in srgb, var(--violet) 55%, transparent); color: var(--violet); background: color-mix(in srgb, var(--violet) 12%, transparent); }
+.oc-qmore { display: flex; flex-direction: column; gap: 3px; padding: 2px 0 2px 12px; border-left: 2px solid var(--border-3); font-size: 12.5px; color: var(--text-2); line-height: 1.5; }
+.oc-qmore p, .oc-qmore ul { margin: 0; }
+.oc-qmore ul { padding-left: 16px; }
+.oc-qk { margin-top: 6px; color: var(--text-3); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
+.oc-qk:first-child { margin-top: 0; }
+.oc-qopt { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 6px; }
+.oc-qopt b { color: var(--text); }
+.oc-qlast { font-style: italic; }
+.oc-qnone { color: var(--text-3); }
 /* in the waiting list the card is the row: the list draws the frame and the colour rule */
 .oask.oask-card-row { padding: 8px 10px 8px 14px; }
 .oask.oask-card-row .oc-card { border: 0; background: transparent; padding: 0; }

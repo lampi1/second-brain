@@ -87,8 +87,10 @@ export class QuestionRelay {
   }
   private now(): number { return this.d.now?.() ?? Date.now(); }
 
-  /** The Orchestrator relays a work chat's open Sì/No question: what it must write to the user, word for word. */
-  relay(orchestratorId: string, chatId: string): { question: string; chat: string; write: string } {
+  /** The Orchestrator relays a work chat's open Sì/No question: what it must write to the user, word for word.
+   *  remote = the user follows it from Remote Control (the app's own push, remote-push.ts): its panel, whatever channel
+   *  his last message came from. */
+  relay(orchestratorId: string, chatId: string, opts: { remote?: boolean } = {}): { question: string; chat: string; write: string } {
     const chats = this.d.chats(), o = chats.find(c => c.id === orchestratorId), c = chats.find(x => x.id === chatId);
     if (!o?.isOrchestrator) throw new Error('Only the Orchestrator relays questions.');
     const cmds = (this.d.commands?.pending() ?? []).filter(p => p.chatId === chatId);
@@ -119,7 +121,7 @@ export class QuestionRelay {
     this.armed(orchestratorId);
     let brief;
     try { brief = briefFor(p, this.d.items(chatId)); } catch { brief = undefined; }
-    const lines = questionLines(q.question, brief), remote = this.lastChannel(orchestratorId) === 'remote';
+    const lines = questionLines(q.question, brief), remote = !!opts.remote || this.lastChannel(orchestratorId) === 'remote';
     const ask = remote ? `${c.title} chiede: ${lines.join('\n')}` : undefined;
     this.relays.set(orchestratorId, { orchestratorId, chatId, requestId: p.id, question: q.question, at: this.now(), ...(ask ? { ask } : {}) });
     this.ended.delete(orchestratorId);
