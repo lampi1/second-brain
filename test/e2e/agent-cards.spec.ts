@@ -1,9 +1,8 @@
-// E2E of the agent cards' front (owner, 2026-10-19): on the frozen demo (made-up runs, main/demo-agent-runs.ts) every
-// card shows the character large and centred, a level with its XP beside it («Lv 7 Praticante · 124 XP», ADR 0100,
-// 0131) and its way to the next one, and a performance % with its ± — or "In rodaggio" with too few verdicts — each
-// with a "?" whose bubble gives the formula; the Orchestrator levels up too (ADR 0131); a role with no runs is a Lv 1 with the empty-state line; the
-// model tier chip reads «Modello: …», never «Livello». The flip to the back still works, and the back holds the
-// agent's costs (#125): median per run and per verified success, with their counts, never a raw timestamp. «Modifica il ruolo» on the back opens the role's editor; Esc and «Chiudi senza salvare» come back (#126).
+// E2E of the agent cards' front (owner, 2026-10-19; ADR 0380) on the frozen demo (made-up runs, main/demo-agent-runs.ts):
+// every card shows the character large and centred and four run metrics, each with a "?" giving the formula; no level,
+// no XP and no «Personalizzato» label (owner, 2026-11-29). The «?» beside «N ruoli · N al lavoro» sits centred on the
+// line. The flip to the back still works, and the back holds the agent's costs (#125): median per run and per verified
+// success, with their counts, never a raw timestamp. «Modifica il ruolo» on the back opens the role's editor (#126).
 // Screenshots dark and light: test-results/shots/agent-cards-*.png.
 import { expect, test, type Page } from '@playwright/test';
 import { goPage, launchDemo, shot } from './helpers';
@@ -24,61 +23,31 @@ async function theme(page: Page, scheme: 'dark' | 'light') {
   await page.waitForTimeout(250);
 }
 
-test('agent cards: big centred character, level and performance with their "?" formulas, dark and light', async () => {
+test('agent cards: big centred character and run metrics with their "?" formulas, no level, dark and light', async () => {
   test.setTimeout(90_000);
   const { app, page } = await launchDemo({ width: 1440, height: 1000 });
   try {
     await laterQuestions(page);
     await goPage(page, 'agenti');
     const overview = page.getByTestId('agent-overview');
-    await expect(overview.getByTestId('catalog-card-artisan')).toBeVisible();
-
-    // a veteran: a level past 1 and a performance %
     const artisan = overview.getByTestId('catalog-card-artisan');
-    await expect(artisan.getByTestId('catalog-level-artisan')).toContainText(/Lv \d+/);
-    expect(Number(await artisan.getByTestId('catalog-level-artisan').getAttribute('data-level'))).toBeGreaterThan(1);
-    await expect(artisan.getByTestId('catalog-perf-artisan')).toContainText('%');
-    await expect(artisan.getByTestId('catalog-level-wins-artisan')).toContainText(/\d+ XP/);
-    await expect(artisan.getByTestId('catalog-perf-spread-artisan')).toContainText(/±\d+/);
-    // ADR 0131: the Orchestrator (its decisions) levels up too
-    expect(Number(await overview.getByTestId('catalog-level-orchestrator').getAttribute('data-level'))).toBeGreaterThan(1);
-    // the front is the person and the name (ADR 0312): what it is for and its engines are on the back (ADR 0347: no model)
-    await expect(artisan.locator('.catalog-purpose, .catalog-chips, .catalog-level-medal')).toHaveCount(0);
+    await expect(artisan).toBeVisible();
+    // no level, no XP bar, no origin label on any card (ADR 0380)
+    await expect(overview.locator('.catalog-level, .catalog-standing, .catalog-origin')).toHaveCount(0);
+    await expect(overview).not.toContainText(/\bXP\b|Lv \d|Personalizzato/);
+    // the four metrics, the success with its "?"
+    await expect(artisan.locator('.catalog-stats > div')).toHaveCount(4);
+    await expect(artisan.getByTestId('catalog-success-help-artisan')).toBeAttached();
     await expect(artisan.getByTestId('catalog-engine-artisan').locator('.mark').first()).toBeAttached();
     const big = await artisan.locator('.catalog-hero .agent-sprite').boundingBox(); // the role's little person (ADR 0295)
     expect(big!.width).toBeGreaterThanOrEqual(96);
-    // a new role: still warming up; the Battito's card is gone (ADR 0201)
-    await expect(overview.getByTestId('catalog-perf-herald')).toContainText('In rodaggio');
-    await expect(overview.getByTestId('catalog-perf-herald')).toHaveAttribute('data-band', 'warmup');
     await expect(overview.getByTestId('catalog-card-pulse')).toHaveCount(0);
+    // the summary's "?" is centred on its line, and its circle holds the "?" in the middle
+    const line = await page.getByTestId('catalog-summary').boundingBox(), mark = await page.getByTestId('catalog-summary-help').locator('.help-tip-mark').boundingBox();
+    expect(Math.abs((mark!.y + mark!.height / 2) - (line!.y + line!.height / 2))).toBeLessThanOrEqual(2);
+    expect(await page.getByTestId('catalog-summary-help').locator('.help-tip-mark').evaluate(el => getComputedStyle(el).display)).toMatch(/grid/); // a flex item: «inline-grid» computes to «grid»
 
-    // the "?" give the formulas, with the agent's own numbers
-    await artisan.getByTestId('catalog-level-help-artisan').click();
-    const lv = page.getByTestId('catalog-level-help-artisan-bubble');
-    await expect(lv).toBeVisible();
-    await expect(lv).toContainText('Lv 100 (il massimo) a 9.358');
-    await expect(lv).toContainText('riusciti verificati su');
-    await expect(lv).toContainText('solo con lavori riusciti e verificati');
-    // ADR 0125: every role levels up without the user's verdicts; the Sentinel's reviews are judged by what happened
-    await expect(lv).toContainText('per un lavoro delegato, il lavoro del genitore riuscito verificato');
-    // ADR 0203: the nightly review is judged by the user's votes on the same runs or a promoted run later redone
-    await expect(lv).toContainText('il tuo voto sugli stessi lavori o un lavoro promosso e poi rifatto');
-    await expect(artisan).toHaveAttribute('data-flipped', 'false'); // the "?" does not flip the card
-    await shot(page, 'agent-cards-level-help-dark');
-    await page.keyboard.press('Escape');
-    await artisan.getByTestId('catalog-perf-help-artisan').click();
-    const pf = page.getByTestId('catalog-perf-help-artisan-bubble');
-    await expect(pf).toContainText('30 giorni');
-    await expect(pf).toContainText('Voti finora');
-    await expect(pf).toContainText('dal genitore verificato');
-    await shot(page, 'agent-cards-perf-help-dark');
-    await page.keyboard.press('Escape');
-    await expect(pf).toBeHidden();
-
-    await overview.getByTestId('catalog-card-herald').scrollIntoViewIfNeeded();
     await page.mouse.move(2, 2);
-    await page.waitForTimeout(300);
-    await shot(page, 'agent-cards-new-dark');
     await overview.evaluate(el => { for (let e: Element | null = el; e; e = e.parentElement) e.scrollTop = 0; });
     await page.waitForTimeout(300);
     await shot(page, 'agent-cards-dark');
@@ -89,7 +58,6 @@ test('agent cards: big centred character, level and performance with their "?" f
     await expect(costs).toContainText(/\d+ lavori conclusi/);
     await expect(artisan.getByTestId('catalog-cost-median-artisan')).toContainText(/\d+,\d\d\s\$/);
     await expect(costs).not.toContainText(/\d{10,}/); // no timestamp read as a count
-    await expect(costs).not.toContainText('Equivalente di listino');
     await costs.scrollIntoViewIfNeeded();
     await page.waitForTimeout(700);
     await shot(page, 'agent-cards-back-costs-dark');
@@ -112,23 +80,6 @@ test('agent cards: big centred character, level and performance with their "?" f
     await page.getByTestId('agent-overview').evaluate(el => { for (let e: Element | null = el; e; e = e.parentElement) e.scrollTop = 0; });
     await page.waitForTimeout(400);
     await shot(page, 'agent-cards-light');
-    // the new roles further down: warming up
-    await page.getByTestId('catalog-card-herald').scrollIntoViewIfNeeded();
-    await page.waitForTimeout(300);
-    await shot(page, 'agent-cards-new-light');
-    await page.getByTestId('catalog-perf-help-scout').click();
-    await expect(page.getByTestId('catalog-perf-help-scout-bubble')).toBeVisible();
-    await shot(page, 'agent-cards-perf-help-light');
-    await page.keyboard.press('Escape');
-    await page.getByTestId('catalog-level-help-scout').click();
-    await expect(page.getByTestId('catalog-level-help-scout-bubble')).toContainText('Verificato vuol dire');
-    await shot(page, 'agent-cards-level-help-light');
-    await page.keyboard.press('Escape');
-    // the Orchestrator's own rules in its "?" (ADR 0131)
-    await page.getByTestId('catalog-card-orchestrator').scrollIntoViewIfNeeded();
-    await page.getByTestId('catalog-level-help-orchestrator').click();
-    await expect(page.getByTestId('catalog-level-help-orchestrator-bubble')).toContainText('piano approvato senza modifiche');
-    await shot(page, 'agent-cards-orchestrator-level-light');
   } finally { await app.close(); }
 });
 
@@ -150,7 +101,6 @@ test('"?" explanations across the app: Orchestrator, strips, Agenti summary, Set
     await laterQuestions(page);
     await goPage(page, 'agenti');
     await open('catalog-summary-help', 'In prova', 'explain-agents-dark');
-    await open('judging-help', 'peso pieno', 'explain-agents-judging-dark');
     await goPage(page, 'impostazioni');
     await expect(page.getByTestId('settings-page')).toBeVisible();
     await open('st-toasts-help', 'Urgenti', 'explain-settings-toasts-dark');

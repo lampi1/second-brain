@@ -1,6 +1,6 @@
 // Who started a root chat, for the line above its strip (AgentStrips.tsx Origin, ADR 0102): the Orchestrator (its run's
-// startedBy), the app itself (startedBy 'app': a Judge's sampled review, agents/judge-sample.ts, numbered among the
-// reviews started today), or the app resuming a turn the last quit cut (resumedAt, "ripresa dopo il riavvio"). The
+// startedBy), the app itself (startedBy 'app': an independent review the app opened, numbered among the reviews
+// started today), or the app resuming a turn the last quit cut (resumedAt, "ripresa dopo il riavvio"). The
 // user's own chats and delegated children say nothing here. Pure; pinned by test/unit/chat-origin.test.ts.
 import type { ChatSummary } from '@shared/contract';
 
@@ -11,7 +11,7 @@ export type ChatOriginLine =
 
 const day = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
 
-/** `all`: every chat the renderer knows (closed ones too), to number today's sampled reviews (1 = the day's first). */
+/** `all`: every chat the renderer knows (closed ones too), to number today's reviews (1 = the day's first). */
 export function originOf(c: ChatSummary | undefined, all: readonly (ChatSummary | undefined)[]): ChatOriginLine | null {
   if (!c || c.isOrchestrator || c.parentId) return null;
   const run = c.run;

@@ -333,6 +333,11 @@ and the project uses [Semantic Versioning](https://semver.org) once it reaches 1
   terminal routines.
 
 ### Removed
+- Agent levels and the nightly review (ADR 0380): no level, XP or «Lv N» on the agent cards, no «Abilita controllo
+  livello e performance» switch and no daily cap (settings `judging`, `judgingSince`, `judgingCapUsd` dropped from
+  config.json), no hidden Sentinel run at night and no `npm run levels`. A run's verdict comes from the user, a
+  review, a verified parent or its receipts (zero tokens, recorded again on every tick); the role page keeps the
+  performance per model. The «Personalizzato» label on the cards is gone too.
 - The user's job profile (ADR 0378): the «Il mio profilo di lavoro» picker (Dev, QA, PO, CTO) in Settings → Il mio
   spazio, the role in me.md (a new brain writes «Name. Language: …»; Settings → Il mio profilo, app_config and
   `install.mjs --role` have no role) and the old wizard's job questions kept in the setup draft.

@@ -1,6 +1,6 @@
 // Validated lifecycle API facade. Renderer reads go through the existing sender-checked brain:api IPC (GET only); the
 // user's decisions on the "Da approvare" queue come only from the sender-checked agents:lifecycleDecide IPC (index.ts);
-// feedback writes come only from the app's independent reviews (agents/judge-sample.ts, a Sentinel since ADR 0100), never renderer-supplied run records.
+// feedback writes come only from the app's independent reviews (agents/run-verdicts.ts, brainmodel/replay-executor.ts; a Sentinel since ADR 0100), never renderer-supplied run records.
 import type { AgentFeedback, AgentFeedbackArgs, AgentLifecycleDecide, AgentLifecycleQuery, AgentLifecycleSnapshot } from '../../shared/agent-lifecycle';
 import type { AgentProfile, AgentRun } from '../../shared/agents';
 import type { ModelTier } from '../../shared/roles';
@@ -70,7 +70,7 @@ export function createLifecycleApi(service: AgentLifecycle, runById: (id: string
         problem: service.problem ?? service.feedback.problem,
       };
     },
-    /** The app's own feedback entry point (an independent review, agents/judge-sample.ts): the shared parser refuses any argument
+    /** The app's own feedback entry point (an independent review, agents/run-verdicts.ts): the shared parser refuses any argument
      *  outside AgentFeedbackArgs (role, version, basis…). */
     async feedback(value: unknown, callerId: string): Promise<AgentFeedback> {
       const args = parseAgentFeedbackArgs(value);

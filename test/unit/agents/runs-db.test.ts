@@ -7,10 +7,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { AgentRunStore, COLD_PASS_MS, RUNS_MAX, endRun, type RunStart } from '../../../src/main/agents/runs';
-import { RunsDb, exportRuns, isSqliteFile, readRunsSource, AREA } from '../../../src/main/agents/runs-db';
+import { RunsDb, exportRuns, AREA } from '../../../src/main/agents/runs-db';
 import { areaVersion, closeAppDbs, migrate, openAppDb } from '../../../src/main/app-db';
 import { emptyTally } from '../../../src/main/agents/run-metrics';
-import { diagnoseFile } from '../../../src/main/agents/level-diagnosis';
 import { log } from '../../../src/main/log';
 
 const roots: string[] = [];
@@ -299,23 +298,6 @@ describe('schema and export', () => {
     const check = openAppDb(file);
     expect(areaVersion(check.db, AREA)).toBe(9);
     check.db.close();
-  });
-
-  it('the levels CLI reads an app.db, an agent-runs.json or a userData folder, read only', () => {
-    const dir = tmp(), { runs } = seedJson(dir, 4);
-    quiet();
-    const jsonDiag = diagnoseFile(readRunsSource(path.join(dir, 'agent-runs.json')).content, 5000);
-    new AgentRunStore(dir).close();
-    const db = path.join(dir, 'app.db');
-    expect(isSqliteFile(db)).toBe(true);
-    expect(isSqliteFile(path.join(dir, migrated(dir)[0]!))).toBe(false);
-    const fromDir = readRunsSource(dir);
-    expect(fromDir.file).toBe(db);
-    expect((fromDir.content as { runs: unknown[] }).runs).toHaveLength(runs.length);
-    expect(diagnoseFile(readRunsSource(db).content, 5000)).toEqual(jsonDiag);
-    expect(diagnoseFile(readRunsSource(path.join(dir, migrated(dir)[0]!)).content, 5000)).toEqual(jsonDiag);
-    const empty = tmp();
-    expect(() => readRunsSource(empty)).toThrow(/no agent runs/);
   });
 });
 

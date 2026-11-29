@@ -12,7 +12,6 @@ import { plainOwner } from '../../../src/main/agents/catalog';
 import { DEMO_NOW, demoAgentRuns } from '../../../src/main/demo-agent-runs';
 import { standings } from '../../../src/main/agents/standing';
 import { emptyTally } from '../../../src/main/agents/run-metrics';
-import { diagnoseFile } from '../../../src/main/agents/level-diagnosis';
 import { delegationTools } from '../../../src/main/agents/delegation';
 import { DELEGATION_DEFAULTS } from '../../../src/shared/roles';
 import { AgentRunStore, STALE_MS } from '../../../src/main/agents/runs';
@@ -100,7 +99,7 @@ describe('agent runs on chats', () => {
     expect(recovered.m.items(orchestrator.id)).toContainEqual(expect.objectContaining({ code: 'resultReady' }));
   });
 
-  it('restores the card levels, pruned XP and Orchestrator decisions after partial store recovery', () => {
+  it('restores the cards\' wins, pruned wins and Orchestrator decisions after partial store recovery', () => {
     vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(DEMO_NOW);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-level-recovery-')); roots.push(dir);
     const runs = demoAgentRuns(DEMO_NOW);
@@ -108,19 +107,16 @@ describe('agent runs on chats', () => {
       oneshot: { engine: 'claude', job: 'phrases' as const, fallback: false, costBasis: 'reported' as const },
       outcome: { verdict: 'unknown' as const, basis: 'unknown' as const, at: DEMO_NOW, by: 'app' }, receipts: undefined, report: undefined };
     runs.push(phrases);
-    const rollups = [{ ...emptyTally('artisan', 0), ended: 2, verdicts: { success: 2, partial: 0, fail: 0 }, xp: 6 }];
+    const rollups = [{ ...emptyTally('artisan', 0), ended: 2, verdicts: { success: 2, partial: 0, fail: 0 } }];
     const expected = standings(runs, rollups, DEMO_NOW);
-    expect(expected.get('artisan')!.level).toBeGreaterThan(1);
-    expect(expected.get('orchestrator')!.level).toBeGreaterThan(1);
+    expect(expected.get('artisan')!.wins).toBeGreaterThan(2);
+    expect(expected.get('orchestrator')!.wins).toBeGreaterThan(0);
     const raw = { version: 1, runs: [null, runs[0], runs[0], ...runs.slice(1), { runId: 'bad' }], rollups };
     fs.writeFileSync(path.join(dir, 'agent-runs.json'), JSON.stringify(raw));
     const f = fixture({ userData: dir });
     const actual = new Map(f.m.runMetrics().map(m => [m.agentId, m.standing]));
     expect(actual).toEqual(expected);
-    const diagnosed = diagnoseFile(raw, DEMO_NOW);
-    expect(diagnosed.invalid).toBe(3);
-    expect(new Map(diagnosed.roles.map(r => [r.agentId, r.standing]))).toEqual(expected);
-    // Metrics flush repairs the file; reopening must keep exactly the same earned progress.
+    // Metrics flush repairs the file; reopening must keep exactly the same standing.
     expect(new Map(fixture({ userData: dir }).m.runMetrics().map(m => [m.agentId, m.standing]))).toEqual(expected);
   });
 

@@ -100,7 +100,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0097](0097-judge-router-in-use-and-orchestrator-standing.md) The Judge's samples run in the user's own app; the Orchestrator points to Router and Judge and levels up by its decisions — accepted; amended by 0100
 - [0098](0098-role-memory-through-agent-report.md) Role memory reaches Claude chats and is written through agent_report — accepted
 - [0099](0099-tokens-and-speed-of-the-orchestration.md) Tokens and speed of the orchestration: fewer model round trips, warm engines, quiet results — accepted; amended by 0224
-- [0100](0100-five-roles-automatic-verdict-honest-levels.md) Five work roles, a verdict from facts, honest levels — accepted
+- [0100](0100-five-roles-automatic-verdict-honest-levels.md) Five work roles, a verdict from facts, honest levels — accepted, partly superseded by 0380
 - [0101](0101-honest-stats-one-vocabulary.md) Honest statistics, one vocabulary, explanations in place — accepted
 - [0102](0102-the-app-shows-what-it-does-by-itself.md) The app shows what it does by itself — accepted
 - [0103](0103-safety-without-popups.md) Safety without popups: a checkpoint before every turn — accepted, partly superseded by 0254
@@ -111,7 +111,6 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0111](0111-the-log-page.md) One Log page for everything the app does; trees close as one — accepted; amended by 0134
 - [0112](0112-maintenance-reads-the-logs.md) One Manutenzione that reads the app logs and ends in the Orchestrator — accepted, partly superseded by 0132
 - [0113](0113-a-child-without-report-is-closed.md) A delegated chat that ends without agent_report is closed by the app — accepted
-- [0114](0114-one-switch-for-judging.md) One switch turns on the judging of every run, with its daily cost — accepted, partly superseded by 0203
 - [0116](0116-brain-upgrade-follows-the-layout.md) The brain follows the app's layout by itself, with a log and an undo — accepted
 - [0117](0117-german-de-at.md) German as the third UI language: code 'de', locale de-AT — accepted
 - [0118](0118-composer-inline-suggestion.md) The chat composer's inline suggestion: local first, a small model after a pause — accepted
@@ -121,13 +120,13 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0122](0122-memoria-hub.md) Memoria is the hub: one page with tabs, no Dashboard — accepted, partly superseded by 0243, 0263, 0340
 - [0123](0123-proposals-deck.md) Memoria → Proposte: every proposal is one card in one deck — accepted
 - [0124](0124-saved-queries-and-ideas-migration.md) Saved queries next to scripts, and the ideas scattered in the notes move to ideas.md — accepted, partly superseded by 0263
-- [0125](0125-every-role-levels-up-from-outcomes.md) Every role levels up from outcomes; no copy-link bar button, no agent packs — accepted, partly superseded by 0203
+- [0125](0125-every-role-levels-up-from-outcomes.md) Every role levels up from outcomes; no copy-link bar button, no agent packs — accepted, partly superseded by 0203, 0380
 - [0126](0126-proposal-cards-in-plain-words.md) Proposal cards ask a plain question; a contradicted fact asks replace or keep both — accepted
 - [0127](0127-reply-latency.md) Reply latency: the engine starts while the user types, the user's request skips the CPU queue — accepted
 - [0128](0128-diagrams-charts-and-the-opening-splash.md) Diagrams and charts in replies, and the opening splash — accepted
 - [0129](0129-memory-keeps-reusable-knowledge.md) Memory keeps reusable knowledge: a worth gate, fewer cards, a maintenance that generalizes — accepted
 - [0130](0130-run-receipts-before-reviews.md) Run receipts: deterministic checks before a Sentinel review — accepted
-- [0131](0131-levels-by-job-size-and-bayesian-performance.md) Levels by job size, a Bayesian performance, the Orchestrator's choices and Flash's answers — accepted, partly superseded by 0296
+- [0131](0131-levels-by-job-size-and-bayesian-performance.md) Levels by job size, a Bayesian performance, the Orchestrator's choices and Flash's answers — accepted, partly superseded by 0296, 0380
 - [0132](0132-maintenance-with-research-and-app-ideas.md) The maintenance with research, the «Idee dell'app» tab and the phrases of the day — accepted, partly superseded by 0153, 0173, 0258
 - [0134](0134-finished-chats-close-by-default.md) Finished chats close by default, reliably — accepted
 - [0135](0135-yes-no-questions-and-the-recap.md) Yes/no questions only, «Ci penso dopo», and a recap that unblocks everything — accepted, partly superseded by 0269; amended by 0260
@@ -164,7 +163,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0167](0167-user-write-reconciliation.md) User reconciliation of uncertain routine writes — accepted, partly superseded by 0169, 0179
 - [0168](0168-routine-test-deploy-started-release.md) A routine test deploy creates one started release; a stuck draft is deleted — accepted, partly superseded by 0179
 - [0169](0169-proposed-write-reconciliation.md) Proposed write reconciliation and same-run recovery — accepted, partly superseded by 0179
-- [0170](0170-reviews-on-off-counters-and-write-scope.md) Reviews on/off, honest counters for the Orchestrator, Flash and Pulse, reconcilable writes without a grant — accepted, partly superseded by 0203, 0296
+- [0170](0170-reviews-on-off-counters-and-write-scope.md) Reviews on/off, honest counters for the Orchestrator, Flash and Pulse, reconcilable writes without a grant — accepted, partly superseded by 0203, 0296, 0380
 - [0171](0171-main-process-stalls-deferred-store-writes.md) Main-process stalls: per-second work kept linear, store writes deferred and asynchronous — accepted
 - [0172](0172-engines-below-normal-priority.md) Engines run below normal CPU priority; stalls say whether the app was working or waiting — accepted
 - [0173](0173-working-line-shows-real-activity.md) The working line shows what the chat really does — accepted
@@ -195,7 +194,6 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0200](0200-split-the-shared-files-by-area.md) Split the four shared files by area; ChatManager as a chain of layer classes — accepted
 - [0201](0201-cuts-battito-compare-cloud-suggest-veloce.md) Cuts: Battito, model comparison, cloud agents, the composer's model suggestions, Veloce — accepted
 - [0202](0202-andamento-and-usage-counter.md) «Andamento»: the four statistics pages in one, and a local usage counter — accepted, partly superseded by 0291, 0379
-- [0203](0203-nightly-sampled-reviews.md) Agent levels: a nightly sample of reviews under a daily cap — accepted
 - [0204](0204-impara-one-field-quiz-kinds-and-score.md) Impara: one start field, more question kinds with instant feedback, an honest score — accepted
 - [0205](0205-impara-studio-visuals-and-quality.md) Impara: the «Studio» column, a visual for each piece, and a quality gate — accepted; amended by 0230
 - [0206](0206-impara-file-driven-web-research.md) Impara: web research driven by the user's files, through a deterministic filter — accepted
@@ -350,6 +348,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0377](0377-the-orchestrator-manages-its-topics.md) The Orchestrator renames, merges and closes its topics — accepted
 - [0378](0378-no-job-profile-for-the-user.md) The app never asks what the user's job is: no work profile, no role in me.md — accepted
 - [0379](0379-andamento-cleanup.md) Andamento keeps only Manutenzione and Qualità; the maintenance makes skills only — accepted
+- [0380](0380-no-agent-levels.md) No agent levels and no nightly review; plain agent cards — accepted
 
 ## Replaced
 
@@ -367,11 +366,13 @@ Kept for the history only: the record named on each line holds the current decis
 - [0105](0105-lampo-quick-lane.md) «Lampo», the quick lane beside the Orchestrator — superseded by 0296
 - [0106](0106-lampo-sees-the-orchestrator.md) «Lampo» is a "btw": it sees the Orchestrator's conversation — superseded by 0296
 - [0107](0107-flash-agent-with-its-own-model.md) «Flash»: the quick lane is an agent with its own model; both columns show theirs — superseded by 0296
+- [0114](0114-one-switch-for-judging.md) One switch turns on the judging of every run, with its daily cost — superseded by 0380
 - [0115](0115-fatto-lists-macro-tasks.md) Fatto lists the work the user asked for, with what it cost in all — superseded by 0181
 - [0133](0133-personal-browser.md) A personal browser for the user, apart from the agents' browsers — superseded by 0212
 - [0139](0139-delegated-writer-worktrees.md) Isolate delegated writers and stage integration — superseded by 0362
 - [0195](0195-candidate-brain-and-role-reflection.md) The maintenance writes a candidate brain, and reflects on one role's text as a trial — superseded by 0379
 - [0196](0196-guide-knows-when-stale.md) The Guida knows when it is stale, answers questions, draws from the code and picks cards for the user — superseded by 0340
+- [0203](0203-nightly-sampled-reviews.md) Agent levels: a nightly sample of reviews under a daily cap — superseded by 0380
 - [0218](0218-balanced-mode.md) 0218. «Balanced mode»: the engine, model and effort of a delegation follow the credits left — superseded by 0337
 - [0271](0271-project-maps.md) Project maps: a project drawn in place of its code, kept current by its agents — superseded by 0363
 - [0276](0276-planning-on-the-project-maps.md) Planning on the project maps: the Strategist proposes a map, the app keeps it live — superseded by 0363

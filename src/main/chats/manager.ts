@@ -168,7 +168,7 @@ export class ChatManager extends ManagerRemote implements ChatService {
   warmCwds(): string[] { return this.warm.engines.map(e => e.cwd); }
 
   /** links = the run links an Orchestrator tool sets (A7): refused before anything starts when one names an unknown run. */
-  /** by: who asks; 'app' = one of the app's own jobs (the sampled Sentinel reviews, agents/judge-sample.ts): like an agent, its run says startedBy 'app' */
+  /** by: who asks; 'app' = one of the app's own jobs (a review the app opens): like an agent, its run says startedBy 'app' */
   override async create(req: NewChat, by: 'user' | 'agent' | 'app' = 'user', inherited?: Inherited, links: RunLinks = {}, opts: CreateOpts = {}): Promise<ChatSummary> {
     const createdT0 = Date.now();
     this.deliveryPolicy(req.deliveryPolicy, !!req.parentId);

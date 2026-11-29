@@ -39,7 +39,6 @@ import { brainLibIt } from './areas/brainLib.it';
 import { SYS_IT } from '@shared/sys';
 import {productIt}from'./areas/product.it';
 import { agentsGridIt } from './areas/agents-grid.it';
-import { levelsIt } from './areas/levels.it';
 import { explainIt } from './areas/explain.it';
 import { agentDetailIt } from './areas/agent-detail.it';
 import { rolePageIt } from './areas/role-page.it';
@@ -124,7 +123,6 @@ export const it = {
   ...memoryHubIt,
   ...productIt,
   ...agentsGridIt,
-  ...levelsIt,
   ...explainIt,
   ...agentDetailIt,
   ...rolePageIt,

@@ -142,13 +142,6 @@ const BASE: readonly SettingDef[] = [
     description: "Quando una chat di lavoro finisce, si ferma su un errore, aspetta una tua risposta o ti lascia un comando, l'app lo scrive all’Orchestrator (una riga per chat, al massimo una volta ogni 2 minuti per chat) e lo sveglia se è fermo: decide lui se dirtelo. Ogni risveglio è un turno dell’Orchestrator." },
   // the chat learns how its command went (the user, 2026-10-12: "vorrei che ti accorgessi da sola quando eseguo un
   // comando dal play senza che ti scriva fatto")
-  // the Agenti page's switch (agents/judge-sample.ts): protected, it spends tokens
-  { key: 'judging', type: 'boolean', default: true, protected: true, label: 'Controllo livello e performance',
-    description: 'Revisioni automatiche: acceso = ogni notte un Sentinel nascosto rivede un campione dei lavori finiti che test, ricevute e tuoi voti non decidono già (25% per ruolo, 10% se il ruolo è stabile), entro il tetto di spesa; spento = nessuna. Livello e performance dei ruoli si basano su verdetti veri. Spende token.' },
-  { key: 'judgingCapUsd', type: 'usd', min: 0.1, max: 20, default: 1, protected: true, label: 'Tetto di spesa per le revisioni ($ al giorno)',
-    description: 'Quanto può costare al massimo la revisione notturna: l’app ci fa stare tanti lavori quanti ne copre, al costo medio di una revisione.' },
-  { key: 'judgingSince', type: 'int', min: 0, max: 8_640_000_000_000, default: 0, protected: true, label: 'Controllo acceso dal',
-    description: 'Quando il controllo è stato acceso (ms): i lavori finiti prima non vengono rivisti.' },
   { key: 'runResults', type: 'boolean', default: true, protected: true, label: 'Esito dei comandi alla chat',
     description: "Quando un comando lanciato con Esegui finisce, l'app scrive alla chat che l'ha proposto il comando, l'exit code e le ultime righe dell'output: non devi scriverle «fatto» né incollarle il risultato. Se la chat sta lavorando, il messaggio parte appena è libera. Ogni esito è un turno della chat." },
   // the app's own code: "Aggiorna" (Settings → Aggiornamenti, ADR 0075) updates and builds it; a chat working there is app work
@@ -266,9 +259,6 @@ export function defaults(): Settings {
     orchestratorOpacity: 100,
     orchestratorEvents: true,
     runResults: true,
-    // on by default (owner, 2026-10-22: every role levels up without manual verdicts, ADR 0125); judgingSince 0 = from
-    // the first sampler pass, never a backlog
-    judging: true, judgingSince: 0, judgingCapUsd: 1,
     appRepo: null,
     projectsRoot: null,
     loadQueue: true, loadQueueCpu: LOAD_BRAKE_CPU, loadQueueRam: LOAD_BRAKE_RAM, coldStartSlots: 0,

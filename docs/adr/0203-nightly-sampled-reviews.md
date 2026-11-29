@@ -1,6 +1,6 @@
 # ADR 0203 · Agent levels: a nightly sample of reviews under a daily cap
 
-Date: 2026-10-30 · Status: accepted (owner, report «Impara v3» Parte 2, codes L1-L4: "aggregare invece di tempo reale";
+Date: 2026-10-30 · Status: superseded by ADR 0380 (no nightly review, no switch, no cap; the receipts' free verdict stays); before that accepted (owner, report «Impara v3» Parte 2, codes L1-L4: "aggregare invece di tempo reale";
 2026-10-30: «non voglio che compaiano gli agenti sulla grindhouse quando faccio revisioni»; the nightly timing with the
 PC off made explicit the same day) · Supersedes: the "every finished run is reviewed, at once" part of ADR 0114 and
 ADR 0170 (reviews on/off), the audit of ADR 0125 (one review in ten reviewed again) · Builds on: ADR 0083 (the app owns

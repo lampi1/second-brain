@@ -1,24 +1,6 @@
 // German (de-AT) catalogue overview strings; parity checked against the Italian source (catalog.it.ts).
 import type { catalogIt } from './catalog.it';
 export const catalogDe: typeof catalogIt = {
-  // the Agenti page's review switch (JudgingSwitch.tsx)
-  'catalog.judging.title': 'Prüfung von Level und Leistung aktivieren',
-  'catalog.judging.onDesc': 'Ein: Einmal am Tag prüft ein verborgener Sentinel (kein Chat im Grindhouse) eine Stichprobe der erledigten Aufgaben, die Tests und deine Bewertungen nicht schon entscheiden: 25 % pro Rolle, 10 %, wenn die Rolle stabil ist. Wann: um 3:00 Uhr nur, wenn PC und App laufen; sonst bei der ersten Pause nach dem nächsten Start (App seit 5 Minuten offen, 10 Minuten keine Taste und keine Maus) oder sofort im Nachtmodus. Nach mehreren verpassten Nächten bleibt es eine Prüfung über die Aufgaben der letzten 7 Tage, innerhalb des Ausgabenlimits.',
-  'catalog.judging.receipts': (p: { runs: string }) => `Weitere ${p.runs} Aufgaben pro Tag entscheiden ihre Belege (die nach der letzten Änderung ausgeführten Tests und Prüfungen): keine Prüfung, keine Kosten.`,
-  'catalog.judging.offDesc': 'Aus: keine Prüfungen. Level und Leistung zählen nur deine Bewertungen, die des Orchestrators und die Fakten.',
-  'catalog.judging.offSince': (p: { day: string }) => `Prüfung aus seit ${p.day}: keine unabhängige Prüfung, nur deine eigenen Stimmen zählen.`,
-  'catalog.judging.offNoDay': 'Prüfung aus: keine unabhängige Prüfung, nur deine eigenen Stimmen zählen.',
-  'catalog.judging.cost': (p: { cost: string; sampled: string; runs: string; each: string }) => `Geschätzte Kosten: etwa ${p.cost} pro Tag (${p.sampled} Stichproben von ${p.runs} Aufgaben pro Tag × ${p.each} pro Prüfung).`,
-  'catalog.judging.costNoReview': (p: { sampled: string; runs: string }) => `Geschätzte Kosten: ${p.sampled} Stichproben von ${p.runs} Aufgaben pro Tag; der Preis einer Prüfung erscheint nach der ersten Nacht.`,
-  'catalog.judging.last': (p: { when: string; runs: number; cost: string }) => `Letzte Prüfung ${p.when}: ${p.runs} Aufgaben bewertet, ${p.cost}.`,
-  'catalog.judging.capLabel': 'Tageslimit',
-  'catalog.when.night': (p: { time: string }) => `heute Nacht um ${p.time}`,
-  'catalog.when.today': (p: { time: string }) => `heute um ${p.time}`,
-  'catalog.when.yesterday': (p: { time: string }) => `gestern um ${p.time}`,
-  'catalog.when.date': (p: { date: string; time: string }) => `am ${p.date} um ${p.time}`,
-  'catalog.updated': (p: { when: string }) => `Aktualisiert ${p.when}`,
-  'catalog.updated.tip': 'Die Prüfungen des Sentinels kommen einmal am Tag: um 3:00 Uhr, wenn der PC an ist, sonst bei der ersten Pause nach dem Start; deine Bewertungen und die Belege zählen sofort.',
-  'catalog.judging.costNone': 'Geschätzte Kosten: noch keine Daten (keine Aufgabe in den letzten 7 Tagen erledigt).',
   'runs.version': 'Beim Start festgelegte Version',
   'runs.auto': 'Vom Orchestrator gestartet', 'runs.outcome': 'Wie ist es gelaufen?',
   'runs.success': 'Erfolg', 'runs.partial': 'Teilweise', 'runs.fail': 'Gescheitert',
@@ -43,7 +25,7 @@ export const catalogDe: typeof catalogIt = {
   'catalog.costsWhy.noWins': 'Kosten pro Erfolg: noch kein geprüfter Erfolg.',
   'catalog.costsWhy.noTotal': 'Kosten pro Erfolg: Die Summe der ältesten Runs fehlt; sie erscheint mit den nächsten.',
   'catalog.costsWhy.partial': ({ n, total }) => `Kosten pro Erfolg: Die Kosten sind nur für ${n} von ${total} Runs bekannt.`,
-  'catalog.costsHelp': 'Mediankosten: Die Hälfte der beendeten Runs mit bekannten Kosten war billiger. Kosten pro geprüftem Erfolg: die Kosten aller beendeten Runs geteilt durch die geprüft erfolgreichen (die das Level zählt). Zu API-Listenpreisen: Mit einem Abo ist das nicht, was du zahlst.',
+  'catalog.costsHelp': 'Mediankosten: Die Hälfte der beendeten Runs mit bekannten Kosten war billiger. Kosten pro geprüftem Erfolg: die Kosten aller beendeten Runs geteilt durch die geprüft erfolgreichen. Zu API-Listenpreisen: Mit einem Abo ist das nicht, was du zahlst.',
   'catalog.metricsError': 'Statistik nicht verfügbar. Versuch es noch einmal.', 
   // the built-in roles' purpose (name, purpose and character always come from the role: lib/role-text.ts)
   'catalog.purpose.orchestrator': 'Koordiniert die Arbeit: verwaltet Pläne, delegiert an die passenden Rollen und hält dich über den Stand auf dem Laufenden.',

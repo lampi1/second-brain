@@ -4,7 +4,7 @@
 // The types (Ctx, Wired) are in wiring-types.ts, the steps shared with the demo in wiring-shared.ts and two
 // a self-contained builder (Impara) in wiring-builders.ts; this file re-exports what others import.
 import { installToolCli } from './chats/tool-cli';
-import { app, powerMonitor, powerSaveBlocker, safeStorage, shell } from 'electron';
+import { app, powerSaveBlocker, safeStorage, shell } from 'electron';
 import os from 'node:os';
 import { LearningReviewService } from './brainmodel/learning-review';
 import { replayExecutor } from './brainmodel/replay-executor';
@@ -138,7 +138,7 @@ import { WorktreePool } from './agents/worktree-pool';
 import { within } from './agents/tool-policy';
 import { worktreeLimits } from './brain/settings-schema';
 import { stageDelegatedChanges, stageDelegatedChangesMany } from './agents/delegation-integration';
-import { DEFAULT_CAP_USD, JudgeSampler, judgeSamplingOn, judgingEstimate, roleShares } from './agents/judge-sample';
+import { RunVerdicts, runVerdictsOn } from './agents/run-verdicts';
 import { COMPACT_WINDOW } from './brain/settings-schema';
 import { setRecorder } from './chats/drift';
 import { HybridSearch, workerFileNextTo } from './search/hybrid/service';
@@ -768,38 +768,18 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
   // the yes/no question of a chat whose engine has no question tool of its own (OpenCode over ACP)
   addChatTools(askTools(manager));
   addChatTools(workDecisionTools({ chats: manager, workflows, runs: manager.runs }));
-  // the independent reviews of finished runs (agents/judge-sample.ts, ADR 0203): a sample, reviewed once a night by one
-  // hidden Sentinel run (no chat, no strip) under the daily cap; they spend tokens, so they run only in the user's own
-  // app, never in tests or an agent's hidden run (judgeSamplingOn, issue #112), and only with the Agenti switch on
-  const sentinel = () => agents.list().profiles.find(p => p.id === 'sentinel');
-  const judgeShares = () => roleShares(manager.runs.list(), new Map(manager.runMetrics().flatMap(m => m.standing ? [[m.agentId, m.standing] as const] : [])),
-    agents.list().profiles, id => agents.history(id));
-  const judgeSampler = new JudgeSampler({ file: path.join(ctx.userData, 'judge-samples.json'), runs: () => manager.runs.list(),
-    chat: id => manager.list().find(c => c.id === id),
-    judging: () => ({ on: false, since: 0 }),
-    capUsd: () => Number(brain.settings().judgingCapUsd) || DEFAULT_CAP_USD,
-    shares: judgeShares,
-    reviewer: () => { const p = sentinel(); return p ? { engine: p.engine, model: p.model, effort: p.effort ?? null, version: p.activeVersion, instructions: p.instructions } : null; },
-    refusal: h => !engineOn(brain.settings(), h) ? 'engine switched off' : !agentsMayOpen(brain.settings(), h) ? 'agents may not use this engine' : null,
-    // a hidden read-only session (compare/headless.ts): never a chat, never on the Grindhouse (owner, 2026-10-30)
-    review: req => headless.run({ ...req, round: 'review' }),
-    store: manager.runs,
+  // the free verdicts of finished runs (agents/run-verdicts.ts, ADR 0130, 0380): the receipts decide a run at zero
+  // tokens; a review chat from before ADR 0203 is still recorded when it ends
+  const runVerdicts = new RunVerdicts({ file: path.join(ctx.userData, 'judge-samples.json'), runs: () => manager.runs.list(),
     feedback: (a, by) => runFeedback.recordFeedback(a, by),
-    // a run its receipts decide is not reviewed (ADR 0130)
-    receipts: (runId, verdict, note) => runFeedback.recordReceipts(runId, verdict, note),
-    idleMs: () => powerMonitor.getSystemIdleTime() * 1000,
-    away: awayOn,
-    startedAt: Date.now(),
-    journal: logEvent });
-  const judging = judgeSamplingOn(process.env);
-  const judgeTick = () => { void judgeSampler.tick().catch(e => log.warn('agents', 'judge sample tick failed', { cause: errText(e), hint: 'tried again in 5 minutes' })); };
+    receipts: (runId, verdict, note) => runFeedback.recordReceipts(runId, verdict, note) });
+  const verdictsOn = runVerdictsOn(process.env);
+  const verdictTick = () => { try { runVerdicts.tick(); } catch (e) { log.warn('agents', 'run verdicts tick failed', { cause: errText(e), hint: 'tried again in 5 minutes' }); } };
   // a run that ends gets its free receipt verdict soon after
-  const judgeSoon = () => { if (judging.on && brain.settings().judging === true) setTimeout(judgeTick, 5_000).unref(); };
-  loopRef.current = { ended: run => { loop.hooks.ended(run); void judgeSampler.ended(run).finally(judgeSoon); }, outcome: run => loop.hooks.outcome(run) };
-  // every 5 minutes, the first after the startup rush: the nightly batch needs the night window or an idle moment
-  log.info('agents', judging.on ? 'judge samples scheduled' : 'judge samples off', { data: { why: judging.why } });
-  const judgeTimer = judging.on ? every('judge', judgeTick, 5 * 60_000) : null;
-  judgeTimer?.unref();
+  const verdictSoon = () => { if (verdictsOn) setTimeout(verdictTick, 5_000).unref(); };
+  loopRef.current = { ended: run => { loop.hooks.ended(run); void runVerdicts.ended(run).finally(verdictSoon); }, outcome: run => loop.hooks.outcome(run) };
+  const verdictTimer = verdictsOn ? every('verdicts', verdictTick, 5 * 60_000) : null;
+  verdictTimer?.unref();
   const lifecycleTimer = prodPollers ? every('lifecycle', () => loop.tick(), 10_000) : null;
   lifecycleTimer?.unref();
   // approved work goes on by itself (ADR 0238): a thread with a recorded decision nothing moves is told to the
@@ -1059,7 +1039,6 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
     workflows, brainModel, research, memoryReview, learningReview, queries: brainQueries,
     morning,
     mcpServers,
-    judging: { estimate: now => judgingEstimate(manager.runs.list(), now, { shares: judgeShares(), capUsd: Number(brain.settings().judgingCapUsd) || DEFAULT_CAP_USD, lastBatch: judgeSampler.lastBatch() }) },
     phonePort: createPhonePort(manager, ctx.emitter, awayCommands),
     worktreePool,
     chats, browser, recordings, learn, news, activities, plans, brain, mcp, addChatTools, runner, asks, pendingConfig, briefYes: (id: string, ask: string) => artifacts.briefYes(id, ask), wake, heldNews, tasks, skills, skillLibrary, skillLessons, source, later, engines, modelLists, agents, runFeedback, agentLifecycle: lifecycleApi, agentPacks, oneShot, agentRuns: manager.runs, autoClose: autoCloseService, hybrid, quips, userCorrections,
@@ -1070,7 +1049,7 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
     setup: new SetupService(ctx.userData, chats.list().length > 0 || !!brain.settings().brainRoot),
     // computed once in the background at start (spawning the CLIs takes seconds); cli:status gives a fresh one
     cli: () => cliCache ? { ...cliCache, ...engineReadiness() } : Object.keys(engineReadiness()).length ? engineReadiness() : null,
-    shutdown: async () => { stopSourceCheck(); stopPrune?.(); news.dispose(); activities.stop(); plans.stop(); mcpServers.stop(); brainModel.stop(); clearInterval(autoCloseTimer); if (worktreeFirst) clearTimeout(worktreeFirst); if (worktreeTimer) clearInterval(worktreeTimer); if (lifecycleTimer) clearInterval(lifecycleTimer); if (workDriverTimer) clearInterval(workDriverTimer); if (remoteTimer) clearInterval(remoteTimer); hybrid.stop(); userCorrections.flush(); orchestratorTopics.flush(); engines.stop(); modelLists.stop(); sweeper.stop(); stopHealth(); artifacts.stop(); sync?.stop(); mail.stop(); asks.stop(); wake.stop(); results.stop(); runner.shutdown(); tasks.shutdown(); await Promise.allSettled([chats.shutdown(), browser.shutdown(), brain.shutdown()]); },
+    shutdown: async () => { stopSourceCheck(); stopPrune?.(); news.dispose(); activities.stop(); plans.stop(); mcpServers.stop(); brainModel.stop(); clearInterval(autoCloseTimer); if (worktreeFirst) clearTimeout(worktreeFirst); if (worktreeTimer) clearInterval(worktreeTimer); if (lifecycleTimer) clearInterval(lifecycleTimer); if (verdictTimer) clearInterval(verdictTimer); if (workDriverTimer) clearInterval(workDriverTimer); if (remoteTimer) clearInterval(remoteTimer); hybrid.stop(); userCorrections.flush(); orchestratorTopics.flush(); engines.stop(); modelLists.stop(); sweeper.stop(); stopHealth(); artifacts.stop(); sync?.stop(); mail.stop(); asks.stop(); wake.stop(); results.stop(); runner.shutdown(); tasks.shutdown(); await Promise.allSettled([chats.shutdown(), browser.shutdown(), brain.shutdown()]); },
     killNow: () => { manager.killAll(); runner.shutdown(); },
   };
 }

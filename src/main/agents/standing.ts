@@ -1,14 +1,13 @@
-// Agent standing: the level and the performance % on the front of an agent card (AgentCatalogCard), computed from
-// agent-runs.json. Pure and deterministic (the caller passes `now`). Honest levels (ADR 0100, 0131; owner 2026-10-20: a
-// bit of game, but only on verified data): only a VERIFIED success earns XP, never ended, failed or unverified runs,
-// never the agent's own word, never silence; a success earns XP by the size of the job (xp.ts jobXp: 1..5 from its turns,
-// working time, files changed and delegated chats), and the level follows xp.ts's curve (Lv 2 at 6 XP, top Lv 100).
-// A run is verified (earnedVerdict, ADR 0125: every role must progress without the owner judging by hand) when:
+// Agent standing: a role's verified wins (its card's cost per success) and performance % (its page, per model:
+// ModelStandings.tsx), computed from the agent runs.
+// Pure and deterministic (the caller passes `now`). The levels and their XP are gone (ADR 0380, owner 2026-11-29: «togli
+// completamente la gestione del livello»): a role's wins count only VERIFIED successes, never the agent's own word,
+// never silence. A run is verified (earnedVerdict, ADR 0125) when:
 // - the user gave it a verdict, or a verified independent review backs one (shared/run-verdict.ts verifiedVerdict);
 // - receipts: the app's deterministic verdict decided it (ADR 0130, agents/receipts.ts: the repo's own checks passed
-//   after its last change, or failed and its report agreed); recorded as the run's outcome by judge-sample.ts, or read
-//   here from its receipts when an opinion or nothing stands in the way (ADR 0131: an Orchestrator's opinion on the run
-//   used to block the receipts, so neither the role nor the Orchestrator got the XP);
+//   after its last change, or failed and its report agreed); recorded as the run's outcome by run-verdicts.ts, or read
+//   here from its receipts when an opinion or nothing stands in the way (ADR 0131: an Orchestrator's opinion no longer
+//   hides them);
 // - chain: it is a delegated child whose agent_report met every criterion, with no correction, reopen or rework, that
 //   reached its parent before the parent ended, and the parent run is itself verified (the user or a review accepted
 //   the result built on it) and did not judge it badly (an opinion partial or fail: the removed agent_child_feedback, old records);
@@ -16,8 +15,7 @@
 //   run, else a later independent second review of it (the app no longer opens one by itself, ADR 0203), else its
 //   parent's feedback on its findings, else a rework of the reviewed run (against a pass, for a fail; ADR 0186: verified
 //   or not, a completed review with a verdict is graded). Agreement is a success, one step off partial, opposite a fail.
-//   The nightly batch review (ADR 0203: one hidden Sentinel run judging a sample of the day's runs) is graded the same
-//   way item by item (gradableBatch, gradedBatch): every graded item agrees = success, any opposite = fail, else partial.
+//   The nightly batch review is gone (ADR 0380): the runs it left are no role's work (counts).
 // The performance (ADR 0131) is a Bayesian estimate: the verdicts, each weighted by how much it is trusted (TRUST: the
 // user and a review × 1, a graded review × 0.8, the receipts × 0.7, the Orchestrator × 0.6, a decision signal and a chain
 // × 0.5, the agent's own report × 0) and by how recent it is (half weight every 30 days), update a
@@ -27,24 +25,20 @@
 // "orchestrator", not a one-shot) is one of its decisions (ADR 0097, issue #112), rated with that run's verdict (its own
 // verdict on such a run weighs as its own word) and, ADR 0131, with deterministic decision signals: the same task handed
 // to another role (re-delegated) or reopened / reworked is a fail, a Strategist plan the user approved with no change a
-// success (and PLAN_XP), with one or two changes a partial. A decision's XP is its job's size (with its delegated chats),
-// halved when it was re-delegated or reworked. The decisions among pruned runs live on in the rollups
-// (RunTally.decisions, decisionWins, decisionXp; the chain, graded and receipts successes in earnedWins, all XP in xp).
+// success, with one or two changes a partial. The decisions among pruned runs live on in the rollups
+// (RunTally.decisions, decisionWins; the chain, graded and receipts successes in earnedWins).
 // The user's pat or whack on a run's little person (ADR 0297) is a nudge, not a verdict: it weighs TOUCH_TRUST (a
 // twentieth of a written verdict), once per run, all of a role's nudges together at most TOUCH_CAP (half a verdict,
-// however many runs were clicked), and moves the role's mean only: it earns no XP, is not one of the
+// however many runs were clicked), and moves the role's mean only: it is not one of the
 // verdicts the performance needs before it shows, does not narrow its ± and does not reach the per-model rows.
 // The retired roles and the runs of the removed Battito (Pulse) and Flash get no standing (unrated, ADR 0186, 0201).
-// Used by ChatManager.runMetrics (agents:metrics), run-metrics.ts rollUp, the levels diagnostic (level-diagnosis.ts) and
-// the demo; the card's "?" tips repeat these rules.
+// Used by ChatManager.runMetrics (agents:metrics), run-metrics.ts rollUp and the demo; the card's "?" tips repeat these
+// rules.
 import type { AgentMetrics, AgentRun, AgentRunTokens, AgentStanding, ModelStanding } from '../../shared/agents';
 import { isRetiredRoleId } from '../../shared/roles';
 import { reworkedWithin, reworkStartsOf, verifiedVerdict, type VerifiedBasis, type VerifiedVerdict } from '../../shared/run-verdict';
 import type { RunTally } from './run-metrics';
 import { receiptDecision } from './receipts';
-import { LEGACY_XP, PLAN_XP, XP_MAX, jobSignals, jobXp, levelOf } from './xp';
-
-export { levelOf, levelStart, MAX_LEVEL } from './xp';
 /** verdicts needed before the performance can show (with a spread no wider than MAX_SPREAD) */
 export const MIN_EVALUATED = 5;
 /** the widest 90% spread (±, 0..1) the card shows as a performance; wider = "in rodaggio" */
@@ -79,8 +73,9 @@ type Verdict = keyof typeof SCORE;
 
 /** Same exclusions as the §5 metrics (run-metrics.ts foldRun): headline and fallback one-shots are not the agent's work;
  *  a retired role's runs (Judge, Scribe, Router: ADR 0100) and the old runs of the removed Battito's 'pulse' entry (ADR
- *  0201) have no level (ADR 0186), their runs stay readable. */
-export const counts = (r: AgentRun): boolean => r.endedAt !== undefined && !r.oneshot?.fallback && r.oneshot?.job !== 'headline' && r.oneshot?.job !== 'guide' && r.oneshot?.job !== 'phrases' && r.oneshot?.job !== 'topic' && !unrated(r.agentId);
+ *  0201) have no standing (ADR 0186), their runs stay readable; nor do the runs the removed nightly review left (job
+ *  'review', ADR 0380). */
+export const counts = (r: AgentRun): boolean => r.endedAt !== undefined && !r.oneshot?.fallback && r.oneshot?.job !== 'headline' && r.oneshot?.job !== 'guide' && r.oneshot?.job !== 'phrases' && r.oneshot?.job !== 'topic' && r.oneshot?.job !== 'review' && !unrated(r.agentId);
 /** Ids that get no standing: the retired roles, 'pulse' (the removed Battito's background job) and 'flash' (removed,
  *  ADR 0296) (ADR 0186, 0201). */
 export const unrated = (agentId: string): boolean => isRetiredRoleId(agentId) || agentId === 'pulse' || agentId === 'flash';
@@ -91,22 +86,21 @@ export const orchestratorDecision = (r: AgentRun): boolean => r.startedBy === 'o
 /** An ended, counted run that is one of the Orchestrator's decisions (what rollUp keeps in RunTally.decisions). */
 export const countedDecision = (r: AgentRun): boolean => counts(r) && orchestratorDecision(r);
 
-/** How a run earned its XP verdict (ADR 0125): the user, a verified review, the receipts, a verified parent, or a review
+/** How a run earned its verified verdict (ADR 0125): the user, a verified review, the receipts, a verified parent, or a review
  *  graded by what happened later. `by` says what graded a review. */
 export type EarnedBasis = VerifiedBasis | 'receipts' | 'chain' | 'graded';
 export interface EarnedVerdict { verdict: Verdict; basis: EarnedBasis; by?: 'human' | 'audit' | 'facts' | 'parent' }
-/** Lookups over every run known now: by id, the reviews of each run, the rework starts, the delegated children and the
+/** Lookups over every run known now: by id, the reviews of each run, the rework starts and the
  *  runs handed to another role; memoised verdicts. */
 export interface EarnIndex {
   byId: Map<string, AgentRun>; reviews: Map<string, AgentRun[]>; starts: Map<string, number[]>; memo: Map<string, EarnedVerdict | null>;
-  children: Map<string, number>; redelegated: Set<string>;
+  redelegated: Set<string>;
 }
 export function earnIndex(runs: readonly AgentRun[]): EarnIndex {
-  const byId = new Map<string, AgentRun>(), reviews = new Map<string, AgentRun[]>(), children = new Map<string, number>();
+  const byId = new Map<string, AgentRun>(), reviews = new Map<string, AgentRun[]>();
   for (const r of runs) {
     byId.set(r.runId, r);
     if (r.reviewOf) reviews.set(r.reviewOf, [...(reviews.get(r.reviewOf) ?? []), r]);
-    if (r.parentRunId) children.set(r.parentRunId, (children.get(r.parentRunId) ?? 0) + 1);
   }
   // the same task opened again with another role: the first choice of role was wrong (ADR 0131)
   const redelegated = new Set<string>();
@@ -114,7 +108,7 @@ export function earnIndex(runs: readonly AgentRun[]): EarnIndex {
     const first = r.reworkOf ? byId.get(r.reworkOf) : undefined;
     if (first && r.agentId !== first.agentId && r.startedBy === 'orchestrator') redelegated.add(first.runId);
   }
-  return { byId, reviews, starts: reworkStartsOf(runs), memo: new Map(), children, redelegated };
+  return { byId, reviews, starts: reworkStartsOf(runs), memo: new Map(), redelegated };
 }
 /** the roles whose review runs are independent reviews (a Judge's before ADR 0100) */
 const REVIEWERS: ReadonlySet<string> = new Set(['sentinel', 'judge']);
@@ -144,28 +138,9 @@ function graded(review: AgentRun, ix: EarnIndex): EarnedVerdict | null {
   if (reworkedWithin(target, ix.starts.get(target.runId))) return { verdict: said === 'success' ? 'fail' : 'success', basis: 'graded', by: 'facts' };
   return null;
 }
-/** The nightly batch review's own run (judge-sample.ts, ADR 0203): a hidden Sentinel run that ended completed with at
- *  least one verdict (graded like a review, verified or not: ADR 0186). */
-export const gradableBatch = (r: AgentRun): boolean => r.agentId === 'sentinel' && r.oneshot?.job === 'review' && r.endedAt !== undefined
-  && r.endReason === 'completed' && !!r.reviewBatch?.some(e => e.verdict);
-/** Grading a batch review like a single one, item by item: the user's verdict on the run, else a rework of it (against
- *  a pass, for a fail); every graded item agrees = success, any opposite = fail, else partial; nothing graded = null. */
-function gradedBatch(batch: AgentRun, ix: EarnIndex): EarnedVerdict | null {
-  const grades: { v: Verdict; by: 'human' | 'facts' }[] = [];
-  for (const e of batch.reviewBatch!) {
-    const target = ix.byId.get(e.runId), o = target?.outcome;
-    if (!target || !e.verdict) continue;
-    if (o && o.basis === 'human' && o.verdict !== 'unknown') grades.push({ v: agreement(e.verdict, o.verdict), by: 'human' });
-    else if (reworkedWithin(target, ix.starts.get(target.runId))) grades.push({ v: e.verdict === 'success' ? 'fail' : 'success', by: 'facts' });
-  }
-  if (!grades.length) return null;
-  const v: Verdict = grades.some(g => g.v === 'fail') ? 'fail' : grades.every(g => g.v === 'success') ? 'success' : 'partial';
-  return { verdict: v, basis: 'graded', by: grades.some(g => g.by === 'human') ? 'human' : 'facts' };
-}
-/** Why a delegated child gets no chain credit of its own (null = it qualifies, its parent permitting). Shared with the
- *  diagnostic (level-diagnosis.ts). */
-export type ChainBlock = 'no-parent' | 'not-completed' | 'no-full-report' | 'late-report' | 'corrected' | 'judged-badly';
-export function chainBlock(child: AgentRun, ix: EarnIndex): ChainBlock | null {
+/** Why a delegated child gets no chain credit of its own (null = it qualifies, its parent permitting). */
+type ChainBlock = 'no-parent' | 'not-completed' | 'no-full-report' | 'late-report' | 'corrected' | 'judged-badly';
+function chainBlock(child: AgentRun, ix: EarnIndex): ChainBlock | null {
   const parent = ix.byId.get(child.parentRunId!), rep = child.report, o = child.outcome;
   if (!parent || parent.endedAt === undefined) return 'no-parent';
   if (child.endReason !== 'completed') return 'not-completed';
@@ -198,16 +173,13 @@ function earned(run: AgentRun, ix: EarnIndex, seen: Set<string>): EarnedVerdict 
   const v = verifiedVerdict(run, ix.starts.get(run.runId), 0);
   const rc = run.endedAt === undefined || v ? null : receiptsVerdict(run);
   const out: EarnedVerdict | null = v ? { verdict: v.verdict, basis: v.basis }
-    : run.endedAt === undefined ? null : rc ? { verdict: rc, basis: 'receipts' } : gradableReview(run) ? graded(run, ix) : gradableBatch(run) ? gradedBatch(run, ix) : run.parentRunId ? chained(run, ix, seen) : null;
+    : run.endedAt === undefined ? null : rc ? { verdict: rc, basis: 'receipts' } : gradableReview(run) ? graded(run, ix) : run.parentRunId ? chained(run, ix, seen) : null;
   ix.memo.set(run.runId, out);
   return out;
 }
-/** The run's verified verdict for the level (ADR 0100, 0125), or null: the user's, a verified review's, the receipts', a
+/** The run's verified verdict (ADR 0100, 0125), or null: the user's, a verified review's, the receipts', a
  *  verified parent's (chain) or, for a review, the grade of what happened later. */
 export const earnedVerdict = (run: AgentRun, ix: EarnIndex): EarnedVerdict | null => earned(run, ix, new Set());
-
-/** The XP of one verified success: the size of its job (xp.ts), its delegated chats included. */
-export const runXp = (run: AgentRun, ix: EarnIndex): number => jobXp(jobSignals(run, ix.children.get(run.runId) ?? 0));
 
 /** An Orchestrator decision's deterministic signals (ADR 0131): handed to another role, reopened or reworked, and the
  *  Strategist plan's fate (clean = approved with no change, changed = after one or two, many = after three or more). */
@@ -222,14 +194,6 @@ export function routeVerdict(s: DecisionSignals): Verdict | null {
   if (s.redelegated || s.reworked || s.plan === 'many') return 'fail';
   return s.plan === 'changed' ? 'partial' : s.plan === 'clean' ? 'success' : null;
 }
-/** A decision's XP: its job's size when the job is a verified success (halved when re-delegated or reworked), plus
- *  PLAN_XP for a plan the user approved as proposed; at most XP_MAX. */
-export function decisionXp(d: AgentRun, ix: EarnIndex, e: EarnedVerdict | null = earnedVerdict(d, ix)): number {
-  const s = decisionSignals(d, ix), bad = s.redelegated || s.reworked;
-  const job = e?.verdict === 'success' ? runXp(d, ix) * (bad ? 0.5 : 1) : 0;
-  return Math.min(XP_MAX, job + (s.plan === 'clean' && !bad ? PLAN_XP : 0));
-}
-
 /** The most trusted verdict a run has, or null. A verdict "unknown" is no verdict. */
 export function verdictOf(run: AgentRun, reviews: readonly AgentRun[] = [], _verified: VerifiedVerdict | null = null): { source: Source; verdict: Verdict } | null {
   const o = run.outcome, known = o && o.verdict !== 'unknown' ? o.verdict : null;
@@ -253,7 +217,7 @@ export function estimate(num: number, den: number, prior: { mean: number; weight
 
 const noSources = (): AgentStanding['sources'] => ({ human: 0, review: 0, receipts: 0, graded: 0, facts: 0, orchestrator: 0, decision: 0, chain: 0, self: 0 });
 /** tn, td: the nudges' weighted score and weights (ADR 0297), kept apart from the verdicts' num and den */
-interface Acc { runs: number; wins: number; xp: number; num: number; den: number; evaluated: number; sources: AgentStanding['sources']; pat: number; whack: number; tn: number; td: number; models: Map<string, ModelAcc> }
+interface Acc { runs: number; wins: number; num: number; den: number; evaluated: number; sources: AgentStanding['sources']; pat: number; whack: number; tn: number; td: number; models: Map<string, ModelAcc> }
 interface ModelAcc { runs: number; wins: number; num: number; den: number; evaluated: number; cost: number; costRuns: number; estimated: number; unpriced: number; ms: number[]; lastAt: number }
 const median = (v: number[]): number | null => { if (!v.length) return null; const s = [...v].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2; };
 /** One model's row. Its estimate starts from the role's performance on its OTHER verdicts (`others`: the role's
@@ -276,7 +240,7 @@ function add(a: Acc, source: Source, verdict: Verdict, age: number): void {
   a.evaluated++; a.num += w * SCORE[verdict]; a.den += w;
 }
 
-/** Level and performance of each agent with at least one run (ended or rolled up), by agent id. */
+/** Performance of each agent with at least one run (ended or rolled up), by agent id. */
 export function standings(runs: readonly AgentRun[], rollups: readonly RunTally[], now: number, priceOf: PriceOf | null = null): Map<string, AgentStanding> {
   // one price lookup per model, not per run (the lookup reads the brain's price table)
   const prices = new Map<string, TokenPrice | null>();
@@ -285,17 +249,16 @@ export function standings(runs: readonly AgentRun[], rollups: readonly RunTally[
   const acc = new Map<string, Acc>();
   const of = (id: string) => {
     let a = acc.get(id);
-    if (!a) acc.set(id, a = { runs: 0, wins: 0, xp: 0, num: 0, den: 0, evaluated: 0, sources: noSources(), pat: 0, whack: 0, tn: 0, td: 0, models: new Map() });
+    if (!a) acc.set(id, a = { runs: 0, wins: 0, num: 0, den: 0, evaluated: 0, sources: noSources(), pat: 0, whack: 0, tn: 0, td: 0, models: new Map() });
     return a;
   };
   for (const t of rollups) {
     if (unrated(t.agentId)) continue;
     const a = of(t.agentId), wins = t.verdicts.success + (t.earnedWins ?? 0);
-    a.runs += t.ended; a.wins += wins; a.xp += t.xp ?? wins * LEGACY_XP;
-    // the Orchestrator's decisions among the pruned runs (rollUp keeps their count, successes and XP, ADR 0097, 0131)
+    a.runs += t.ended; a.wins += wins;
+    // the Orchestrator's decisions among the pruned runs (rollUp keeps their count and successes, ADR 0097, 0131)
     if (t.decisions) of('orchestrator').runs += t.decisions;
     if (t.decisionWins) of('orchestrator').wins += t.decisionWins;
-    if (t.decisionXp !== undefined || t.decisionWins) of('orchestrator').xp += t.decisionXp ?? (t.decisionWins ?? 0) * LEGACY_XP;
   }
   for (const r of runs) {
     if (!counts(r)) continue;
@@ -306,7 +269,7 @@ export function standings(runs: readonly AgentRun[], rollups: readonly RunTally[
       ? { source: e.basis as Source, verdict: e.verdict } : said;
     const age = now - r.endedAt!, own = of(r.agentId);
     own.runs++;
-    if (e?.verdict === 'success') { own.wins++; own.xp += runXp(r, ix); }
+    if (e?.verdict === 'success') own.wins++;
     if (v) add(own, v.source, v.verdict, age);
     // a nudge beside the verdicts (ADR 0297): its own sums, never one of the `evaluated`, never in a model's row
     if (r.touch) { const w = TOUCH_TRUST * 0.5 ** (Math.max(0, age) / HALF_LIFE_MS); own.tn += r.touch.sign > 0 ? w : 0; own.td += w; if (r.touch.sign > 0) own.pat++; else own.whack++; }
@@ -328,7 +291,6 @@ export function standings(runs: readonly AgentRun[], rollups: readonly RunTally[
     const o = of('orchestrator');
     o.runs++;
     if (e?.verdict === 'success') o.wins++;
-    o.xp += decisionXp(r, ix, e);
     // the Orchestrator's own verdict on a run it opened is its own word when it is the one rated: self weight
     if (v) add(o, v.source === 'orchestrator' ? 'self' : v.source, v.verdict, age);
     const route = routeVerdict(decisionSignals(r, ix));
@@ -339,20 +301,19 @@ export function standings(runs: readonly AgentRun[], rollups: readonly RunTally[
     if (a.runs === 0) continue;
     const est = a.evaluated > 0 ? estimate(a.num, a.den) : null;
     const shown = !!est && a.evaluated >= MIN_EVALUATED && est.spread <= MAX_SPREAD;
-    const xp = Math.round(a.xp * 100) / 100;
     const models = [...a.models].map(([model, m]) => modelRow(model, m, { num: a.num - m.num, den: a.den - m.den }, shown)).sort((x, y) => y.runs - x.runs || y.lastAt - x.lastAt || x.model.localeCompare(y.model, 'en'));
     // the nudges move the mean only: whether it shows, and its ±, come from the verdicts alone
     // and all together never more than TOUCH_CAP: past it they are scaled down, their balance kept
     const cap = a.td > TOUCH_CAP ? TOUCH_CAP / a.td : 1;
     const mean = est && a.td > 0 ? estimate(a.num + a.tn * cap, a.den + a.td * cap).mean : est?.mean;
-    out.set(id, { runs: a.runs, wins: a.wins, xp, ...levelOf(xp), performance: shown ? mean! : null, spread: est ? est.spread : null,
+    out.set(id, { runs: a.runs, wins: a.wins, performance: shown ? mean! : null, spread: est ? est.spread : null,
       evaluated: a.evaluated, minRuns: MIN_EVALUATED, sources: a.sources, ...(a.pat + a.whack ? { touches: { pat: a.pat, whack: a.whack } } : {}), ...(models.length ? { models } : {}) });
   }
   return out;
 }
 
 /** The metrics with each agent's standing; an agent with a standing but no run of its own (the Orchestrator, rated by
- *  its decisions) gets an entry without metrics, so its card shows its level too. */
+ *  its decisions) gets an entry without metrics, so its card shows its performance too. */
 export function withStandings(metrics: readonly AgentMetrics[], standing: ReadonlyMap<string, AgentStanding>): AgentMetrics[] {
   const out = metrics.map(m => { const s = standing.get(m.agentId); return s ? { ...m, standing: s } : m; });
   for (const [agentId, s] of standing) if (!metrics.some(m => m.agentId === agentId)) out.push({ agentId, versions: [], all: null, open: 0, standing: s });
