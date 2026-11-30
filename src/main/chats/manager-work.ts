@@ -507,6 +507,8 @@ export abstract class ManagerWork extends ManagerLifecycle {
   protected notifyAssignWaiters(r: Rec, tries = 0): void {
     const waiters = r.assignWaiters;
     if (!waiters?.size) return;
+    // a closed chat never takes the work again: nobody is told it is free
+    if (r.s.closedAt || this.closedByUser(r)) { if (r.assignWaitTimer) { clearTimeout(r.assignWaitTimer); r.assignWaitTimer = undefined; } r.assignWaiters = undefined; return; }
     if (this.midTurn(r) || r.pending.size || r.s.queued || r.opening || r.releasing || r.switching || r.archiving || this.deliveries.has(r.s.id)) {
       // still busy at idle (a cancelled question starts no new turn, so no later idle comes): the waiters are kept and tried again
       if (tries < WAITERS_RETRY_MAX && !r.assignWaitTimer && !this.quitting) {

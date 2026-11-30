@@ -80,6 +80,16 @@ describe('assignment refused because the chat is busy', () => {
     }
   });
 
+  it('the busy chat itself closed: nobody is told and the waiters are dropped', async () => {
+    const { k, sinks, rec, refuse, told } = await team();
+    await expect(refuse()).rejects.toThrow();
+    rec(k.id).s.closedAt = Date.now();
+    sinks.get(k.id)!.changed({ state: 'idle' });
+    await flush();
+    expect(told()).toEqual([]);
+    expect(rec(k.id).assignWaiters).toBeUndefined();
+  });
+
   it('still busy at idle (an open question): the waiters are kept and tried again later', async () => {
     const { s, k, sinks, rec, refuse, told } = await team();
     await expect(refuse()).rejects.toThrow();
