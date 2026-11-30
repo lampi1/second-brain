@@ -250,6 +250,17 @@ export class OrchestratorWake {
     const c = all?.find(x => x.id === e.chatId);
     return !!all && !!c && stuckStrategist(c, all, this.openAsks.get(c.id)?.size ?? 0, this.wakeScheduled(c.id));
   }
+  /** A stopped root Strategist is also written to itself, once per run (30/11: telling only the Orchestrator left it idle
+   *  for good): it goes on with its next step, schedules agent_wake_later, or closes with agent_report. */
+  private nudged = new Set<string>();
+  private nudgeStuck(chatId: string): void {
+    const runId = this.d.list?.().find(x => x.id === chatId)?.run?.runId ?? '';
+    const key = `${chatId}:${runId}`;
+    if (this.nudged.has(key)) return;
+    this.nudged.add(key);
+    const text = `${APP_EVENT_LABEL}\nIl tuo turno è finito senza agent_report e senza una sveglia: nulla ti fa ripartire e il tuo incarico è ancora aperto. Se hai un prossimo passo, fallo ora (se una chat sotto di te è occupata, l'app ti scrive quando ha finito, oppure usa agent_wake_later). Se aspetti CI, un deploy o un'altra chat, programma agent_wake_later. Se hai finito, chiama agent_report con outcome e doneWhen. Non terminare di nuovo il turno senza una di queste tre cose.`;
+    void this.d.send(chatId, text).catch(err => log.warn('chats', 'stopped Strategist not nudged', { chat: chatId, cause: errText(err), hint: 'the Orchestrator was told; it can write to the chat' }));
+  }
   private isAway(): boolean {
     if (this.d.away?.()) return true;
     const id = this.orchestratorId();
@@ -548,6 +559,7 @@ export class OrchestratorWake {
     ready.sort((a, b) => a.at - b.at);
     const told = ready.map(e => (this.stuck(e) ? { ...e, stuck: true as const } : e));
     for (const e of ready) this.lastSent.set(slotOf(e), now);
+    for (const e of told) if (e.stuck) this.nudgeStuck(e.chatId);
     this.changed();
     this.sending = true;
     log.info('chats', 'news sent to the Orchestrator', { chat: id, data: { chats: ready.length, kinds: ready.map(e => e.kind), gate, ...(told.some(e => e.stuck) ? { stuck: told.filter(e => e.stuck).map(e => e.chatId) } : {}) } });

@@ -244,6 +244,9 @@ export interface Rec {
   /** a delegated child asked its parent (agent_ask_parent) and its question is still open (manager-ladder.ts): its turn ending
    *  without agent_report waits for the answer, it does not owe the report yet (#152) */
   askedParentAt?: number;
+  /** the chats whose assignment to this one was refused because it was busy (manager-work.ts assignRefused): told when it
+   *  goes idle, so a parent never stops with that next step undone. In memory only. */
+  assignWaiters?: Set<string>;
   /** a delegated child was told once that its turn ended without agent_report (#152): the next such end closes it */
   reportNudged?: boolean;
   /** its last answer's JSON was tried as an agent_report already (ADR 0356): once per assignment */

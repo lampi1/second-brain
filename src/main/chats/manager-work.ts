@@ -8,12 +8,13 @@ import { CreditMoveRefused, type MoveNote } from '../agents/credit-wait';
 import { clock } from '../../shared/credit-rule';
 
 /** «22:40» in the PC's time zone, for the lines the chat shows. */
-const clockLine = (at: number): string => clock(at, Date.now());
+const BUSY_REFUSAL = 'The chat is busy or has queued work: nothing was assigned. Assign again once its current work has ended; a retry now gets the same answer.';
+const clockLine =(at: number): string => clock(at, Date.now());
 import { errText, log } from '../log';
 import { ToolRefusal } from '../mcp/refusal';
 import type { UserTaskEvents, AgentRun, AgentRunOutcome } from '../../shared/agents';
 import { goalText } from '../../shared/agent-label';
-import { ownerSource, type TaskAssignmentOptions } from '../../shared/delegation';
+import { ownerSource, type TaskAssignmentOptions, type TaskSource } from '../../shared/delegation';
 import { PLAN_APPROVED, PLAN_PUT_AWAY, PLAN_HANDED, PLAN_REPLAN, PLAN_REPROPOSE, PLAN_RESUMED, planChange, askingPlan, strategyPrompt, withAdded, withDelegated, withoutDropped, withStep, type PlanStep, type StepState, type StrategyPlan } from '../../shared/strategy';
 import { approvalGate, type DoubtEvidence, type PlanDoubt } from '../../shared/plan-doubts';
 import { runMetrics } from '../agents/run-metrics';
@@ -489,19 +490,40 @@ export abstract class ManagerWork extends ManagerLifecycle {
     this.deliveryPolicy(options.deliveryPolicy, !!r.s.parentId);
     if (options.doneWhen && (options.doneWhen.length > 12 || options.doneWhen.some(x => typeof x !== 'string' || !x.trim() || x.length > 300))) throw new Error('Invalid task criteria.');
     return this.midTurn(r) || r.pending.size || r.s.queued || r.opening || r.releasing || r.switching || r.archiving || this.deliveries.has(chatId)
-      ? 'The chat is busy or has queued work: nothing was assigned. Assign again once its current work has ended; a retry now gets the same answer.' : null;
+      ? BUSY_REFUSAL : null;
+  }
+
+  /** A busy chat refuses an assignment. A chat that asked (its parent, the Orchestrator) is remembered and written to by the
+   *  app when this one goes idle (notifyAssignWaiters), so its next step never stops silently (owner, 2026-11-30). */
+  private assignRefused(r: Rec, source: TaskSource, message: string): never {
+    if (source.kind === 'chat') (r.assignWaiters ??= new Set()).add(source.chatId);
+    throw new ToolRefusal(source.kind === 'chat' ? `${message} The app will write to you when this chat is free: then assign again. Until then do other work, or schedule agent_wake_later; never end your turn with this step undone and unscheduled.` : message);
+  }
+
+  /** This chat went idle with nothing queued: the chats whose assignment it refused are told, once (their open run only). */
+  protected notifyAssignWaiters(r: Rec): void {
+    const waiters = r.assignWaiters;
+    if (!waiters?.size || this.midTurn(r) || r.pending.size || r.s.queued || r.opening || r.releasing || r.switching || r.archiving || this.deliveries.has(r.s.id)) return;
+    r.assignWaiters = undefined;
+    for (const id of waiters) {
+      const w = this.chats.get(id);
+      if (!w || w.s.closedAt || this.closedByUser(w) || (!w.s.isOrchestrator && (!w.s.run || w.s.run.endedAt !== undefined))) continue;
+      const text = `${APP_EVENT_LABEL}\nLa chat «${r.s.title}» (${r.s.id}) ha finito il lavoro e ora è libera: il compito che le avevi assegnato era stato rifiutato perché occupata. Assegnaglielo di nuovo adesso con agent_assign_task.`;
+      void this.send(id, text, undefined, false, 'second-brain', false, { kind: 'app' })
+        .catch(e => log.warn('chats', 'free-chat notice not delivered', { chat: id, cause: errText(e), hint: 'the parent may wait on a refused assignment; write to it' }));
+    }
   }
 
   async assignTask(chatId: string, prompt: string, options: TaskAssignmentOptions = {}): Promise<void> {
     const r = this.need(chatId), source = options.source ?? { kind: 'user' as const };
     const busy = this.assignGuards(r, prompt, options);
-    if (busy) throw new ToolRefusal(busy);
+    if (busy) this.assignRefused(r, source, busy);
     // its role's card as it is now (ADR 0352): a card changed since it started never stops the work
     // held as a switch: no mail tick or message starts a turn while the engine relaunches on the new tools
     const adopting = this.adoptCard(r).then(() => null);
     r.switching = adopting;
     try { await adopting; } finally { if (r.switching === adopting) r.switching = undefined; }
-    if (this.midTurn(r) || r.pending.size || r.s.queued || this.deliveries.has(chatId)) throw new ToolRefusal('The chat is busy or has queued work: nothing was assigned. Assign again once its current work has ended; a retry now gets the same answer.');
+    if (this.midTurn(r) || r.pending.size || r.s.queued || this.deliveries.has(chatId)) this.assignRefused(r, source, BUSY_REFUSAL);
     const freshBoundary = this.freshReady(r, Date.now());
     // the task's preset (ADR 0336, agent_assign_task): the switch comes after every guard above, so a refused
     // assignment never leaves the chat on another model; put back when the assignment itself still fails
@@ -533,7 +555,7 @@ export abstract class ManagerWork extends ManagerLifecycle {
     if (r.s.continuedBy) throw new ToolRefusal(`This chat goes on in «${r.s.continuedBy.title}» (${r.s.continuedBy.id}): assign there.`);
     if (this.continuing.has(chatId)) throw new ToolRefusal('The chat is already going on in another one: nothing was assigned. Read agent_children or app_chats, then assign to the chat that goes on.');
     const at = this.assignGuards(r, prompt, options);
-    if (at) throw new ToolRefusal(at);
+    if (at) this.assignRefused(r, options.source ?? { kind: 'user' }, at);
     if (!r.s.run) throw new Error('Only role chats can receive tasks.');
     if (this.openChildren(chatId)) throw new ToolRefusal('This chat has chats at work under it, which report to it: it goes on elsewhere once they have ended. Assign here without another folder, or wait for them.');
     if (r.heldResult) { this.releaseResult(r); if (r.heldResult) throw new Error('The previous result awaits an Orchestrator; deliver it before assigning again.'); }

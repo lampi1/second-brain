@@ -393,6 +393,8 @@ export abstract class ManagerSink extends ManagerLadder {
         if (on) this.hook('onDone', () => on(r.s.id));
         this.owedReport(r, 'idle');
       }
+      // a parent's assignment was refused while this chat was busy: it is told now that this one is free (manager-work.ts)
+      if (p.state === 'idle' && was !== 'idle') this.notifyAssignWaiters(r);
       // a Cursor model change or an Orchestrator role change asked mid-turn: reopen now that the turn is over
       if (p.state === 'idle' && r.reopen && r.session && !r.session.busy) {
         r.reopen = false;
