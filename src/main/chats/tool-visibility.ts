@@ -73,9 +73,10 @@ export function toolShownToChat(s: Pick<ChatSummary, 'research' | 'isOrchestrato
 /** A chat summary as the table of required tools reads it (shared/role-tools.ts). */
 export function needView(s: Pick<ChatSummary, 'research' | 'isOrchestrator' | 'parentId' | 'plan' | 'run'> & { agent?: Pick<NonNullable<ChatSummary['agent']>, 'id' | 'source'> }, launches: readonly string[] | undefined, appAsks: boolean): ToolNeedView {
   return { role: s.agent?.source === 'catalog' ? s.agent.id : null, isOrchestrator: !!s.isOrchestrator, child: !!s.parentId, plan: !!s.plan, launches, appAsks,
-    // a root chat the Orchestrator opened owes its report like an app task with a contract (reportRoot accepts it): agent_report
-    // is then a required tool, so a compact engine (Antigravity) never drops it (30/11: a top-level Strategist could not close)
-    ...((s.run?.startedBy === 'app' && s.run.taskContract?.reportExpected) || (!s.parentId && s.run?.startedBy === 'orchestrator') ? { reportExpected: true } : {}), ...(s.research ? { research: true } : {}) };
+    // a root chat the Orchestrator or the user started owes its report like an app task with a contract (reportRoot accepts
+    // both): agent_report is then a required tool, so a compact engine (Antigravity) never drops it (30/11: a top-level
+    // Strategist could not close)
+    ...((s.run?.startedBy === 'app' && s.run.taskContract?.reportExpected) || (!s.parentId && (s.run?.startedBy === 'orchestrator' || s.run?.startedBy === 'user')) ? { reportExpected: true } : {}), ...(s.research ? { research: true } : {}) };
 }
 
 const COMPACT_TOOL_DESC = 180;

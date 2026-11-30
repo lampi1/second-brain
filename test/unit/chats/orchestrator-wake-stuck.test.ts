@@ -18,10 +18,11 @@ const base = (p: Partial<ChatSummary> & { id: string }): ChatSummary => ({
 const LAST = 'Mi serve sapere da te quale cartella usare.';
 
 function make() {
-  const sent: string[] = [];
+  /** what the Orchestrator was sent; `nudges` = what went to any other chat (the stopped Strategist itself) */
+  const sent: string[] = [], nudges: { id: string; text: string }[] = [];
   const chats = new Map<string, ChatSummary>();
   let scheduled = new Set<string>();
-  const w = new OrchestratorWake({ send: async (_id, text) => { sent.push(text); }, enabled: () => true, list: () => [...chats.values()], now: () => Date.now() });
+  const w = new OrchestratorWake({ send: async (id, text) => { if (id === 'orchestrator') sent.push(text); else nudges.push({ id, text }); }, enabled: () => true, list: () => [...chats.values()], now: () => Date.now() });
   w.useWakeLater(id => scheduled.has(id));
   const up = (p: Partial<ChatSummary> & { id: string }) => { const c = base({ ...chats.get(p.id), ...p }); chats.set(c.id, c); w.observe('chat:updated', c); };
   up({ id: 'orchestrator', isOrchestrator: true, title: 'Orchestrator', harness: 'claude', state: 'idle' });
@@ -32,7 +33,7 @@ function make() {
   };
   const ask = (chatId: string, id = 'q1', type: PendingRequest['type'] = 'command') =>
     w.observe('pending:added', { id, chatId, type, tool: 'Esegui', title: 'Comando', detail: 'npm test' } as PendingRequest);
-  return { w, sent, up, stop, ask, chats, schedule: (id: string) => { scheduled = new Set([...scheduled, id]); } };
+  return { w, sent, nudges, up, stop, ask, chats, schedule: (id: string) => { scheduled = new Set([...scheduled, id]); } };
 }
 
 describe('OrchestratorWake: a root Strategist stopped without a result', () => {
@@ -170,6 +171,35 @@ describe('OrchestratorWake: a root Strategist stopped without a result', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(sent).toHaveLength(2);
     w.stop();
+  });
+
+  it('the stopped Strategist is nudged once per run, and a chat that is not stuck is never nudged', async () => {
+    const { w, sent, nudges, stop, up } = make();
+    stop();
+    await vi.advanceTimersByTimeAsync(ORCHESTRATOR_GROUP_MS);
+    expect(sent).toHaveLength(1);
+    expect(nudges).toHaveLength(1);
+    expect(nudges[0]!.id).toBe('s');
+    expect(nudges[0]!.text).toContain('agent_wake_later');
+    expect(nudges[0]!.text).toContain('agent_report');
+    // the same run stops again later: told to the Orchestrator again, never nudged twice
+    stop();
+    await vi.advanceTimersByTimeAsync(ORCHESTRATOR_PER_CHAT_MS);
+    expect(sent).toHaveLength(2);
+    expect(nudges).toHaveLength(1);
+    // a new run of the same chat is nudged again
+    up({ id: 's', run: runOf({ runId: 'r2' }), state: 'running' });
+    up({ id: 's', state: 'idle', lastText: LAST, lastResult: { at: Date.now(), isError: false } });
+    await vi.advanceTimersByTimeAsync(ORCHESTRATOR_PER_CHAT_MS);
+    expect(nudges).toHaveLength(2);
+    w.stop();
+    // a Strategist with its own wake-up is not stuck: no nudge
+    const quiet = make();
+    quiet.schedule('s');
+    quiet.stop();
+    await vi.advanceTimersByTimeAsync(ORCHESTRATOR_GROUP_MS * 3);
+    expect(quiet.nudges).toEqual([]);
+    quiet.w.stop();
   });
 
   it('stuckStrategist: a closed or idle chat under it does not hold it, a busy grandchild does', () => {

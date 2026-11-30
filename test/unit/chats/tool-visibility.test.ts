@@ -2,8 +2,9 @@
 // two tools only for the research, the Orchestrator's own endpoint tools hidden; the compact tool metadata of an engine
 // with a tight MCP schema budget (Antigravity, compactMcpTool).
 import { describe, expect, it } from 'vitest';
-import { compactMcpTool, toolListSize, toolShownToChat, toolShownToUnknown, toolShownToWarm } from '../../../src/main/chats/tool-visibility';
+import { compactMcpTool, needView, toolListSize, toolShownToChat, toolShownToUnknown, toolShownToWarm } from '../../../src/main/chats/tool-visibility';
 import { appAsks } from '../../../src/main/engines/registry';
+import { requiredTools } from '../../../src/shared/role-tools';
 
 const chat = (o: Record<string, unknown> = {}): Parameters<typeof toolShownToChat>[0] => ({ isOrchestrator: false, parentId: null, ...o }) as never;
 
@@ -101,6 +102,25 @@ describe('the core tools stay small on a compact engine (#463)', () => {
     const other = compactMcpTool({ ...(t as object), name: 'list_chats' } as never) as unknown as typeof c;
     expect(other.inputSchema.properties.outcome.description.length).toBe(80);
     expect(toolListSize([c as never])).toBeLessThan(toolListSize([other as never]));
+  });
+});
+
+// needView (30/11): a root chat started by the Orchestrator or the user owes its report, so agent_report is a required tool
+// (never dropped from a compact engine's list); one started by the app without a contract is unchanged, a child has its own rule.
+describe('needView: agent_report of a root chat', () => {
+  const root = (startedBy: string, o: Record<string, unknown> = {}) => chat({ agent: { id: 'strategist', source: 'catalog' }, run: { startedBy }, ...o });
+  const needs = (s: Parameters<typeof toolShownToChat>[0]) => requiredTools(needView(s, undefined, false));
+  it('a root Strategist started by the Orchestrator or the user requires agent_report', () => {
+    expect(needs(root('orchestrator'))).toContain('agent_report');
+    expect(needs(root('user'))).toContain('agent_report');
+  });
+  it('the app without a contract, a chat with no run, and the Orchestrator itself do not', () => {
+    expect(needs(root('app'))).not.toContain('agent_report');
+    expect(needs(chat({ agent: { id: 'strategist', source: 'catalog' } }))).not.toContain('agent_report');
+    expect(needs(root('orchestrator', { isOrchestrator: true }))).not.toContain('agent_report');
+  });
+  it('a child still requires it through its own rule', () => {
+    expect(needs(root('parent', { parentId: 'p' }))).toContain('agent_report');
   });
 });
 

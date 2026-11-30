@@ -247,6 +247,8 @@ export interface Rec {
   /** the chats whose assignment to this one was refused because it was busy (manager-work.ts assignRefused): told when it
    *  goes idle, so a parent never stops with that next step undone. In memory only. */
   assignWaiters?: Set<string>;
+  /** the retry of notifyAssignWaiters while the chat is still busy after an idle */
+  assignWaitTimer?: ReturnType<typeof setTimeout>;
   /** a delegated child was told once that its turn ended without agent_report (#152): the next such end closes it */
   reportNudged?: boolean;
   /** its last answer's JSON was tried as an agent_report already (ADR 0356): once per assignment */

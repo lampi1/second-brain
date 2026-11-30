@@ -8,8 +8,7 @@ import { CreditMoveRefused, type MoveNote } from '../agents/credit-wait';
 import { clock } from '../../shared/credit-rule';
 
 /** «22:40» in the PC's time zone, for the lines the chat shows. */
-const BUSY_REFUSAL = 'The chat is busy or has queued work: nothing was assigned. Assign again once its current work has ended; a retry now gets the same answer.';
-const clockLine =(at: number): string => clock(at, Date.now());
+const clockLine = (at: number): string => clock(at, Date.now());
 import { errText, log } from '../log';
 import { ToolRefusal } from '../mcp/refusal';
 import type { UserTaskEvents, AgentRun, AgentRunOutcome } from '../../shared/agents';
@@ -31,6 +30,10 @@ import { applySteps, type StepOp } from '../../shared/plan-edit';
 import type { AppAsk } from './session';
 import { proposalHash } from '../coordination/store';
 import type { RequestKey } from '../coordination/model';
+
+const BUSY_REFUSAL = 'The chat is busy or has queued work: nothing was assigned. Assign again once its current work has ended; a retry now gets the same answer.';
+/** a chat still busy when it goes idle (a cancelled question starts no new turn): the waiters are tried again this often */
+const WAITERS_RETRY_MS = 15_000, WAITERS_RETRY_MAX = 8;
 
 /** The work on a chat: assignments, the user's own messages and corrections, run verdicts and metrics, the Strategist's plan. */
 export abstract class ManagerWork extends ManagerLifecycle {
@@ -501,9 +504,18 @@ export abstract class ManagerWork extends ManagerLifecycle {
   }
 
   /** This chat went idle with nothing queued: the chats whose assignment it refused are told, once (their open run only). */
-  protected notifyAssignWaiters(r: Rec): void {
+  protected notifyAssignWaiters(r: Rec, tries = 0): void {
     const waiters = r.assignWaiters;
-    if (!waiters?.size || this.midTurn(r) || r.pending.size || r.s.queued || r.opening || r.releasing || r.switching || r.archiving || this.deliveries.has(r.s.id)) return;
+    if (!waiters?.size) return;
+    if (this.midTurn(r) || r.pending.size || r.s.queued || r.opening || r.releasing || r.switching || r.archiving || this.deliveries.has(r.s.id)) {
+      // still busy at idle (a cancelled question starts no new turn, so no later idle comes): the waiters are kept and tried again
+      if (tries < WAITERS_RETRY_MAX && !r.assignWaitTimer && !this.quitting) {
+        r.assignWaitTimer = setTimeout(() => { r.assignWaitTimer = undefined; if (this.chats.get(r.s.id) === r && !this.quitting) this.notifyAssignWaiters(r, tries + 1); }, WAITERS_RETRY_MS);
+        r.assignWaitTimer.unref?.();
+      }
+      return;
+    }
+    if (r.assignWaitTimer) { clearTimeout(r.assignWaitTimer); r.assignWaitTimer = undefined; }
     r.assignWaiters = undefined;
     for (const id of waiters) {
       const w = this.chats.get(id);
