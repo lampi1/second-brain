@@ -1,6 +1,6 @@
-// Unit tests for cross-family review enforcement (#511): authorOfReview lookup, catalog.resolve excludeAuthor
-// (cross-engine matching, threshold pressure, NoEngine on off/allOut, price cap, allowSameFamily), creditMove and
-// engineNowOf reviewAuthor forwarding, and app_create_chat allowSameFamily auth + moveToCard exclusion.
+// Unit tests for cross-family review enforcement (#511): authorOfReview lookup (including null historic model -> unknown),
+// catalog.resolve excludeAuthor (cross-engine matching, threshold pressure, NoEngine on off/allOut, price cap),
+// creditMove/engineNowOf chatRoutingConstraints forwarding, and app_create_chat / app_assign_task / agent_assign_task reuse.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,7 +13,6 @@ import { authorOfReview, chatRoutingConstraints, type ReviewAuthor } from '../..
 import { AgentRunStore, readRun } from '../../../src/main/agents/runs';
 import { appControlTools } from '../../../src/main/appctl/tools';
 import { closeAppDbs } from '../../../src/main/app-db';
-import { noteUserAnswered } from '../../../src/main/appctl/user-words';
 import { routeChat, type RouteRequest } from '../../../src/main/brain/routing';
 import { DELEGATION_DEFAULTS } from '../../../src/shared/roles';
 import type { BrainService, BrowserService, ChatService } from '../../../src/main/services';
@@ -70,6 +69,22 @@ describe('authorOfReview', () => {
     expect(authorOfReview('r2', [], chatOnly)).toEqual({ engine: 'codex', model: 'gpt-5.4' });
     expect(authorOfReview('missing', runs, chats)).toBeNull();
     expect(authorOfReview(undefined, runs, chats)).toBeNull();
+  });
+
+  it('returns null (unknown) when the historic model is null instead of falling back to the current chat model', () => {
+    const historicRuns = [
+      { runId: 'r_old_oc', chatId: 'c_oc', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 1, endedAt: 2, engine: 'opencode', model: null },
+      { runId: 'r_old_cl', chatId: 'c_cl', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 1, endedAt: 2, engine: 'claude', model: null },
+      { runId: 'r_cur_ag', chatId: 'c_ag', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 3, engine: 'antigravity', model: null },
+    ] as unknown as AgentRun[];
+    const currentChats = [
+      { id: 'c_oc', harness: 'opencode', model: 'gpt-5.4', run: { runId: 'r_new_oc', chatId: 'c_oc', model: 'gpt-5.4' } },
+      { id: 'c_cl', harness: 'claude', model: 'claude-opus-4-6', run: { runId: 'r_new_cl', chatId: 'c_cl', model: 'claude-opus-4-6' } },
+      { id: 'c_ag', harness: 'antigravity', model: 'gemini-2.5-pro', run: { runId: 'r_cur_ag', chatId: 'c_ag', model: null } },
+    ] as unknown as ChatSummary[];
+    expect(authorOfReview('r_old_oc', historicRuns, currentChats)).toBeNull();
+    expect(authorOfReview('r_old_cl', historicRuns, currentChats)).toBeNull();
+    expect(authorOfReview('r_cur_ag', historicRuns, currentChats)).toBeNull();
   });
 });
 
@@ -143,16 +158,6 @@ describe('catalog.resolve with excludeAuthor', () => {
     );
     expect(res.request.harness).toBe('codex');
   });
-
-  it('allows same-family when req.allowSameFamily is true', () => {
-    const cat = makeCatalog();
-    setLevels(cat, 'sentinel', [{ engine: 'claude', model: 'claude-sonnet-4-6' }, { engine: 'codex', model: 'gpt-5.4' }]);
-    const res = cat.resolve(
-      { harness: 'claude', cwd: os.tmpdir(), roleId: 'sentinel', allowSameFamily: true } as NewChat,
-      { excludeAuthor: { engine: 'claude', model: 'claude-sonnet-4-6' } },
-    );
-    expect(res.request.harness).toBe('claude');
-  });
 });
 
 describe('creditMove and engineNowOf reviewAuthor forwarding', () => {
@@ -188,8 +193,8 @@ describe('creditMove and engineNowOf reviewAuthor forwarding', () => {
   });
 });
 
-describe('app_create_chat allowSameFamily and excludeAuthor', () => {
-  it('requires authenticated Orchestrator and reviewOf for allowSameFamily, and passes excludeAuthor otherwise', async () => {
+describe('app_create_chat cross-family enforcement', () => {
+  it('passes excludeAuthor for reviewOf and exposes no same-family override', async () => {
     const dir = tmpDir('sb-appctl-review-');
     const cat = makeCatalog();
     setLevels(cat, 'sentinel', [{ engine: 'claude', model: 'claude-sonnet-4-6' }, { engine: 'codex', model: 'gpt-5.4' }]);
@@ -207,61 +212,44 @@ describe('app_create_chat allowSameFamily and excludeAuthor', () => {
       route: (req: RouteRequest) => routeChat(req, null, null, 7),
     } as unknown as BrainService;
 
-    const plainCreate = appControlTools({
-      chats, browser: {} as BrowserService, brain, window: () => null, emitUi: () => {}, version: '0',
-      agents: () => cat.list(), resolveRole: (req, o) => { resolvedOpts.push(o); return cat.resolve(req, o); },
-    }).find(t => t.name === 'app_create_chat')!;
-    await expect(plainCreate.run({ title: 'Rev · check', roleId: 'sentinel', prompt: 'review', reviewOf: 'r-impl', allowSameFamily: true })).rejects.toThrow(/Invalid or unauthorized|only for an authenticated/);
-
     const authedCreate = appControlTools({
       chats, browser: {} as BrowserService, brain, window: () => null, emitUi: () => {}, version: '0',
       agents: () => cat.list(), resolveRole: (req, o) => { resolvedOpts.push(o); return cat.resolve(req, o); },
-      runFeedback: { runList: () => [{ runId: 'r-impl', chatId: 'impl1', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 1, model: 'claude-sonnet-4-6' }] } as never,
+      runFeedback: { runList: () => [{ runId: 'r-impl', chatId: 'impl1', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 1, engine: 'claude', model: 'claude-sonnet-4-6' }] } as never,
     }, 'orc').find(t => t.name === 'app_create_chat')!;
 
-    await expect(authedCreate.run({ title: 'Rev · no link', roleId: 'sentinel', prompt: 'review', allowSameFamily: true })).rejects.toThrow(/reviewOf/);
-
+    expect(JSON.stringify(authedCreate.inputSchema)).not.toMatch(/same.?family/i);
     const r1 = await authedCreate.run({ title: 'Rev · cross', roleId: 'sentinel', prompt: 'review', reviewOf: 'r-impl' }) as { harness: string };
     expect(r1.harness).toBe('codex');
     expect(resolvedOpts.at(-1)).toMatchObject({ excludeAuthor: { engine: 'claude', model: 'claude-sonnet-4-6' } });
-
-    // Finding 2: allowSameFamily requires host-recorded user Sì naming both reviewOf and same-family exception
-    await expect(authedCreate.run({ title: 'Rev · no yes', roleId: 'sentinel', prompt: 'review', reviewOf: 'r-impl', freshReview: true, allowSameFamily: true })).rejects.toThrow(/allowSameFamily requires a recent user Sì/);
-    noteUserAnswered('orc', Date.now(), 'Consentire stessa famiglia per altro-run?');
-    await expect(authedCreate.run({ title: 'Rev · wrong run', roleId: 'sentinel', prompt: 'review', reviewOf: 'r-impl', freshReview: true, allowSameFamily: true })).rejects.toThrow(/allowSameFamily requires a recent user Sì/);
-    noteUserAnswered('orc', Date.now(), 'Consentire per r-impl senza eccezione?');
-    await expect(authedCreate.run({ title: 'Rev · missing words', roleId: 'sentinel', prompt: 'review', reviewOf: 'r-impl', freshReview: true, allowSameFamily: true })).rejects.toThrow(/allowSameFamily requires a recent user Sì/);
-
-    noteUserAnswered('orc', Date.now(), 'Consentire stessa famiglia per r-impl?');
-    const r2 = await authedCreate.run({ title: 'Rev · same', roleId: 'sentinel', prompt: 'review', reviewOf: 'r-impl', freshReview: true, allowSameFamily: true }) as { harness: string };
-    expect(r2.harness).toBe('claude');
-    expect(created.at(-1)).toMatchObject({ allowSameFamily: true, reviewOf: 'r-impl' });
-
-    // replay fails because the host-recorded decision was consumed
-    await expect(authedCreate.run({ title: 'Rev · replay', roleId: 'sentinel', prompt: 'review', reviewOf: 'r-impl', freshReview: true, allowSameFamily: true })).rejects.toThrow(/allowSameFamily requires a recent user Sì/);
+    expect(created.at(-1)).toMatchObject({ reviewOf: 'r-impl' });
   });
 });
 
-describe('Finding 1: cross-family check on review chat reuse and continuation', () => {
-  it('refuses app_assign_task, app_continue_chat, and agent_assign_task on same family, and allows app_assign_task when engineNow moves off-family', async () => {
-    const dir = tmpDir('sb-f1-reuse-');
+describe('Review chat reuse (app_assign_task, app_continue_chat, agent_assign_task)', () => {
+  it('app_assign_task checks new reviewOf author family, keeps the link, and refuses unknown author', async () => {
+    const dir = tmpDir('sb-f1-app-reuse-');
     const cat = makeCatalog();
     const sentinel = cat.list().profiles.find(p => p.id === 'sentinel')!;
     const runs = [
-      { runId: 'r_impl1', chatId: 'impl1', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 1, engine: 'codex', model: 'gpt-5.4' },
-      { runId: 'r_impl2', chatId: 'impl1', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 2, engine: 'claude', model: 'claude-sonnet-4-6' },
+      { runId: 'r_impl1', chatId: 'impl1', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 1, endedAt: 2, engine: 'codex', model: 'gpt-5.4' },
+      { runId: 'r_impl2', chatId: 'impl1', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 2, endedAt: 3, engine: 'claude', model: 'claude-sonnet-4-6' },
+      { runId: 'r_impl3', chatId: 'impl1', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 3, endedAt: 4, engine: 'codex', model: 'gpt-5.4' },
+      { runId: 'r_impl_null', chatId: 'impl1', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 4, endedAt: 5, engine: 'opencode', model: null },
       { runId: 'r_rev1', chatId: 'rev1', agentId: 'sentinel', version: sentinel.activeVersion, goal: '', startedBy: 'orchestrator', startedAt: 3, reviewOf: 'r_impl1', report: { summary: 'ok' } },
     ] as unknown as AgentRun[];
     const implChat = { id: 'impl1', title: 'Impl', harness: 'claude', model: 'claude-sonnet-4-6', cwd: dir, state: 'idle', isOrchestrator: false, run: runs[1] } as unknown as ChatSummary;
     const revChat = { id: 'rev1', title: 'Rev', harness: 'claude', model: 'claude-sonnet-4-6', cwd: dir, state: 'idle', isOrchestrator: false,
-      agent: { id: 'sentinel', source: 'catalog', version: sentinel.activeVersion, revision: sentinel.updatedAt }, run: runs[2], delegation: { role: 'sentinel', goal: 'rev', doneWhen: ['ok'], at: 1, result: { outcome: 'done' } } } as unknown as ChatSummary;
+      agent: { id: 'sentinel', source: 'catalog', version: sentinel.activeVersion, revision: sentinel.updatedAt }, run: runs[4] } as unknown as ChatSummary;
     const orcChat = { id: 'orc', title: 'Orchestrator', harness: 'claude', cwd: dir, state: 'idle', isOrchestrator: true } as unknown as ChatSummary;
     let movedTo: { harness: string; model: string | null; effort: null } | null = null;
+    const assignedOpts: unknown[] = [];
+    const elsewhereOpts: unknown[] = [];
     const chats = {
       list: () => [orcChat, implChat, revChat],
       engineNow: (_id: string, _rev?: string) => movedTo,
-      assignTask: async () => {},
-      assignElsewhere: async () => ({ id: 'rev2', title: 'Rev 2', harness: movedTo?.harness ?? 'codex', cwd: dir, state: 'idle' } as unknown as ChatSummary),
+      assignTask: async (_id: string, _p: string, opts: unknown) => { assignedOpts.push(opts); },
+      assignElsewhere: async (_id: string, _p: string, opts: unknown) => { elsewhereOpts.push(opts); return { id: 'rev2', title: 'Rev 2', harness: movedTo?.harness ?? 'codex', cwd: dir, state: 'idle' } as unknown as ChatSummary; },
       continueChat: async () => ({ id: 'rev2', title: 'Rev 2', harness: 'claude', cwd: dir, state: 'idle' } as unknown as ChatSummary),
       handoff: async () => ({ chatId: 'rev1', path: 'h.md', source: 'app', at: 1, text: 'h' }),
     } as unknown as ChatService;
@@ -277,28 +265,52 @@ describe('Finding 1: cross-family check on review chat reuse and continuation', 
     }, 'orc');
 
     const assign = tools.find(t => t.name === 'app_assign_task')!;
+    // Same family on new reviewOf (explicit and via nextReviewOf) -> refused with freshReview
     await expect(assign.run({ chatId: 'rev1', roleId: 'sentinel', cwd: dir, mode: 'continue', prompt: 're-review', reviewOf: 'r_impl2' })).rejects.toThrow(/freshReview/);
+    await expect(assign.run({ chatId: 'rev1', roleId: 'sentinel', cwd: dir, mode: 'continue', prompt: 're-review' })).rejects.toThrow(/freshReview/);
 
-    // If engineNow(rev1, r_impl2) moves to codex, app_assign_task succeeds
+    // Unknown author (historic model === null) -> refused with freshReview
+    await expect(assign.run({ chatId: 'rev1', roleId: 'sentinel', cwd: dir, mode: 'continue', prompt: 're-review', reviewOf: 'r_impl_null' })).rejects.toThrow(/Cannot verify the author model.*freshReview/);
+
+    // Cross-family new reviewOf -> succeeds and keeps the new reviewOf link
+    await assign.run({ chatId: 'rev1', roleId: 'sentinel', cwd: dir, mode: 'continue', prompt: 're-review', reviewOf: 'r_impl3' });
+    expect(assignedOpts.at(-1)).toMatchObject({ reviewOf: 'r_impl3' });
+
+    // When engineNow moves off-family, succeeds via assignElsewhere and keeps the new reviewOf link
     movedTo = { harness: 'codex', model: 'gpt-5.4', effort: null };
     const okRes = await assign.run({ chatId: 'rev1', roleId: 'sentinel', cwd: dir, mode: 'continue', prompt: 're-review', reviewOf: 'r_impl2' }) as { harness: string };
     expect(okRes.harness).toBe('codex');
+    expect(elsewhereOpts.at(-1)).toMatchObject({ reviewOf: 'r_impl2' });
 
     // app_continue_chat refuses when rev1 reviews r_impl2 on same family
     movedTo = null;
     (revChat.run as AgentRun).reviewOf = 'r_impl2';
     const cont = tools.find(t => t.name === 'app_continue_chat')!;
     await expect(cont.run({ chatId: 'rev1' })).rejects.toThrow(/freshReview/);
+  });
 
-    // agent_assign_task refuses same-family review reuse
+  it('agent_assign_task checks new reviewOf author family, keeps the link, and refuses unknown author', async () => {
+    const dir = tmpDir('sb-f1-del-reuse-');
+    const cat = makeCatalog();
+    const sentinel = cat.list().profiles.find(p => p.id === 'sentinel')!;
+    const runs = [
+      { runId: 'r_impl1', chatId: 'impl1', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 1, endedAt: 2, engine: 'codex', model: 'gpt-5.4' },
+      { runId: 'r_impl2', chatId: 'impl1', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 2, endedAt: 3, engine: 'claude', model: 'claude-sonnet-4-6' },
+      { runId: 'r_impl3', chatId: 'impl1', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 3, endedAt: 4, engine: 'codex', model: 'gpt-5.4' },
+      { runId: 'r_impl_null', chatId: 'impl1', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 4, endedAt: 5, engine: 'opencode', model: null },
+      { runId: 'r_rev1', chatId: 'rev1', agentId: 'sentinel', version: sentinel.activeVersion, goal: '', startedBy: 'orchestrator', startedAt: 3, reviewOf: 'r_impl1', report: { summary: 'ok' } },
+    ] as unknown as AgentRun[];
     const strat = { id: 'strat', title: 'Plan', harness: 'claude', cwd: dir, state: 'running', isOrchestrator: false,
       agent: { id: 'strategist', source: 'catalog', version: 1, revision: 1 }, run: { runId: 'r_s', chatId: 'strat' } } as unknown as ChatSummary;
-    const childRev = { ...revChat, parentId: 'strat' } as unknown as ChatSummary;
+    const implChild = { id: 'impl1', parentId: 'strat', title: 'Impl', harness: 'claude', model: 'claude-sonnet-4-6', cwd: dir, state: 'idle', isOrchestrator: false, run: runs[1] } as unknown as ChatSummary;
+    const childRev = { id: 'rev1', parentId: 'strat', title: 'Rev', harness: 'claude', model: 'claude-sonnet-4-6', cwd: dir, state: 'idle', isOrchestrator: false,
+      agent: { id: 'sentinel', source: 'catalog', version: sentinel.activeVersion, revision: sentinel.updatedAt }, run: runs[4], delegation: { role: 'sentinel', goal: 'rev', doneWhen: ['ok'], at: 1, result: { outcome: 'done' } } } as unknown as ChatSummary;
+    const assignedOpts: unknown[] = [];
     const dTools = delegationTools({
       chats: {
-        list: () => [strat, implChat, childRev],
-        assignTask: async () => {},
-        userEvents: () => ({ latestSeq: 0, entries: [] }) as never,
+        list: () => [strat, implChild, childRev],
+        assignTask: async (_id: string, _p: string, opts: unknown) => { assignedOpts.push(opts); },
+        userEvents: () => ({ latestSeq: 0, acknowledgedSeq: 0, events: [] }),
         create: async () => childRev,
         agentPolicy: () => null,
         reportDelegation: () => ({ parentId: 'strat', delivered: true }),
@@ -314,7 +326,20 @@ describe('Finding 1: cross-family check on review chat reuse and continuation', 
       runs: () => runs,
     });
     const dAssign = dTools.find(t => t.name === 'agent_assign_task')!;
-    await expect(dAssign.run({ chatId: 'rev1', roleId: 'sentinel', mode: 'continue', contract: { goal: 're-review', doneWhen: ['ok'] } }, { params: { chatId: 'strat' } } as never)).rejects.toThrow(/freshReview/);
+    const ctx = { params: { chatId: 'strat' } } as never;
+
+    // Auto-advancing from r_impl1 (codex) to implChild's current r_impl2 (claude) refuses same-family reuse
+    await expect(dAssign.run({ chatId: 'rev1', roleId: 'sentinel', mode: 'continue', contract: { goal: 're-review', doneWhen: ['ok'] } }, ctx)).rejects.toThrow(/freshReview/);
+
+    // Explicit new reviewOf on same family also refuses
+    await expect(dAssign.run({ chatId: 'rev1', roleId: 'sentinel', mode: 'continue', reviewOf: 'r_impl2', contract: { goal: 're-review', doneWhen: ['ok'] } }, ctx)).rejects.toThrow(/freshReview/);
+
+    // Unknown author (historic model === null) refuses reuse and directs to freshReview
+    await expect(dAssign.run({ chatId: 'rev1', roleId: 'sentinel', mode: 'continue', reviewOf: 'r_impl_null', contract: { goal: 're-review', doneWhen: ['ok'] } }, ctx)).rejects.toThrow(/cannot verify the author model.*freshReview/);
+
+    // Explicit cross-family new reviewOf succeeds AND preserves the new reviewOf link in options
+    await dAssign.run({ chatId: 'rev1', roleId: 'sentinel', mode: 'continue', reviewOf: 'r_impl3', contract: { goal: 're-review', doneWhen: ['ok'] } }, ctx);
+    expect(assignedOpts.at(-1)).toMatchObject({ reviewOf: 'r_impl3' });
   });
 });
 

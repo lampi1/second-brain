@@ -92,7 +92,7 @@ export interface ResolveOptions { asker?: string; skip?: readonly string[]; hold
   freePick?: boolean;
   /** the user's pick came down from an ancestor, not named for this launch: it does not skip an assumed pause (ADR 0359) */
   inherited?: boolean;
-  /** author of the run being reviewed (#511): same-family models are unusable unless allowSameFamily is set */
+  /** author of the run being reviewed (#511): same-family models are unusable */
   excludeAuthor?: ReviewAuthor }
 /** What a role's card gives a chat of that role now, for a preset (credit-wait.ts): its pick and why. */
 export interface CardPick { engine: Harness; model: string | null; effort: Effort | null; preset: PresetId; allOut: boolean; skipped: SkipNote[]; route: string; rooms: NonNullable<PresetChoice['rooms']> }
@@ -630,7 +630,7 @@ export class AgentCatalogService {
     const tier = p.tier;
     // the user's own pick for this run (ADR 0296): one of the models of the card's levels (not held to the delegator's
     // ceiling: the user asked), on its own engine
-    const excludeAuthor = req.allowSameFamily ? undefined : o.excludeAuthor;
+    const excludeAuthor = o.excludeAuthor;
     const user = req.userModel ?? null, routed = !user && req.taskRouting ? req.taskRouting : null;
     let choice: PresetChoice = asked, candidates: LevelModel[] = levels[asked.preset];
     if (user) {
@@ -650,7 +650,7 @@ export class AgentCatalogService {
     const got = this.pickIn(p, candidates, user || routed || o.holdLevel ? undefined : req.delegator, o.asker, o.skip, { ...(o.exclude?.length ? { exclude: o.exclude } : {}), ...(excludeAuthor ? { excludeAuthor } : {}), ignoreError: !!user && !o.inherited });
     if (excludeAuthor && (!got || got.allOut)) {
       const fam = familyLabel(modelFamily(excludeAuthor.engine, excludeAuthor.model), excludeAuthor.engine);
-      throw new NoEngine(!got ? `Nessun motore di un'altra famiglia disponibile per ${p.name} (esclusa la famiglia ${fam} dell’autore): chiedi all’utente se accendere un altro motore o consentire la stessa famiglia.` : `Tutti i motori delle altre famiglie per ${p.name} sono al limite (esclusa la famiglia ${fam} dell’autore): chiedi all’utente se attendere il rinnovo o consentire la stessa famiglia.`);
+      throw new NoEngine(!got ? `Nessun motore di un'altra famiglia disponibile per ${p.name} (esclusa la famiglia ${fam} dell’autore): chiedi all’utente di accendere o abilitare un motore di un'altra famiglia.` : `Tutti i motori delle altre famiglie per ${p.name} sono al limite (esclusa la famiglia ${fam} dell’autore): chiedi all’utente se attendere il rinnovo o abilitare un altro motore.`);
     }
     if (!got) throw new NoEngine(user ? `${user.model} non può partire: ${this.unusable(candidates[0]!, o.exclude) ?? 'motore non pronto'}.` : this.noStart(p, choice.preset, candidates, o.exclude));
     const engine = got.chosen.engine;
@@ -662,7 +662,7 @@ export class AgentCatalogService {
     { const { effort: _h, ...noEffort } = choice; void _h; choice = { ...noEffort, model: picked.model, engine, route: user ? `${this.modelWords(got.chosen)}: ${USER_ASKED}` : got.reason, ...(effort ? { effort } : {}), ...(got.skipped.length ? { skipped: got.skipped } : {}), ...(got.allOut ? { allOut: true as const, rooms: got.considered.filter(c => c.usable).map(c => ({ engine: c.at.engine, model: c.at.model, why: c.room.why, until: c.room.resetsAt })) } : {}) }; }
     // the plan of the chosen model is on probation (ADR 0354): this launch is its one try; the next launches skip it
     if (o.claim === true && got.considered.find(c => c.at === got.chosen)?.room.state === 'probation') this.d.claim?.(engine, picked.model, o.asker ?? `launch:${randomUUID()}`);
-    const { model: _m, effort: _e, userModel: _u, preset: _p, presetWhy: _w, taskKind: _k, delegator: _d, taskRouting: _tr, allowSameFamily: _af, ...rest } = req; void _m; void _e; void _u; void _p; void _w; void _k; void _d; void _tr; void _af;
+    const { model: _m, effort: _e, userModel: _u, preset: _p, presetWhy: _w, taskKind: _k, delegator: _d, taskRouting: _tr, ...rest } = req; void _m; void _e; void _u; void _p; void _w; void _k; void _d; void _tr;
     const r = ROLE_DEFAULTS[p.id as RoleId];
     const instructions = `${rolePreamble(p.id)}\n\nRole: ${p.name}.\n${p.instructions}\nOutput: ${r.output}`;
     return { request: { ...rest, harness: engine, ...(picked.model ? { model: picked.model } : {}), ...(effort ? { effort } : {}) }, owner: { ...ownerOf(p), engine, model: picked.model },

@@ -30,7 +30,7 @@ import { ToolRefusal } from '../mcp/refusal';
 import { repairJson } from '../mcp/json-args';
 import { allowsClass, within, type AgentPolicy } from './tool-policy';
 import { folderProblem, sameFolder } from './worktrees';
-import { authorOfReview, childReviewers, DELTA_REVIEW, type ReviewAuthor, type ReviewWorld } from './one-review';
+import { authorOfReview, childReviewers, DELTA_REVIEW, reviewedChat, type ReviewAuthor, type ReviewWorld } from './one-review';
 import { gapLines, skillGaps } from './skill-needs';
 import { taskRoutingOf, type SkillToolsSource } from './discovery';
 import { routingFor } from './catalog';
@@ -319,7 +319,7 @@ export function delegationTools(d: DelegationDeps): McpTool[] {
   async function assignChild(a: Record<string, unknown>, callerId: string): Promise<unknown> {
     const parent = activeParent(callerId, 'agent_assign_task');
     if (!d.chats.assignTask || !d.chats.userEvents) throw new Error('agent_assign_task is unavailable.');
-    const extra = Object.keys(a).find(k => !['chatId', 'roleId', 'cwd', 'place', 'mode', 'expectedVersion', 'expectedEventSeq', 'contract', 'contractJson', 'step', 'preset', 'presetWhy', 'taskKind'].includes(k));
+    const extra = Object.keys(a).find(k => !['chatId', 'roleId', 'cwd', 'place', 'mode', 'expectedVersion', 'expectedEventSeq', 'contract', 'contractJson', 'step', 'preset', 'presetWhy', 'taskKind', 'reviewOf'].includes(k));
     if (extra) throw new Error(`agent_assign_task: unknown field ${extra}.`);
     // a child that went on in another chat (an engine change): the task goes to the one that works now (ADR 0356)
     const child = typeof a.chatId === 'string' ? successorIn(d.chats.list(), a.chatId) : undefined;
@@ -350,9 +350,31 @@ export function delegationTools(d: DelegationDeps): McpTool[] {
     // the preset of this task (ADR 0336): as agent_delegate's, missing = its plan step's (ADR 0346), else Base; the child
     // switches to it when it runs on another model or effort (it runs on its role's engine: checked above)
     const all = d.chats.list();
+    const runs = d.runs();
+    const reviewing = !!child.run.reviewOf && a.roleId === 'sentinel';
+    if (a.reviewOf !== undefined) {
+      if (!reviewing) throw new Error('agent_assign_task: reviewOf is only for a Sentinel child opened with reviewOf; delegate a fresh Sentinel with reviewOf.');
+      if (typeof a.reviewOf !== 'string' || !a.reviewOf.trim() || a.reviewOf.length > 80) throw new Error('agent_assign_task: invalid reviewOf.');
+    }
+    let reviewOf: string | undefined;
+    if (reviewing) {
+      const explicit = typeof a.reviewOf === 'string' ? a.reviewOf.trim() : undefined;
+      if (explicit) {
+        const about = reviewedChat(runs, explicit) ?? all.find(c => c.run?.runId === explicit)?.id ?? null;
+        const aboutChat = about ? all.find(c => c.id === about) : undefined;
+        if (!about || about === child.id || aboutChat?.parentId !== parent.id || aboutChat?.run?.reviewOf) {
+          throw new Error(`agent_assign_task: reviewOf ${explicit} is not a non-review run of one of your children; delegate a fresh Sentinel with freshReview: true.`);
+        }
+        reviewOf = explicit;
+      } else {
+        const about = reviewedChat(runs, child.run.reviewOf) ?? all.find(c => c.run?.runId === child.run!.reviewOf)?.id ?? null;
+        const latest = about ? successorIn(all, about) : undefined;
+        reviewOf = latest?.run?.runId ?? child.run.reviewOf;
+      }
+    }
     const treeExclude = routingFor(parent.id, all).exclude;
-    const excludeAuthor = child.run.reviewOf ? authorOfReview(child.run.reviewOf, d.runs(), all) ?? undefined : undefined;
-    if (child.run.reviewOf && !excludeAuthor) throw new Error(`agent_assign_task: cannot verify the author model of ${child.run.reviewOf}; delegate a fresh Sentinel with freshReview: true.`);
+    const excludeAuthor = reviewOf ? authorOfReview(reviewOf, runs, all) ?? undefined : undefined;
+    if (reviewOf && !excludeAuthor) throw new Error(`agent_assign_task: cannot verify the author model of ${reviewOf}; delegate a fresh Sentinel with freshReview: true.`);
     const steps = a.step === undefined ? undefined : d.chats.planOf?.(parent.id)?.steps;
     const ask = stepAsk(presetAskOf(a, ''), steps && Number.isInteger(a.step) ? steps[Number(a.step) - 1]?.preset : undefined);
     const preset = d.presetChoice?.(a.roleId, ask, { role: own.id, model: parent.model || own.model || null }, (treeExclude.length || excludeAuthor) ? { ...(treeExclude.length ? { exclude: treeExclude } : {}), ...(excludeAuthor ? { excludeAuthor } : {}) } : undefined) ?? null;
@@ -373,9 +395,9 @@ export function delegationTools(d: DelegationDeps): McpTool[] {
     const switchTo = !move && !moved && preset && sameEngine && ((preset.model ?? null) !== (child.model ?? null) || (preset.effort ?? null) !== (child.effort ?? null)) ? preset : null;
     if (excludeAuthor) {
       const reviewer = move && !moved ? { engine: move, model: preset?.model ?? null } : on ? { engine: on.harness, model: on.model } : { engine: child.harness, model: switchTo ? switchTo.model : child.model };
-      if (sameModelFamily(reviewer, excludeAuthor)) {
+      if (!modelFamily(reviewer.engine, reviewer.model) || sameModelFamily(reviewer, excludeAuthor)) {
         const fam = familyLabel(modelFamily(excludeAuthor.engine, excludeAuthor.model), excludeAuthor.engine);
-        throw new Error(`agent_assign_task: cross-family review required — this Sentinel would run on the same model family as the author (${fam}). Delegate a fresh Sentinel on another family with freshReview: true.`);
+        throw new Error(`agent_assign_task: cross-family review required — this Sentinel would run on the same or unverified model family as the author (${fam}). Delegate a fresh Sentinel on another family with freshReview: true.`);
       }
     }
     const presetWarnings = [...(preset?.warnings ?? []), ...(switchTo ? [`the child switches to preset ${switchTo.preset} (${switchTo.model ?? 'the engine default'}${switchTo.effort ? `, effort ${switchTo.effort}` : ''}) from ${child.model ?? 'the engine default'}${child.effort ? `, effort ${child.effort}` : ''}`] : []),
@@ -404,6 +426,8 @@ export function delegationTools(d: DelegationDeps): McpTool[] {
       const delta = a.roleId === 'sentinel' && a.mode !== 'new-task' && !!child.delegation.result ? `${DELTA_REVIEW}\n\n` : '';
       const prompt = `${d.label}\n\n${delta}${delegationPrompt(contract, { role: a.roleId, parentTitle: parent.title, title: child.title, skills: [] })}`;
       if (move && !moved) {
+        // a review child keeps its reviewOf link on the new run: continueChat would carry the old link, so open a fresh Sentinel instead
+        if (reviewOf) throw new Error(`agent_assign_task: ${child.harness} cannot run now (${blocked}); delegate a fresh Sentinel with reviewOf: "${reviewOf}" and freshReview: true.`);
         // the child's engine cannot run now: a new child of the same role goes on with this task on the level's engine,
         // from the app's own hand-off note, under you, in the same folder; the old one owes you nothing more
         if (!d.chats.continueChat) throw new Error(`agent_assign_task: ${blocked}; moving the child to another engine is unavailable here.`);
@@ -414,7 +438,7 @@ export function delegationTools(d: DelegationDeps): McpTool[] {
         return { chatId: next.id, continuedFrom: child.id, harness: next.harness, note: [`${child.harness} cannot run now (${blocked}): the task goes on in «${next.title}» on ${move}, from «${child.title}»'s hand-off; use this chatId from now on.`, ...(userInstructions.length ? [USER_INSTRUCTIONS_NOTE] : [])].join(' '), ...(preset ? { preset: preset.preset } : {}), ...(userInstructions.length ? { userInstructions } : {}), ...(warned.length ? { warnings: warned } : {}) };
       }
       // the switch itself happens inside assignTask, after its guards (busy, queued, version, held result)
-      const options: TaskAssignmentOptions = { mode: a.mode as 'continue' | 'new-task' | 'rework', expectedVersion: version, ...(a.expectedEventSeq !== undefined ? { expectedEventSeq: Number(a.expectedEventSeq) } : {}), doneWhen: contract.doneWhen, contractFields: contractFields(contract), ...(step !== null ? { planStep: step } : {}), source: { kind: 'chat', chatId: parent.id },
+      const options: TaskAssignmentOptions = { ...(reviewOf ? { reviewOf } : {}), mode: a.mode as 'continue' | 'new-task' | 'rework', expectedVersion: version, ...(a.expectedEventSeq !== undefined ? { expectedEventSeq: Number(a.expectedEventSeq) } : {}), doneWhen: contract.doneWhen, contractFields: contractFields(contract), ...(step !== null ? { planStep: step } : {}), source: { kind: 'chat', chatId: parent.id },
           ...(preset ? { preset: { choice: runPresetOf(preset), model: preset.model, ...(switchTo ? { switchTo: { model: switchTo.model ?? '', effort: switchTo.effort ?? null } } : {}) } } : {}) };
       const linked = moved || on ? await d.chats.assignElsewhere!(child.id, prompt, options, { ...(moved ? { cwd, ...(place ? { place } : {}) } : {}), ...(on ? { on } : {}) }) : null;
       if (!linked) await d.chats.assignTask(child.id, prompt, options);
@@ -683,6 +707,7 @@ export function delegationTools(d: DelegationDeps): McpTool[] {
       mode: { type: 'string', enum: ['continue', 'new-task', 'rework'] },
       expectedVersion: { type: 'integer', minimum: 1 }, expectedEventSeq: { type: 'integer', minimum: 0 },
       step: { type: 'integer', minimum: 1 },
+      reviewOf: { ...str, description: 'only for a sentinel review child: the runId of your child\'s run it reviews now (agent_children); default: that child\'s current run' },
       ...PRESET_SCHEMA,
       contractJson: { type: 'string', description: 'JSON object string of contract (same fields as contract). Prefer this on Cursor/Gemini or any client that drops nested objects/arrays.' },
       contract: { type: 'object', required: ['goal', 'doneWhen'], additionalProperties: false, properties: {

@@ -477,8 +477,6 @@ export interface NewChat {
   routing?: WorkRouting;
   /** per-task routing override (issue #511): engine, model and effort for this single delegated task */
   taskRouting?: TaskRouting;
-  /** allow a review chat to run on the same model family as the reviewed work (issue #511) */
-  allowSameFamily?: boolean;
   /** run tags (AGENTS-DESIGN §4.8): the skill ids the chat starts with (`^[a-z0-9][a-z0-9_-]{0,79}$`, at most 16) */
   skills?: string[];
   /** run tags: the product the work is about, up to 40 characters */

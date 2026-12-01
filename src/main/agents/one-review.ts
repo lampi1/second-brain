@@ -9,6 +9,7 @@
 import path from 'node:path';
 import type { AgentRun } from '../../shared/agents';
 import type { ChatSummary, Harness } from '../../shared/contract';
+import { modelFamily } from '../../shared/model-family';
 
 /** the roles whose root chats give an independent verdict (run.reviewOf) */
 export const REVIEW_ROLES: readonly string[] = ['sentinel', 'judge'];
@@ -101,15 +102,30 @@ export function nextReviewOf(w: ReviewWorld, reviewer: ChatSummary): string | nu
 /** The author (engine + model) of the run being reviewed, for cross-family review enforcement (#511). */
 export interface ReviewAuthor { engine: Harness; model: string | null }
 
-/** Finds the engine and model of the run named by `reviewOf` (from stored runs or chat summaries). */
+/** Engines that only ever host a single model family even when no explicit model id was recorded. */
+const SINGLE_FAMILY_ONLY = new Set<string>(['claude', 'codex']);
+
+/** Finds the engine and model of the run named by `reviewOf` (from stored runs or chat summaries).
+ *  Never falls back to the chat's current model when a historic run's model is null/absent: a chat can switch models
+ *  between runs, so unknown stays unknown (#511). Returns null whenever the author's model family cannot be determined
+ *  with certainty. */
 export function authorOfReview(reviewOf: string | undefined, runs: readonly AgentRun[], chats: readonly ChatSummary[]): ReviewAuthor | null {
   if (!reviewOf) return null;
   const run = runs.find(r => r.runId === reviewOf) ?? chats.find(c => c.run?.runId === reviewOf)?.run;
   if (!run) return null;
   const chat = chats.find(c => c.id === run.chatId);
-  const engine = (chat?.harness ?? chat?.agent?.engine ?? run.engine ?? '') as Harness;
-  const model = run.model ?? chat?.model ?? chat?.agent?.model ?? null;
-  return engine || model ? { engine, model } : null;
+  const engine = (run.engine ?? chat?.harness ?? chat?.agent?.engine ?? '') as Harness;
+  const isCurrent = !!chat && chat.run?.runId === run.runId && run.endedAt === undefined;
+  const recorded = typeof run.model === 'string' ? run.model.trim() || null : run.model;
+  // A historic run with recorded model === null (or missing model on a non-current run) never borrows the chat's
+  // current model; unknown = unknown.
+  if (recorded === null && (!isCurrent || !SINGLE_FAMILY_ONLY.has(engine))) return null;
+  const model = recorded !== undefined
+    ? recorded
+    : (isCurrent ? (chat?.model ?? chat?.agent?.model ?? null) : null);
+  if (!model && !SINGLE_FAMILY_ONLY.has(engine)) return null;
+  if (!modelFamily(engine, model)) return null;
+  return { engine, model };
 }
 
 /** Work-tree excluded engines and review author-family constraint for a chat (shared by credit-wait and engine-now). */

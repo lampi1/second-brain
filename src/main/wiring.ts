@@ -403,7 +403,7 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
       if (treePick) req = { ...req, userModel: treePick };
       if (!req.taskRouting) req = inheritUserModel(req, manager.list(), (roleId, m) => agents.namesModel(roleId, m));
       let excludeAuthor: ReviewAuthor | undefined;
-      if (req.reviewOf && !req.allowSameFamily) {
+      if (req.reviewOf) {
         const author = reviewAuthor(req.reviewOf);
         if (!author) throw new NoEngine(`Impossibile verificare il modello dell'autore di ${req.reviewOf}: avvio della review bloccato.`);
         excludeAuthor = author;
