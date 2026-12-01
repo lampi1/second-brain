@@ -8,7 +8,9 @@
 import type { AgentContextSnapshot } from '../../shared/agent-context';
 import path from 'node:path';
 import { checkedKnowhow, checkedPackIdentity, packName } from '../../shared/agent-pack';
-import type { Effort, Harness, NewChat, UserModelPick, WorkRouting } from '../../shared/contract';
+import type { Effort, Harness, NewChat, TaskRouting, UserModelPick, WorkRouting } from '../../shared/contract';
+import { familyLabel, modelFamily, sameModelFamily } from '../../shared/model-family';
+import type { ReviewAuthor } from './one-review';
 import { BEHAVIOUR_FIELDS, MAX_CONTEXT_RANGE, PERMISSION_CEILINGS, effortOn, type AgentAuthor, type AgentCatalog, type AgentDraft, type AgentModelChoice, type AgentOwnerSnapshot, type AgentProfile, type AgentVersion, type EngineChoice, type PermissionCeiling } from '../../shared/agents';
 import { MODEL_TIERS, ROLE_DEFAULTS, ROLE_IDS, currentLaunches, currentRoleId, isDelegatorRole, isRetiredRoleId, isRoleId, isWorkRole, roleName, rolePreamble, tierRank, type ModelTier, type RoleId } from '../../shared/roles';
 import { characterOf, isCharacterId } from '../../shared/characters';
@@ -89,7 +91,9 @@ export interface ResolveOptions { asker?: string; skip?: readonly string[]; hold
   /** the model of `userModel` is the tree's pick for this role (ADR 0359): it needs not be on the card's levels */
   freePick?: boolean;
   /** the user's pick came down from an ancestor, not named for this launch: it does not skip an assumed pause (ADR 0359) */
-  inherited?: boolean }
+  inherited?: boolean;
+  /** author of the run being reviewed (#511): same-family models are unusable unless allowSameFamily is set */
+  excludeAuthor?: ReviewAuthor }
 /** What a role's card gives a chat of that role now, for a preset (credit-wait.ts): its pick and why. */
 export interface CardPick { engine: Harness; model: string | null; effort: Effort | null; preset: PresetId; allOut: boolean; skipped: SkipNote[]; route: string; rooms: NonNullable<PresetChoice['rooms']> }
 /** What a chat starts with: the request with the role's engine, model and effort, its owner snapshot, the composed
@@ -626,9 +630,9 @@ export class AgentCatalogService {
     const tier = p.tier;
     // the user's own pick for this run (ADR 0296): one of the models of the card's levels (not held to the delegator's
     // ceiling: the user asked), on its own engine
-    const user = req.userModel ?? null;
-    let choice: PresetChoice = asked;
-    let candidates: LevelModel[] = levels[asked.preset];
+    const excludeAuthor = req.allowSameFamily ? undefined : o.excludeAuthor;
+    const user = req.userModel ?? null, routed = !user && req.taskRouting ? req.taskRouting : null;
+    let choice: PresetChoice = asked, candidates: LevelModel[] = levels[asked.preset];
     if (user) {
       const named = levelNamed(levels, user.model, user.engine) ?? (o.freePick ? { preset: asked.preset, at: { engine: user.engine, model: user.model, ...(user.effort ? { effort: user.effort } : {}) } as LevelModel } : null);
       if (!named) throw new Error(`${p.name}: ${user.model}${user.engine ? ` su ${user.engine}` : ''} non è tra i modelli dei suoi livelli (${PRESET_IDS.map(id => `${id}: ${levels[id].map(x => x.model ?? `predefinito di ${x.engine}`).join(', ')}`).join(' · ')}). Aggiungilo nella pagina del ruolo (Agenti → ${p.name} → Modelli per livello).`);
@@ -637,20 +641,28 @@ export class AgentCatalogService {
       choice = { ...kept, preset: named.preset, model: named.at.model, ...(effortOf ? { effort: effortOf } : {}), ...(named.preset !== (ask.preset ?? 'base') ? { asked: ask.preset ?? 'base' } : {}),
         warnings: [...asked.warnings, `the user asked for ${user.model}: level ${named.preset}`] };
       candidates = [{ ...named.at, ...(effortOf ? { effort: effortOf } : {}) }];
+    } else if (routed) {
+      const rc = this.routedCandidates(p, levels, asked.preset, routed);
+      candidates = rc.list;
+      if (rc.preset || rc.effort) { const { effort: _x, asked: _y, ...kept } = asked; void _x; void _y; choice = { ...kept, ...(rc.preset ? { preset: rc.preset } : {}), ...(rc.effort ? { effort: rc.effort } : {}) }; }
     }
     // the model of the level (ADR 0347): the first whose engine is on and whose plan has room, in the user's order
-    const got = this.pickIn(p, candidates, user || o.holdLevel ? undefined : req.delegator, o.asker, o.skip, { ...(o.exclude?.length ? { exclude: o.exclude } : {}), ignoreError: !!user && !o.inherited });
+    const got = this.pickIn(p, candidates, user || routed || o.holdLevel ? undefined : req.delegator, o.asker, o.skip, { ...(o.exclude?.length ? { exclude: o.exclude } : {}), ...(excludeAuthor ? { excludeAuthor } : {}), ignoreError: !!user && !o.inherited });
+    if (excludeAuthor && (!got || got.allOut)) {
+      const fam = familyLabel(modelFamily(excludeAuthor.engine, excludeAuthor.model), excludeAuthor.engine);
+      throw new NoEngine(!got ? `Nessun motore di un'altra famiglia disponibile per ${p.name} (esclusa la famiglia ${fam} dell’autore): chiedi all’utente se accendere un altro motore o consentire la stessa famiglia.` : `Tutti i motori delle altre famiglie per ${p.name} sono al limite (esclusa la famiglia ${fam} dell’autore): chiedi all’utente se attendere il rinnovo o consentire la stessa famiglia.`);
+    }
     if (!got) throw new NoEngine(user ? `${user.model} non può partire: ${this.unusable(candidates[0]!, o.exclude) ?? 'motore non pronto'}.` : this.noStart(p, choice.preset, candidates, o.exclude));
     const engine = got.chosen.engine;
     const e = this.d.models().find(x => x.engine === engine)!;
     // a review's independence is its clean session (it never sees its parent's reasoning), never another model (ADR 0091)
     const picked = { model: got.chosen.model };
     // the effort the model really takes (ADR 0211): a level it lacks becomes the nearest lower one, none when it takes none
-    const effort = effortOn(got.chosen.effort ?? (user ? null : req.effort ?? null), picked.model ? e.models.find(m => m.id === picked.model)?.efforts : undefined) ?? undefined;
+    const effort = effortOn(got.chosen.effort ?? (user || routed ? null : req.effort ?? null), picked.model ? e.models.find(m => m.id === picked.model)?.efforts : undefined) ?? undefined;
     { const { effort: _h, ...noEffort } = choice; void _h; choice = { ...noEffort, model: picked.model, engine, route: user ? `${this.modelWords(got.chosen)}: ${USER_ASKED}` : got.reason, ...(effort ? { effort } : {}), ...(got.skipped.length ? { skipped: got.skipped } : {}), ...(got.allOut ? { allOut: true as const, rooms: got.considered.filter(c => c.usable).map(c => ({ engine: c.at.engine, model: c.at.model, why: c.room.why, until: c.room.resetsAt })) } : {}) }; }
     // the plan of the chosen model is on probation (ADR 0354): this launch is its one try; the next launches skip it
     if (o.claim === true && got.considered.find(c => c.at === got.chosen)?.room.state === 'probation') this.d.claim?.(engine, picked.model, o.asker ?? `launch:${randomUUID()}`);
-    const { model: _m, effort: _e, userModel: _u, preset: _p, presetWhy: _w, taskKind: _k, delegator: _d, ...rest } = req; void _m; void _e; void _u; void _p; void _w; void _k; void _d;
+    const { model: _m, effort: _e, userModel: _u, preset: _p, presetWhy: _w, taskKind: _k, delegator: _d, taskRouting: _tr, allowSameFamily: _af, ...rest } = req; void _m; void _e; void _u; void _p; void _w; void _k; void _d; void _tr; void _af;
     const r = ROLE_DEFAULTS[p.id as RoleId];
     const instructions = `${rolePreamble(p.id)}\n\nRole: ${p.name}.\n${p.instructions}\nOutput: ${r.output}`;
     return { request: { ...rest, harness: engine, ...(picked.model ? { model: picked.model } : {}), ...(effort ? { effort } : {}) }, owner: { ...ownerOf(p), engine, model: picked.model },
@@ -682,9 +694,15 @@ export class AgentCatalogService {
     };
     return { min: one('min'), base: one('base'), max: one('max') };
   }
+  private routedCandidates(p: AgentProfile, levels: FullLevels, preset: PresetId, r: TaskRouting): { list: LevelModel[]; preset?: PresetId; effort?: Effort } {
+    if (r.model) { const eng = r.engine ?? p.engine, named = levelNamed(levels, r.model, eng), eff = r.effort ?? named?.at.effort; return { list: [{ engine: eng, model: r.model, ...(eff ? { effort: eff } : {}) }], ...(named ? { preset: named.preset } : {}), ...(eff ? { effort: eff } : {}) }; }
+    const inLevel = levels[preset].filter(c => c.engine === r.engine);
+    return { list: inLevel.length ? inLevel.map(c => r.effort ? { ...c, effort: r.effort } : c) : [{ engine: r.engine!, model: this.d.tierModel?.(r.engine!, p.tier) ?? null, ...(r.effort ? { effort: r.effort } : {}) }], ...(r.effort ? { effort: r.effort } : {}) };
+  }
   /** Why a model of a level may not start now; null = it may. */
-  private unusable(x: LevelModel, exclude?: readonly Harness[]): string | null {
+  private unusable(x: LevelModel, exclude?: readonly Harness[], excludeAuthor?: ReviewAuthor): string | null {
     if (exclude?.includes(x.engine)) return `${x.engine} è escluso dall’utente per questo lavoro`;
+    if (excludeAuthor && sameModelFamily(x, excludeAuthor)) return `stessa famiglia dell’autore (${familyLabel(modelFamily(excludeAuthor.engine, excludeAuthor.model), excludeAuthor.engine)})`;
     const e = this.d.models().find(m => m.engine === x.engine);
     if (!e) return 'non disponibile';
     // not installed or not logged in: not connected (the engine's own switch is off too then, engines/policy.ts engineOn)
@@ -709,12 +727,12 @@ export class AgentCatalogService {
   }
   /** The pick in a level. With a delegator's price ceiling (ADR 0336), a model priced above it is passed over while
    *  another of the level fits (or has no known price): a fallback is held to the ceiling as the head is. */
-  private pickIn(p: AgentProfile, list: readonly LevelModel[], delegator?: Delegator, asker?: string, skip?: readonly string[], o: { exclude?: readonly Harness[]; ignoreError?: boolean } = {}): LevelPick | null {
+  private pickIn(p: AgentProfile, list: readonly LevelModel[], delegator?: Delegator, asker?: string, skip?: readonly string[], o: { exclude?: readonly Harness[]; ignoreError?: boolean; excludeAuthor?: ReviewAuthor } = {}): LevelPick | null {
     const price = this.d.price, own = delegator?.model ?? null, cap = own && price ? price(own) : null;
     const over = (x: LevelModel) => cap !== null && !!x.model && (price!(x.model) ?? -1) > cap;
     const skipped = (x: LevelModel) => skip?.includes(`${x.engine}:${x.model ?? ''}`) ? 'non è partito prima: si prova il successivo' : null;
-    const fits = cap !== null && list.some(x => !over(x) && this.unusable(x, o.exclude) === null && !skipped(x));
-    const hard = (x: LevelModel) => this.unusable(x, o.exclude) ?? skipped(x) ?? (fits && over(x) ? `costa più del modello di chi delega (${own})` : null);
+    const fits = cap !== null && list.some(x => !over(x) && this.unusable(x, o.exclude, o.excludeAuthor) === null && !skipped(x));
+    const hard = (x: LevelModel) => this.unusable(x, o.exclude, o.excludeAuthor) ?? skipped(x) ?? (fits && over(x) ? `costa più del modello di chi delega (${own})` : null);
     const room = (x: LevelModel): Room => this.d.room?.(x.engine, x.model, asker, o.ignoreError ? { ignoreError: true } : undefined) ?? { state: 'unknown', why: '', resetsAt: null };
     // an engine that just failed to start, or one with no tools for a role that needs them (the API engine only reads), is
     // passed over while another one may start: it is never what leaves the role with nothing
@@ -730,22 +748,23 @@ export class AgentCatalogService {
   /** What a role's card gives a chat of that role now, for a preset (ADR 0346: a chat that waited on its credits
    *  follows its card): the card's engine and that preset's model and effort, as a launch would get them (resolve's
    *  guards; nothing started). Throws as resolve does: engine off, a model the engine cannot apply. */
-  cardNow(roleId: string, ask: PresetAsk, o: { asker?: string; skip?: readonly string[]; exclude?: readonly Harness[] } = {}): CardPick {
+  cardNow(roleId: string, ask: PresetAsk, o: { asker?: string; skip?: readonly string[]; exclude?: readonly Harness[]; excludeAuthor?: ReviewAuthor } = {}): CardPick {
     const p = this.find(roleId);
     // a chat that moves keeps its level: no delegator's price ceiling (it could lower the preset, ADR 0354 point 8)
-    const r = this.resolve({ harness: p.engine, cwd: '', roleId, ...ask } as NewChat, { holdLevel: true, ...(o.asker ? { asker: o.asker } : {}), ...(o.skip ? { skip: o.skip } : {}), ...(o.exclude?.length ? { exclude: o.exclude } : {}) });
+    const r = this.resolve({ harness: p.engine, cwd: '', roleId, ...ask } as NewChat, { holdLevel: true, ...(o.asker ? { asker: o.asker } : {}), ...(o.skip ? { skip: o.skip } : {}), ...(o.exclude?.length ? { exclude: o.exclude } : {}), ...(o.excludeAuthor ? { excludeAuthor: o.excludeAuthor } : {}) });
     const c = r.presetChoice;
     return { engine: r.request.harness, model: r.request.model ?? null, effort: r.request.effort ?? null, preset: c?.preset ?? 'base', allOut: !!c?.allOut, skipped: c?.skipped ?? [], route: c?.route ?? '', rooms: c?.rooms ?? [] };
   }
   /** The preset a delegation of `roleId` would get (resolve's guards, nothing started), with the engine and model its
    *  level would start on now. */
-  presetChoice(roleId: string, ask: PresetAsk, delegator?: Delegator): PresetChoice {
+  presetChoice(roleId: string, ask: PresetAsk, delegator?: Delegator, o: { exclude?: readonly Harness[]; excludeAuthor?: ReviewAuthor; taskRouting?: TaskRouting } = {}): PresetChoice {
     const p = this.find(roleId), levels = this.levelsFor(p);
     const c = choosePreset({ presets: headPresets(levels), ask, ...(delegator ? { delegator } : {}), price: this.d.price ?? (() => null) });
-    const g = this.pickIn(p, levels[c.preset], delegator);
+    const rc = o.taskRouting ? this.routedCandidates(p, levels, c.preset, o.taskRouting) : null;
+    const g = this.pickIn(p, rc ? rc.list : levels[c.preset], o.taskRouting ? undefined : delegator, undefined, undefined, { ...(o.exclude?.length ? { exclude: o.exclude } : {}), ...(o.excludeAuthor ? { excludeAuthor: o.excludeAuthor } : {}) });
     if (!g) return c;
     const { effort: _h, ...rest } = c; void _h;
-    return { ...rest, engine: g.chosen.engine, model: g.chosen.model, route: g.reason, ...(g.allOut ? { allOut: true as const } : {}), ...(g.chosen.effort ? { effort: g.chosen.effort } : {}) };
+    return { ...rest, ...(rc?.preset ? { preset: rc.preset } : {}), engine: g.chosen.engine, model: g.chosen.model, route: g.reason, ...(g.allOut ? { allOut: true as const } : {}), ...(g.chosen.effort ? { effort: g.chosen.effort } : {}) };
   }
 }
 

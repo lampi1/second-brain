@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { creditVerdict } from '../../../src/shared/credit-rule';
 import { pastThreshold } from '../../../src/shared/engine-order';
-import { checkedLevels, headPresets, levelEngines, levelNamed, levelsOf, pickInLevel, roomOf, type LevelModel, type Room } from '../../../src/shared/model-levels';
+import { checkedLevels, headPresets, levelEngines, levelNamed, levelsOf, pickInLevel, roomOf, skipText, type LevelModel, type Room } from '../../../src/shared/model-levels';
 
 const H = 3600e3, NOW = 1_000 * H;
 
@@ -93,5 +93,13 @@ describe('pickInLevel', () => {
     const order = ['opencode', 'antigravity', 'claude'];
     expect(pickInLevel(list, () => null, room({ opencode: 'over' }), { order })).toMatchObject({ chosen: { engine: 'antigravity' }, reason: 'antigravity gemini: opencode oltre la soglia' });
     expect(pickInLevel(list, () => null, room({ opencode: 'over', antigravity: 'over', claude: 'over' }), { order })).toMatchObject({ chosen: { engine: 'opencode' }, reason: 'opencode gpt: oltre la soglia, ma nessun altro è libero' });
+  });
+  it('marks same-family rejections as kind review and prefers an over engine over an excluded same-family one', () => {
+    const pick = pickInLevel(list, x => x.engine === 'claude' ? 'stessa famiglia del lavoro (Claude)' : null, room({ antigravity: 'over', opencode: 'out' }));
+    expect(pick).toMatchObject({
+      chosen: { engine: 'antigravity' },
+      skipped: [{ engine: 'claude', model: 'sonnet', kind: 'review', why: 'stessa famiglia del lavoro (Claude)' }],
+    });
+    expect(skipText(pick!.skipped[0]!)).toBe('sonnet (claude) saltato: stessa famiglia del lavoro (Claude)');
   });
 });

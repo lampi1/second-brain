@@ -349,6 +349,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0378](0378-no-job-profile-for-the-user.md) The app never asks what the user's job is: no work profile, no role in me.md — accepted
 - [0379](0379-andamento-cleanup.md) Andamento keeps only Manutenzione and Qualità; the maintenance makes skills only — accepted
 - [0380](0380-no-agent-levels.md) No agent levels and no nightly review; plain agent cards — accepted
+- [0381](0381-review-model-family-and-delegate-routing.md) Cross-family review enforcement and per-task routing on `agent_delegate` — accepted
 
 ## Replaced
 

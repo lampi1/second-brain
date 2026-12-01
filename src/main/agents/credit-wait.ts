@@ -21,6 +21,7 @@
 import type { ChatSummary, CreditWait, Effort, Harness } from '../../shared/contract';
 import type { PresetAsk, PresetId } from '../../shared/model-presets';
 import type { SkipNote } from '../../shared/model-levels';
+import type { ReviewAuthor } from './one-review';
 import { errText, log } from '../log';
 
 /** What a role's card gives a waiting chat now (catalog.cardNow): the level's pick and why. */
@@ -56,7 +57,9 @@ export interface CreditWaitDeps {
     creditFailed(chatId: string, f: { card: string; error: string; permanent: boolean; nextAt: number | null; last: boolean }): void;
   };
   /** catalog.cardNow: the level's pick for this chat now (holds the level); throws when no model of it can start */
-  card(roleId: string, ask: PresetAsk, o: { asker: string; skip: readonly string[]; exclude?: readonly Harness[] }): CardNow;
+  card(roleId: string, ask: PresetAsk, o: { asker: string; skip: readonly string[]; exclude?: readonly Harness[]; excludeAuthor?: ReviewAuthor }): CardNow;
+  /** author of the run being reviewed, when the chat is a review chat (#511) */
+  reviewAuthor?: (reviewOf: string) => ReviewAuthor | null;
   /** the move runs now on this model: if its pool is on probation, this chat is its one try (credit-live.ts claim) */
   claim?(on: CardNow, owner: string): void;
   /** the move did not run after all: the claim goes */
@@ -87,7 +90,7 @@ const stoppedJob = (c: ChatSummary, chatOf: (id: string) => ChatSummary | undefi
 const modelName = (key: string): string => { const i = key.indexOf(':'); const m = key.slice(i + 1); return `${m || 'predefinito'} (${key.slice(0, i)})`; };
 
 /** What the level means now for a chat that waits on its credits; null = nothing to do for it now. */
-export function creditMove(c: ChatSummary, chatOf: (id: string) => ChatSummary | undefined, d: Pick<CreditWaitDeps, 'card' | 'levelsKey' | 'now'>): CreditMove | null {
+export function creditMove(c: ChatSummary, chatOf: (id: string) => ChatSummary | undefined, d: Pick<CreditWaitDeps, 'card' | 'levelsKey' | 'now' | 'reviewAuthor'>): CreditMove | null {
   const w = c.creditWait, role = c.agent?.source === 'catalog' ? c.agent.id : undefined;
   if (!w || !role || c.closedAt || c.continuedBy || c.isOrchestrator) return null;
   // while it works (the user or its parent wrote to it) nothing is switched under it
@@ -102,9 +105,10 @@ export function creditMove(c: ChatSummary, chatOf: (id: string) => ChatSummary |
   // the engines the user left out for this work tree (ADR 0359): the chat never moves onto one
   const exclude: Harness[] = [];
   { const seen = new Set<string>(); for (let x: ChatSummary | undefined = c; x && !seen.has(x.id); x = x.parentId ? chatOf(x.parentId) : undefined) { seen.add(x.id); for (const e of x.routing?.exclude ?? []) if (!exclude.includes(e)) exclude.push(e); } }
+  const excludeAuthor = c.run?.reviewOf ? d.reviewAuthor?.(c.run.reviewOf) ?? undefined : undefined;
   let card: CardNow;
   try {
-    card = d.card(role, preset === 'base' ? {} : { preset, presetWhy: run?.presetWhy ?? 'the level the chat runs on' }, { asker: c.id, skip, ...(exclude.length ? { exclude } : {}) });
+    card = d.card(role, preset === 'base' ? {} : { preset, presetWhy: run?.presetWhy ?? 'the level the chat runs on' }, { asker: c.id, skip, ...(exclude.length ? { exclude } : {}), ...(excludeAuthor ? { excludeAuthor } : {}) });
   } catch { return null; } // no model of the level can start (all engines off): the Agenti page says what is wrong
   const key = creditCardKey(card);
   const from = w.card ?? creditCardKey({ engine: c.harness, model: w.model });

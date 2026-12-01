@@ -68,7 +68,7 @@ import type { PriceOf } from '../agents/standing';
 import { agentLearnTool, lessonReviewTool, type AgentPackLearning } from '../agents/pack/learning';
 import type { McpTool } from '../mcp/server';
 import { ToolRefusal } from '../mcp/refusal';
-import { DELTA_REVIEW, hasReported, nextReviewOf, REVIEW_ROLES, reviewsSameWork, rootReviewer, type ReviewWorld } from '../agents/one-review';
+import { authorOfReview, DELTA_REVIEW, hasReported, nextReviewOf, REVIEW_ROLES, reviewsSameWork, rootReviewer, type ReviewAuthor, type ReviewWorld } from '../agents/one-review';
 import type { BrainScripts } from '../brain/scripts';
 import type { BrainChangelog } from '../brain/changelog';
 import { scriptWriteTools } from '../brain/scripts-tools';
@@ -107,7 +107,7 @@ export interface AppCtlDeps {
   agentLearning?: AgentPackLearning;
   agents?: () => AgentCatalog;
   /** the catalog's resolve (agents/catalog.ts): the engine, model and effort a role chat starts with */
-  resolveRole?: (req: NewChat, o?: { exclude?: readonly string[]; freePick?: boolean }) => ResolvedRole;
+  resolveRole?: (req: NewChat, o?: { exclude?: readonly string[]; freePick?: boolean; excludeAuthor?: ReviewAuthor }) => ResolvedRole;
   /** the one credit rule's verdict for an engine and model now (ADR 0354, agents/credit-live.ts) */
   creditOf?: (engine: Harness, model: string | null) => { state: 'free' | 'pace' | 'out' | 'probation' | 'unknown'; why: string; until: number | null };
   /** reads again, before a pick, the engines that look stopped without a valid reading (shared, at most a few seconds) */
@@ -582,6 +582,7 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
         skills: { type: 'array', items: { type: 'string' }, maxItems: 16, description: 'the brain skills this chat may use (their SKILL.md names)' },
         intakeQuestion: intakeField, reviewOf: str('Run being reviewed'), reworkOf: str('Run being reworked'), goal: str('Run goal, up to 2000 characters'),
         freshReview: { type: 'boolean', description: 'with reviewOf: open a fresh review chat although one already reported on this work; only when the user asked for it or it reviews a part no review chat covers' },
+        allowSameFamily: { type: 'boolean', description: 'with reviewOf (authenticated Orchestrator only): allow the review on the same model family as the reviewed work when the user asked for it' },
         kind: str(`optional kind of task: ${TASK_KINDS.join(' | ')}; omitted: read from title and prompt`),
         cwd: str('optional absolute folder: any existing one (the brain, a repository, a worktree, a slot); default: the brain folder. It gives no permission'), place: PLACE_SCHEMA,
         userModel: { type: 'object', additionalProperties: false, required: ['model'], description: 'only when the user named the model: one of the card\'s presets (agent_catalog presets), see app_guide «model choice»',
@@ -614,6 +615,8 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
         const place = placeOf(a.place, 'place'); // the folder itself is checked at create, before anything exists
         // the map pieces this work is on (#456): checked before the chat exists, linked once it does
         if (a.freshReview !== undefined && typeof a.freshReview !== 'boolean') throw new Error('freshReview: true or false.');
+        if (a.allowSameFamily !== undefined && typeof a.allowSameFamily !== 'boolean') throw new Error('allowSameFamily: true or false.');
+        if (a.allowSameFamily === true && (!authed() || !links.reviewOf)) throw new Error('allowSameFamily: only for an authenticated Orchestrator with reviewOf.');
         // one review chat per piece of work (#387, ADR 0309): a second one for work a review chat already reported on is
         // refused, naming the chat that re-reviews the fix delta
         if (links.reviewOf && a.freshReview !== true && typeof a.roleId === 'string') {
@@ -662,8 +665,9 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
         if (userModel && !authed()) throw new Error('userModel: only the authenticated Orchestrator passes the user\'s own pick.');
         if (ownPick && a.preset !== undefined) throw new Error('userModel and preset: one or the other (the user\'s pick must be one of the card\'s presets).');
         await d.creditFresh?.();
-        const resolved = d.resolveRole({ harness: from, cwd, roleId, title, prompt, ...presetFields, ...(links.roleVersion ? { roleVersion: links.roleVersion } : {}), ...(userModel ? { userModel } : {}) },
-          { ...(routing?.exclude?.length ? { exclude: routing.exclude } : {}), ...(treePick ? { freePick: true } : {}) });
+        const excludeAuthor = links.reviewOf && a.allowSameFamily !== true ? authorOfReview(links.reviewOf, d.runFeedback?.runList() ?? [], d.chats.list()) ?? undefined : undefined;
+        const resolved = d.resolveRole({ harness: from, cwd, roleId, title, prompt, ...presetFields, ...(links.roleVersion ? { roleVersion: links.roleVersion } : {}), ...(userModel ? { userModel } : {}), ...(links.reviewOf ? { reviewOf: links.reviewOf } : {}), ...(a.allowSameFamily === true ? { allowSameFamily: true } : {}) },
+          { ...(routing?.exclude?.length ? { exclude: routing.exclude } : {}), ...(treePick ? { freePick: true } : {}), ...(excludeAuthor ? { excludeAuthor } : {}) });
         const profile = d.agents().profiles.find(p => p.id === roleId)!;
         const agent = { id: roleId, name: profile.name, version: profile.activeVersion, harness: resolved.request.harness, model: resolved.request.model ?? null, effort: resolved.request.effort ?? null,
           chosenBy: 'orchestrator' as const, ...(resolved.tier ? { tier: resolved.tier } : {}), stats: d.agentStats?.(roleId, profile.activeVersion) ?? null };
@@ -680,7 +684,7 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
           : resolved.presetChoice?.route ? { ...routed.route, reason: resolved.presetChoice.route } : routed.route;
         const refused = openRefusal(s, harness);
         if (refused) throw new Error(`bloccato: ${refused}`);
-        const chat = await d.chats.create({ harness, cwd, ...(place ? { place } : {}), title, prompt: `${voice()}\n\n${prompt}`, ...links, orchestrator: false, roleId, ...presetFields, ...(skills.length ? { skills } : {}),
+        const chat = await d.chats.create({ harness, cwd, ...(place ? { place } : {}), title, prompt: `${voice()}\n\n${prompt}`, ...links, ...(a.allowSameFamily === true ? { allowSameFamily: true } : {}), orchestrator: false, roleId, ...presetFields, ...(skills.length ? { skills } : {}),
           ...(model ? { model } : {}), ...(effort ? { effort } : {}), route, ...(ownPick ? { userModel: ownPick } : {}), ...(routing ? { routing } : {}) }, 'agent', undefined, undefined,
           // the plain /mcp/app mount is open to any local process: its chats run no wider than the Orchestrator
           { boundByOrchestrator: !authed(), ...intake });
@@ -958,7 +962,8 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
     if (!d.resolveRole) throw new ToolRefusal(`bloccato: ${why}.`);
     // the tree's excluded engines (ADR 0359): the work never moves onto one
     const exclude = routingFor(target.id, d.chats.list()).exclude;
-    const card = d.resolveRole({ harness: target.harness, cwd: target.cwd, roleId, title: target.title, prompt }, exclude.length ? { exclude } : undefined).request;
+    const excludeAuthor = target.run?.reviewOf ? authorOfReview(target.run.reviewOf, d.runFeedback?.runList() ?? [], d.chats.list()) ?? undefined : undefined;
+    const card = d.resolveRole({ harness: target.harness, cwd: target.cwd, roleId, title: target.title, prompt, ...(target.run?.reviewOf ? { reviewOf: target.run.reviewOf } : {}) }, (exclude.length || excludeAuthor) ? { ...(exclude.length ? { exclude } : {}), ...(excludeAuthor ? { excludeAuthor } : {}) } : undefined).request;
     const also = card.harness === target.harness ? why : openRefusal(d.brain.settings(), card.harness);
     if (also) throw new ToolRefusal(`bloccato: ${why}${card.harness !== target.harness ? `, e la scheda del ruolo parte su ${engineLabel(card.harness)}: ${also}` : ''}. Il lavoro riparte quando un motore della scheda è acceso e consentito (Impostazioni → Motori).`);
     return d.chats.continueChat(target.id, { allowStart: false, ask: false, ...to, on: { harness: card.harness, model: card.model ?? null, effort: card.effort ?? null },

@@ -421,6 +421,8 @@ export interface RunDismissed { same?: { runId: string; state: RunInfo['state'];
 
 /** A model the user asked for one run by name (app_create_chat `userModel`, ADR 0296): one of the role card's presets. */
 export interface UserModelPick { engine: Harness; model: string; effort?: Effort }
+/** Per-task routing override (issue #511): optional engine, model and effort for a single delegated task. */
+export interface TaskRouting { engine?: Harness; model?: string; effort?: Effort }
 /** The user's own choice for a work tree (ADR 0359): the engine and model per role (workers never choose) and the
  *  engines no chat of the tree may use or be moved to. */
 export interface WorkRouting { picks?: Record<string, UserModelPick>; exclude?: Harness[] }
@@ -473,6 +475,10 @@ export interface NewChat {
   userModel?: UserModelPick;
   /** the user's engine/model per role and excluded engines for the whole tree (ADR 0359); only the Orchestrator passes it */
   routing?: WorkRouting;
+  /** per-task routing override (issue #511): engine, model and effort for this single delegated task */
+  taskRouting?: TaskRouting;
+  /** allow a review chat to run on the same model family as the reviewed work (issue #511) */
+  allowSameFamily?: boolean;
   /** run tags (AGENTS-DESIGN §4.8): the skill ids the chat starts with (`^[a-z0-9][a-z0-9_-]{0,79}$`, at most 16) */
   skills?: string[];
   /** run tags: the product the work is about, up to 40 characters */

@@ -79,13 +79,15 @@ export function roomOf(v: CreditVerdict, past: string | null = null): Room {
 /** One candidate the pick looked at, and why it was or was not taken. */
 export interface Considered { at: LevelModel; room: Room; usable: boolean; unusable?: string }
 /** A model the pick passed over, as the chat and the tools' answers tell it (ADR 0354). `kind`: off = the engine is off
- *  or refused (not a credit matter), price = above the delegator's model, credit = its plan has no room now. */
-export interface SkipNote { engine: Harness; model: string | null; kind: 'off' | 'price' | 'credit'; why: string; state?: Room['state']; source?: CreditSource; readingAt?: number | null; until?: number | null }
+ *  or refused (not a credit matter), price = above the delegator's model, credit = its plan has no room now,
+ *  review = same model family as the reviewed work. */
+export interface SkipNote { engine: Harness; model: string | null; kind: 'off' | 'price' | 'credit' | 'review'; why: string; state?: Room['state']; source?: CreditSource; readingAt?: number | null; until?: number | null }
 /** How the reasons name a model and its engine, and the engine order that decides (ADR 0361; empty = the list's own). */
 export interface PickWords { model?: (x: LevelModel) => string; engine?: (x: LevelModel) => string; order?: readonly Harness[]; now?: number; fmt?: (at: number) => string }
 export interface LevelPick { chosen: LevelModel; considered: Considered[]; reason: string; skipped: SkipNote[]; allOut: boolean }
 
 const PRICE_WORDS = /^costa più/;
+const REVIEW_WORDS = /^stessa famiglia/i;
 /** Why a candidate was passed over, in the few words a chat shows. */
 const passed = (c: Considered): string => c.unusable ?? (c.room.state === 'out' ? 'al limite' : c.room.state === 'over' ? 'oltre la soglia' : c.room.state === 'pace' ? 'sta per finire il limite' : 'non scelto');
 
@@ -104,7 +106,7 @@ export function pickInLevel(list: readonly LevelModel[], usable: (x: LevelModel)
   const before = considered.filter(c => c !== take && considered.indexOf(c) < considered.indexOf(take));
   const model = o.model ?? ((x: LevelModel) => `${x.engine} ${x.model ?? 'predefinito'}`), engine = o.engine ?? ((x: LevelModel) => x.engine);
   const skipped: SkipNote[] = before.map(c => c.unusable
-    ? { engine: c.at.engine, model: c.at.model, kind: PRICE_WORDS.test(c.unusable) ? 'price' : 'off', why: c.unusable }
+    ? { engine: c.at.engine, model: c.at.model, kind: PRICE_WORDS.test(c.unusable) ? 'price' : REVIEW_WORDS.test(c.unusable) ? 'review' : 'off', why: c.unusable }
     : { engine: c.at.engine, model: c.at.model, kind: 'credit', why: c.room.why, state: c.room.state, ...(c.room.source ? { source: c.room.source } : {}), readingAt: c.room.readingAt ?? null, until: c.room.resetsAt });
   const back = allOut ? ok.map(c => c.room.resetsAt).filter((x): x is number => x !== null).sort((a, b) => a - b)[0] : undefined;
   // the line every chat shows (ADR 0361): «OpenAI Sol: primo disponibile», «Claude Opus: OpenAI al limite, Antigravity non collegato»
@@ -133,7 +135,7 @@ export function levelEngines(levels: FullLevels): Harness[] {
  *  credito finito, 5h al 100%, torna alle 22:40»; an engine that is off says so, never «credito». */
 export function skipText(s: SkipNote): string {
   const name = `${s.model ?? 'predefinito'} (${s.engine})`;
-  return `${name} saltato: ${s.kind === 'off' ? `motore spento o non permesso (${s.why})` : s.kind === 'price' ? s.why : s.state === 'pace' ? `ritmo alto, ${s.why}` : s.state === 'over' ? s.why : `credito finito, ${s.why}`}`;
+  return `${name} saltato: ${s.kind === 'off' ? `motore spento o non permesso (${s.why})` : s.kind === 'price' || s.kind === 'review' ? s.why : s.state === 'pace' ? `ritmo alto, ${s.why}` : s.state === 'over' ? s.why : `credito finito, ${s.why}`}`;
 }
 /** The line of a chat's pick: each skipped model, and when every model was out, that it started on the first anyway. */
 export function pickLines(p: { chosen: string; skipped: readonly SkipNote[]; allOut?: true }, _now: number): string {

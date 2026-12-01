@@ -8,19 +8,22 @@
 import type { ChatSummary, Effort, Harness } from '../../shared/contract';
 import { USER_ASKED, type PresetAsk } from '../../shared/model-presets';
 import type { CardNow } from './credit-wait';
+import type { ReviewAuthor } from './one-review';
 
 export interface EngineNow { harness: Harness; model: string | null; effort: Effort | null; route?: string }
 export interface EngineNowDeps {
-  cardNow(roleId: string, ask: PresetAsk, o: { asker: string }): CardNow;
+  cardNow(roleId: string, ask: PresetAsk, o: { asker: string; excludeAuthor?: ReviewAuthor }): CardNow;
   /** an engine order (everybody's or the role's own) decides where the role starts */
   ordered(roleId: string): boolean;
+  reviewAuthor?: (reviewOf: string) => ReviewAuthor | null;
 }
 
 function cardOf(c: ChatSummary, d: EngineNowDeps): CardNow | null {
   const role = c.agent?.source === 'catalog' ? c.agent.id : undefined, run = c.run?.presetChoice;
   if (!role || c.isOrchestrator || run?.route?.endsWith(USER_ASKED)) return null;
   const preset = run?.preset ?? 'base';
-  const now = d.cardNow(role, preset === 'base' ? {} : { preset, presetWhy: run?.presetWhy ?? 'the preset the chat runs on' }, { asker: c.id });
+  const excludeAuthor = c.run?.reviewOf ? d.reviewAuthor?.(c.run.reviewOf) ?? undefined : undefined;
+  const now = d.cardNow(role, preset === 'base' ? {} : { preset, presetWhy: run?.presetWhy ?? 'the preset the chat runs on' }, { asker: c.id, ...(excludeAuthor ? { excludeAuthor } : {}) });
   return now.engine === c.harness || now.allOut ? null : now;
 }
 

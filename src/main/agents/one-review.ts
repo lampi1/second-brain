@@ -8,7 +8,7 @@
 // Pure (no Electron, no I/O); pinned by test/unit/agents/one-review.test.ts.
 import path from 'node:path';
 import type { AgentRun } from '../../shared/agents';
-import type { ChatSummary } from '../../shared/contract';
+import type { ChatSummary, Harness } from '../../shared/contract';
 
 /** the roles whose root chats give an independent verdict (run.reviewOf) */
 export const REVIEW_ROLES: readonly string[] = ['sentinel', 'judge'];
@@ -96,4 +96,18 @@ export function hasReported(w: ReviewWorld, reviewer: ChatSummary): boolean {
 export function nextReviewOf(w: ReviewWorld, reviewer: ChatSummary): string | null {
   const about = reviewedChat(w.runs, reviewer.run?.reviewOf);
   return about ? w.chats.find(c => c.id === about)?.run?.runId ?? reviewer.run!.reviewOf! : null;
+}
+
+/** The author (engine + model) of the run being reviewed, for cross-family review enforcement (#511). */
+export interface ReviewAuthor { engine: Harness; model: string | null }
+
+/** Finds the engine and model of the run named by `reviewOf` (from stored runs or chat summaries). */
+export function authorOfReview(reviewOf: string | undefined, runs: readonly AgentRun[], chats: readonly ChatSummary[]): ReviewAuthor | null {
+  if (!reviewOf) return null;
+  const run = runs.find(r => r.runId === reviewOf) ?? chats.find(c => c.run?.runId === reviewOf)?.run;
+  if (!run) return null;
+  const chat = chats.find(c => c.id === run.chatId);
+  const engine = (chat?.harness ?? chat?.agent?.engine ?? '') as Harness;
+  const model = run.model ?? chat?.model ?? chat?.agent?.model ?? null;
+  return engine || model ? { engine, model } : null;
 }

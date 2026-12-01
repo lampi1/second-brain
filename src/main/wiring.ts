@@ -38,6 +38,7 @@ import { delegationTools } from './agents/delegation';
 import { limitSignal } from './agents/credits';
 import { creditLive } from './agents/credit-live';
 import { inheritUserModel, routingFor } from './agents/catalog';
+import { authorOfReview } from './agents/one-review';
 import { creditWaitWatch } from './agents/credit-wait';
 import { EngineHealth } from './agents/engine-health';
 import { engineNowOf, startElsewhere } from './agents/engine-now';
@@ -263,7 +264,8 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
     engineTrouble: engine => engineHealth.trouble(engine),
     engineBlock: engine => openRefusal(brain.settings(), engine),
   });
-  const engineNowDeps = { cardNow: agents.cardNow.bind(agents), ordered: (role: string) => agents.followsOrder(role) };
+  const reviewAuthor = (reviewOf: string) => authorOfReview(reviewOf, manager.runs.list(), manager.list());
+  const engineNowDeps = { cardNow: agents.cardNow.bind(agents), ordered: (role: string) => agents.followsOrder(role), reviewAuthor };
   const engineNow = (c: ChatSummary) => engineNowOf(c, engineNowDeps);
   /** A role's start, with the user told when no engine of its level can start or every one is spent (ADR 0361): never a
    *  silent refusal, nor a silent start on a spent plan. The same notice is shown once per quarter of an hour. */
@@ -397,11 +399,12 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
       const own = req.routing && !req.orchestrator ? req.routing : null;
       const up = req.parentId && !req.orchestrator ? routingFor(req.parentId, manager.list()) : null;
       const tree = own || up ? { picks: { ...(up?.picks ?? {}), ...(own?.picks ?? {}) }, exclude: [...new Set([...(up?.exclude ?? []), ...(own?.exclude ?? [])])] } : null;
-      const treePick = tree && !req.userModel && req.roleId ? tree.picks[req.roleId] : undefined;
+      const treePick = tree && !req.userModel && !req.taskRouting && req.roleId ? tree.picks[req.roleId] : undefined;
       if (treePick) req = { ...req, userModel: treePick };
-      req = inheritUserModel(req, manager.list(), (roleId, m) => agents.namesModel(roleId, m));
+      if (!req.taskRouting) req = inheritUserModel(req, manager.list(), (roleId, m) => agents.namesModel(roleId, m));
+      const excludeAuthor = req.reviewOf && !req.allowSameFamily ? reviewAuthor(req.reviewOf) ?? undefined : undefined;
       // only a pick named at the root is the user's explicit one: children inheriting it never skip a pause (ADR 0359)
-      const resolved = resolveStart(req, { claim: true, ...(tree?.exclude.length ? { exclude: tree.exclude } : {}), ...(treePick ? { freePick: true } : {}), ...(req.parentId ? { inherited: true } : {}) });
+      const resolved = resolveStart(req, { claim: true, ...(tree?.exclude.length ? { exclude: tree.exclude } : {}), ...(treePick ? { freePick: true } : {}), ...(req.parentId ? { inherited: true } : {}), ...(excludeAuthor ? { excludeAuthor } : {}) });
       const roleId = req.orchestrator ? 'orchestrator' : req.roleId;
       if (!roleId || (req.orchestrator && !brain.info().brainRoot)) return resolved;
       // only the brain skills this launch gives exist in its plugin
@@ -756,7 +759,7 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
     isolated: child => delegateWorktrees.isolated(child),
     integrate: async (parent, child) => stageDelegatedChanges(delegateWorktrees.allocation(parent, child), parent, child, brain.info().brainRoot),
     integrateMany: async (parent, children) => stageDelegatedChangesMany(children.map(child => ({ owned: delegateWorktrees.allocation(parent, child), child })), parent, brain.info().brainRoot), chats: manager, roles: () => agents.list(), settings: () => checkedDelegation(brain.settings().delegation),
-    engineRefusal: to => openRefusal(brain.settings(), to), presetChoice: (roleId, ask, delegator) => agents.presetChoice(roleId, ask, delegator), ordered: roleId => agents.followsOrder(roleId), creditFresh: () => credits.freshAll(), label: AGENT_LABEL, runs: () => manager.runs.list(), skillTools,
+    engineRefusal: to => openRefusal(brain.settings(), to), presetChoice: (roleId, ask, delegator, o) => agents.presetChoice(roleId, ask, delegator, o), ordered: roleId => agents.followsOrder(roleId), creditFresh: () => credits.freshAll(), label: AGENT_LABEL, runs: () => manager.runs.list(), skillTools,
     remember: (roleId, line, chat) => { skillLessons.propose({ role: portableId(roleId), text: line, chatId: chat.id, ...(chat.run?.runId ? { runId: chat.run.runId } : {}) }); } }));
   // a Strategist's plan with the user (ADR 0108): proposed on its strip, approved by the user's click, its steps' progress
   // every step's preset, never a model (ADR 0346): a started step's chat, else the one the plan asks of the role's card
@@ -972,6 +975,7 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
   // a role chat out of credits moves by itself to the first model with room of its level (ADR 0346, 0348, 0354): at each
   // change of the catalog, of a waiting chat, of a usage reading and at the end of a pause or a spent window
   const creditWait = creditWaitWatch({ chats: manager, card: (roleId, ask, o) => agents.cardNow(roleId, ask, o), claim: (on, owner) => credits.claim(on.engine, on.model, owner), release: (on, owner) => credits.release(on.engine, on.model, owner),
+    reviewAuthor,
     levelsKey: roleId => { const p = agents.list().profiles.find(x => x.id === roleId); return p ? JSON.stringify(agents.levelsFor(p)) : ''; } });
   creditWaitRef.current = creditWait;
   // a new order or threshold counts from the next start (ADR 0361): the role pages read it, and a waiting chat may move

@@ -315,8 +315,10 @@ describe('the one order of the engines (ADR 0361)', () => {
     expect(after.request.effort).toBe('low'); // the effort its own list gives that model, not the first one's
     expect(after.policy).toEqual(before.claude.policy);
     expect(after.launches).toEqual(before.claude.launches);
-    // the Orchestrator and a Strategist pick the level, never the engine: the tool has no field for it
+    // the Orchestrator and a Strategist pick the level, never bare engine/model fields: only validated per-task routing (#511)
     const t = delegationTools({ chats: w.m, roles: () => w.c.list(), settings: () => DELEGATION_DEFAULTS, engineRefusal: () => null, label: 'x', runs: () => [] }).find(x => x.name === 'agent_delegate')!;
-    expect(JSON.stringify(t.inputSchema)).not.toMatch(/"(engine|harness|model)"/);
+    const taskProps = (t.inputSchema as { properties: { tasks: { items: { properties: Record<string, unknown> } } } }).properties.tasks.items.properties;
+    for (const k of ['engine', 'harness', 'model', 'userModel']) expect(taskProps[k]).toBeUndefined();
+    expect(taskProps.routing).toBeDefined();
   });
 });

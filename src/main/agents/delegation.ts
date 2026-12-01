@@ -17,7 +17,8 @@
 // user allows chats across engines. Used by wiring.ts.
 import { successorIn } from '../../shared/role-tools';
 import { heldQuestions, openQuestions } from '../../shared/question-ladder';
-import type { ChatSummary, Effort, Harness, NewChat } from '../../shared/contract';
+import type { ChatSummary, Effort, Harness, NewChat, TaskRouting } from '../../shared/contract';
+import { familyLabel, modelFamily, sameModelFamily } from '../../shared/model-family';
 import type { AgentCatalog, AgentRun, UserTaskEvents } from '../../shared/agents';
 import { canLaunch, isDelegatorRole, isWorkRole, launchGap, ROLE_DEFAULTS, WORK_ROLE_IDS, type DelegationSettings } from '../../shared/roles';
 import { CRITERION_MAX, CONTRACT_TEXT_MAX, EVIDENCE_MAX, MAX_CORRECTIONS, REPORT_OUTPUT_MAX, SUMMARY_MAX, tooLong, USER_ACTION_COMMAND_MAX, USER_ACTION_KINDS, USER_ACTION_TEXT_MAX, USER_ONLY_BLOCKER, capText, checkContract, checkResult, contractFields, contractWarnings, delegationPrompt, depthOf, type DelegationResult, type DelegationIntegration, type TaskAssignmentOptions } from '../../shared/delegation';
@@ -29,9 +30,10 @@ import { ToolRefusal } from '../mcp/refusal';
 import { repairJson } from '../mcp/json-args';
 import { allowsClass, within, type AgentPolicy } from './tool-policy';
 import { folderProblem, sameFolder } from './worktrees';
-import { childReviewers, DELTA_REVIEW, type ReviewWorld } from './one-review';
+import { authorOfReview, childReviewers, DELTA_REVIEW, type ReviewAuthor, type ReviewWorld } from './one-review';
 import { gapLines, skillGaps } from './skill-needs';
-import type { SkillToolsSource } from './discovery';
+import { taskRoutingOf, type SkillToolsSource } from './discovery';
+import { routingFor } from './catalog';
 import { PRESET_SCHEMA } from './preset-schema';
 import { USER_ASKED, presetAskOf, runPresetOf, stepAsk, type Delegator, type PresetAsk, type PresetChoice } from '../../shared/model-presets';
 import { log } from '../log';
@@ -100,7 +102,7 @@ export interface DelegationDeps {
   remember?: (roleId: string, line: string, chat: ChatSummary) => void;
   /** the preset a delegation of a role would get (catalog.presetChoice, ADR 0336);
    *  absent = Base, no ceiling (tests) */
-  presetChoice?: (roleId: string, ask: PresetAsk, delegator?: Delegator) => PresetChoice;
+  presetChoice?: (roleId: string, ask: PresetAsk, delegator?: Delegator, o?: { exclude?: readonly Harness[]; excludeAuthor?: ReviewAuthor; taskRouting?: TaskRouting }) => PresetChoice;
   /** reads again, before a pick, the engines that look stopped without a valid reading (ADR 0354; shared, a few s at most) */
   creditFresh?: () => Promise<void>;
   /** the clock (tests) */
@@ -212,7 +214,7 @@ export function delegationTools(d: DelegationDeps): McpTool[] {
     const plans = raw.map((value, i) => {
       const t = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
       if (!t) throw new Error(`tasks[${i}]: object required.`);
-      const extra = Object.keys(t).find(k => !['role', 'title', 'contract', 'contractJson', 'cwd', 'place', 'step', 'freshReview', 'preset', 'presetWhy', 'taskKind', 'reviewOf'].includes(k));
+      const extra = Object.keys(t).find(k => !['role', 'title', 'contract', 'contractJson', 'cwd', 'place', 'step', 'freshReview', 'preset', 'presetWhy', 'taskKind', 'reviewOf', 'routing'].includes(k));
       if (extra) throw new Error(`tasks[${i}]: unknown field ${extra}.`);
       const role = t.role;
       if (!isWorkRole(role)) throw new Error(`tasks[${i}].role: one of ${WORK_ROLE_IDS.join(', ')}.`);
@@ -248,6 +250,16 @@ export function delegationTools(d: DelegationDeps): McpTool[] {
       // re-reviews its fix; a new one would review everything again
       const reviewed = role === 'sentinel' && t.freshReview !== true ? childReviewers(reviewWorld(), parent, cwd) : [];
       if (reviewed.length) throw new Error(`tasks[${i}]: one review chat per piece of work. Your Sentinel ${reviewed.slice(0, 3).map(c => `«${c.title}» (chatId ${c.id})`).join(', ')} already reviewed this task: re-review the fix there with agent_assign_task { chatId, roleId: "sentinel", cwd: "${reviewed[0]!.cwd}", mode: "continue", contract } naming only the fix delta (what changed since its review). A fresh Sentinel only when the user asked for one, it checks a part none of them covers, or agent_assign_task refuses that chat (engine, settings, permissions): then add freshReview true to this part.`);
+      const taskRouting = t.routing !== undefined ? taskRoutingOf(t.routing, catalog.models, profile.engine) : undefined;
+      const treeExclude = routingFor(parent.id, all).exclude;
+      if (taskRouting?.engine && treeExclude.includes(taskRouting.engine)) throw new Error(`tasks[${i}].routing.engine: ${taskRouting.engine} is excluded for this work tree.`);
+      const excludeAuthor = reviewOf ? authorOfReview(reviewOf, d.runs(), all) ?? undefined : undefined;
+      if (excludeAuthor && taskRouting) {
+        const same = taskRouting.model
+          ? sameModelFamily({ engine: taskRouting.engine ?? profile.engine, model: taskRouting.model }, excludeAuthor)
+          : (() => { const sf = taskRouting.engine === 'claude' || taskRouting.engine === 'codex' ? modelFamily(taskRouting.engine, null) : null; return sf !== null && sf === modelFamily(excludeAuthor.engine, excludeAuthor.model); })();
+        if (same) throw new Error(`tasks[${i}].routing: cannot review on the same model family as the author (${familyLabel(modelFamily(excludeAuthor.engine, excludeAuthor.model), excludeAuthor.engine)}).`);
+      }
       // any existing folder (ADR 0362): whoever opens the chat decides where
       const noFolder = within(parent.cwd, cwd) ? null : folderProblem(cwd); // its own folder: checked at create
       if (noFolder) throw new Error(`tasks[${i}].cwd: ${noFolder}`);
@@ -256,15 +268,16 @@ export function delegationTools(d: DelegationDeps): McpTool[] {
       // the preset of the role's card (ADR 0336): one of its three, why in one line, never above your own model; a part
       // that names none takes its plan step's (ADR 0346). The card's model for it is read now, when the part starts
       const ask = stepAsk(presetAskOf(t, `tasks[${i}]`), step === null ? undefined : plan!.steps[step]!.preset);
-      const cap = d.presetChoice?.(role, ask, delegator) ?? null;
+      const pickOpts = treeExclude.length || excludeAuthor || taskRouting ? { ...(treeExclude.length ? { exclude: treeExclude } : {}), ...(excludeAuthor ? { excludeAuthor } : {}), ...(taskRouting ? { taskRouting } : {}) } : undefined;
+      const cap = (pickOpts ? d.presetChoice?.(role, ask, delegator, pickOpts) : d.presetChoice?.(role, ask, delegator)) ?? null;
       // the engine its level starts on now (ADR 0347: the first model of the level that is on and has room); none = every
       // engine of that level is off or refused to agents
       // (none usable: the start itself refuses, with each model and why)
-      const engine = cap?.engine ?? profile.engine;
+      const engine = cap?.engine ?? taskRouting?.engine ?? profile.engine;
       const refused = d.engineRefusal(engine);
       if (refused) throw new Error(`tasks[${i}]: ${profile.name} would start on ${engine}: ${refused}`);
       const presetFields = { ...(ask.preset ? { preset: ask.preset } : {}), ...(ask.presetWhy ? { presetWhy: ask.presetWhy } : {}), ...(ask.taskKind ? { taskKind: ask.taskKind } : {}), delegator };
-      return { role, title, contract, cwd, place, profile, step, cap, presetFields, reviewOf, engine };
+      return { role, title, contract, cwd, place, profile, step, cap, presetFields, reviewOf, taskRouting, engine };
     });
     // a step starts only when what it waits for ended, and every step that can start now starts in this one call (ADR 0359)
     const split = plan && (plan.phase === 'running' || plan.phase === 'done') ? stepGate(plan, plans.flatMap(p => p.step === null ? [] : [p.step])) : null;
@@ -273,7 +286,7 @@ export function delegationTools(d: DelegationDeps): McpTool[] {
       const at = Date.now();
       const settled = await Promise.allSettled(plans.map(p => d.chats.create({
         harness: p.engine, cwd: p.cwd, ...(p.place ? { place: p.place } : {}), title: p.title, roleId: p.role, parentId: parent.id, goal: p.contract.goal,
-        ...p.presetFields, ...(p.contract.skills ? { skills: p.contract.skills } : {}), ...(p.reviewOf ? { reviewOf: p.reviewOf } : {}),
+        ...p.presetFields, ...(p.contract.skills ? { skills: p.contract.skills } : {}), ...(p.reviewOf ? { reviewOf: p.reviewOf } : {}), ...(p.taskRouting ? { taskRouting: p.taskRouting } : {}),
         delegation: { role: p.role, goal: p.contract.goal, doneWhen: p.contract.doneWhen, at, ...(p.contract.tools ? { tools: p.contract.tools } : {}) },
         contractFields: contractFields(p.contract),
         prompt: `${d.label}\n\n${delegationPrompt(p.contract, { role: p.role, parentTitle: parent.title, title: p.title, skills: p.contract.skills ?? [] })}`,
@@ -630,6 +643,8 @@ export function delegationTools(d: DelegationDeps): McpTool[] {
         ...PRESET_SCHEMA,
         freshReview: { type: 'boolean', description: 'only for role sentinel: open a fresh one although a Sentinel of yours already reviewed this task; only when the user asked for it or it checks a part none of them covers' },
         reviewOf: { ...str, description: 'only for role sentinel: the runId of your child\'s run it reviews (agent_children)' },
+        routing: { type: 'object', additionalProperties: false, description: 'optional per-task engine/model/effort override (never bypasses tree exclude or review cross-family)',
+          properties: { engine: str, model: { ...str, maxLength: 128 }, effort: { type: 'string', enum: ['low', 'medium', 'high', 'xhigh', 'max'] } } },
         contractJson: { type: 'string', description: 'JSON object string of contract (same fields as contract). Prefer when nested objects are dropped.' },
         contract: { type: 'object', required: ['goal', 'doneWhen'], additionalProperties: false, properties: {
           goal: { ...str, description: 'the wanted outcome, one checkable sentence' }, output: { ...str, description: 'what to give back; default: the role\'s output' },

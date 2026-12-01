@@ -4,7 +4,7 @@
 // never their instructions. It grants nothing (the skill suggester is gone, ADR 0186: 3 hits in 4129). Used by wiring.ts
 // (every chat endpoint) and appctl/tools.ts (the Orchestrator's).
 import type { AgentCatalog, AgentModelChoice, AgentProfile } from '../../shared/agents';
-import type { Effort, UserModelPick, WorkRouting } from '../../shared/contract/chats';
+import type { Effort, TaskRouting, UserModelPick, WorkRouting } from '../../shared/contract/chats';
 import type { Harness } from '../../shared/contract';
 import { isWorkRole, ROLE_IDS } from '../../shared/roles';
 import type { McpTool } from '../mcp/server';
@@ -87,6 +87,22 @@ export function routingOf(v: unknown, models: readonly AgentModelChoice[], roleE
   for (const e of exclude) if (typeof e !== 'string' || !models.some(m => m.engine === e)) throw Error(`routing.exclude: ${models.map(m => m.engine).join(' | ')}.`);
   for (const [role, pick] of Object.entries(picks)) if ((exclude as string[]).includes(pick.engine)) throw Error(`routing: the pick of ${role} is on ${pick.engine}, which you also exclude.`);
   return Object.keys(picks).length || exclude.length ? { ...(Object.keys(picks).length ? { picks } : {}), ...(exclude.length ? { exclude: exclude as Harness[] } : {}) } : undefined;
+}
+
+/** Per-task routing override on agent_delegate (#511): `{ engine?, model?, effort? }` with at least engine or model. */
+export function taskRoutingOf(v: unknown, models: readonly AgentModelChoice[], roleEngine: string): TaskRouting | undefined {
+  if (v === undefined || v === null) return undefined;
+  const o = v as { engine?: unknown; model?: unknown; effort?: unknown } | null;
+  if (!o || typeof o !== 'object' || Array.isArray(o) || Object.keys(o).some(k => k !== 'engine' && k !== 'model' && k !== 'effort')) throw Error('routing: {engine?, model?, effort?}.');
+  if (o.engine === undefined && o.model === undefined) throw Error('routing: engine or model required.');
+  if (o.model !== undefined) return userModelOf(v, models, roleEngine);
+  if (typeof o.engine !== 'string' || !models.some(m => m.engine === o.engine)) throw Error(`routing.engine: ${models.map(m => m.engine).join(' | ')}.`);
+  const eng = models.find(m => m.engine === o.engine)!;
+  if (o.effort !== undefined) {
+    if (!(EFFORTS as readonly unknown[]).includes(o.effort)) throw Error(`routing.effort: ${EFFORTS.join(' | ')}.`);
+    if (!eng.effort) throw Error(`routing.effort: ${eng.engine} does not support effort.`);
+  }
+  return { engine: eng.engine, ...(o.effort !== undefined ? { effort: o.effort as Effort } : {}) };
 }
 
 export function agentCatalogTool(source: CatalogSource, skillTools?: SkillToolsSource): McpTool {

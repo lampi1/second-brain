@@ -30,7 +30,7 @@ export const TOOL_CATALOG: Readonly<Record<string, ToolInfo>> = {
   app_logs: t('app', 'Recent structured log entries (redacted), filtered by level, scope, chat or text.'),
   app_screenshot: t('app', 'A screenshot of the app window and of each browser tab on screen.'),
   app_ui: t('app', 'Steer the UI without taking focus: open a page, maximize a chat, or read the screen outline.'),
-  app_create_chat: t('app', 'Open a role chat with a self-contained prompt. For a Strategist plan, intakeQuestion carries one verified answer.'),
+  app_create_chat: t('app', 'Open a role chat with a self-contained prompt. For a Strategist plan, intakeQuestion carries one verified answer. With reviewOf, excludes the author\'s model family unless allowSameFamily is passed after explicit user consent (ADR 0381).'),
   app_assign_task: t('app', 'Assign work to a compatible chat. A new Strategist task can inherit one verified intake answer.'),
   app_task_events: t('app', 'The ordered user decisions of a root task (optional: app_assign_task returns the unread ones).'),
   app_send_to_chat: t('app', 'Send a message to an active app chat; from the Orchestrator it reads as the user\'s own (ADR 0269), never for production, database, cloud, permissions or messages to people; now = true interrupts its current step first.'),
@@ -75,7 +75,7 @@ export const TOOL_CATALOG: Readonly<Record<string, ToolInfo>> = {
   task_estimate: t('orchestrator', 'Estimate a request: kind of work, size, role, time and cost.'),
 
   // every work chat's own endpoint (wiring.ts addChatTools)
-  agent_delegate: t('chat', 'Delegate independent parts of the task to other roles as visible child chats (Orchestrator and Strategist only; a parallel group starts in one call; a Sentinel takes reviewOf).'),
+  agent_delegate: t('chat', 'Delegate independent parts of the task to other roles as visible child chats (Orchestrator and Strategist only; a parallel group starts in one call; a Sentinel takes reviewOf, excluding the author\'s model family; optional per-task routing { engine?, model?, effort? } validated against catalog models and tree exclude, ADR 0381).'),
   agent_children: t('chat', 'The chats you delegated: role, state, goal, result, open requests, cost, and why a task was closed early (endCause).'),
   agent_ask_parent: t('chat', 'Ask up the ladder (the chat that delegated you, the Orchestrator, the user) and go on with the rest.'),
   run_code: t('chat', 'Code Mode (the role card\'s switch, ADR 0331): run a JavaScript script in a sandbox that calls many tools in one go; each call meets the same permission rules.'),
