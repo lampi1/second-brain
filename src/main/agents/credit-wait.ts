@@ -21,7 +21,7 @@
 import type { ChatSummary, CreditWait, Effort, Harness } from '../../shared/contract';
 import type { PresetAsk, PresetId } from '../../shared/model-presets';
 import type { SkipNote } from '../../shared/model-levels';
-import type { ReviewAuthor } from './one-review';
+import { chatRoutingConstraints, type ReviewAuthor } from './one-review';
 import { errText, log } from '../log';
 
 /** What a role's card gives a waiting chat now (catalog.cardNow): the level's pick and why. */
@@ -102,10 +102,10 @@ export function creditMove(c: ChatSummary, chatOf: (id: string) => ChatSummary |
   const run = c.run?.presetChoice, preset: PresetId = run?.preset ?? 'base';
   const now = (d.now ?? Date.now)();
   const skip = (w.failed ?? []).filter(f => f.permanent).map(f => f.card);
-  // the engines the user left out for this work tree (ADR 0359): the chat never moves onto one
-  const exclude: Harness[] = [];
-  { const seen = new Set<string>(); for (let x: ChatSummary | undefined = c; x && !seen.has(x.id); x = x.parentId ? chatOf(x.parentId) : undefined) { seen.add(x.id); for (const e of x.routing?.exclude ?? []) if (!exclude.includes(e)) exclude.push(e); } }
-  const excludeAuthor = c.run?.reviewOf ? d.reviewAuthor?.(c.run.reviewOf) ?? undefined : undefined;
+  // the engines the user left out for this work tree (ADR 0359) and review author family (#511): fail closed if unresolvable
+  const constraints = chatRoutingConstraints(c, chatOf, d.reviewAuthor);
+  if (constraints.blocked) return null;
+  const { exclude, excludeAuthor } = constraints;
   let card: CardNow;
   try {
     card = d.card(role, preset === 'base' ? {} : { preset, presetWhy: run?.presetWhy ?? 'the level the chat runs on' }, { asker: c.id, skip, ...(exclude.length ? { exclude } : {}), ...(excludeAuthor ? { excludeAuthor } : {}) });

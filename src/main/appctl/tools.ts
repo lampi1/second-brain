@@ -69,6 +69,7 @@ import { agentLearnTool, lessonReviewTool, type AgentPackLearning } from '../age
 import type { McpTool } from '../mcp/server';
 import { ToolRefusal } from '../mcp/refusal';
 import { authorOfReview, DELTA_REVIEW, hasReported, nextReviewOf, REVIEW_ROLES, reviewsSameWork, rootReviewer, type ReviewAuthor, type ReviewWorld } from '../agents/one-review';
+import { familyLabel, modelFamily, sameModelFamily } from '../../shared/model-family';
 import type { BrainScripts } from '../brain/scripts';
 import type { BrainChangelog } from '../brain/changelog';
 import { scriptWriteTools } from '../brain/scripts-tools';
@@ -582,7 +583,7 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
         skills: { type: 'array', items: { type: 'string' }, maxItems: 16, description: 'the brain skills this chat may use (their SKILL.md names)' },
         intakeQuestion: intakeField, reviewOf: str('Run being reviewed'), reworkOf: str('Run being reworked'), goal: str('Run goal, up to 2000 characters'),
         freshReview: { type: 'boolean', description: 'with reviewOf: open a fresh review chat although one already reported on this work; only when the user asked for it or it reviews a part no review chat covers' },
-        allowSameFamily: { type: 'boolean', description: 'with reviewOf (authenticated Orchestrator only): allow the review on the same model family as the reviewed work when the user asked for it' },
+        allowSameFamily: { type: 'boolean', description: 'with reviewOf (authenticated Orchestrator only): allow the review on the same model family as the reviewed work; requires a host-recorded user Sì naming both reviewOf and the same-family exception' },
         kind: str(`optional kind of task: ${TASK_KINDS.join(' | ')}; omitted: read from title and prompt`),
         cwd: str('optional absolute folder: any existing one (the brain, a repository, a worktree, a slot); default: the brain folder. It gives no permission'), place: PLACE_SCHEMA,
         userModel: { type: 'object', additionalProperties: false, required: ['model'], description: 'only when the user named the model: one of the card\'s presets (agent_catalog presets), see app_guide «model choice»',
@@ -616,7 +617,15 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
         // the map pieces this work is on (#456): checked before the chat exists, linked once it does
         if (a.freshReview !== undefined && typeof a.freshReview !== 'boolean') throw new Error('freshReview: true or false.');
         if (a.allowSameFamily !== undefined && typeof a.allowSameFamily !== 'boolean') throw new Error('allowSameFamily: true or false.');
-        if (a.allowSameFamily === true && (!authed() || !links.reviewOf)) throw new Error('allowSameFamily: only for an authenticated Orchestrator with reviewOf.');
+        let consumeSameFamily: (() => void) | undefined;
+        if (a.allowSameFamily === true) {
+          if (!authed() || !links.reviewOf) throw new Error('allowSameFamily: only for an authenticated Orchestrator with reviewOf.');
+          const yes = answeredText(callerId!, Date.now() - CONFIG_ASK_MIN * 60_000);
+          if (!yes || !yes.text.includes(links.reviewOf) || !/\b(stessa famiglia|same[- ]family)\b/i.test(yes.text)) {
+            throw new ToolRefusal(`allowSameFamily requires a recent user Sì on a native Sì/No panel naming "${links.reviewOf}" and the same-family exception (stessa famiglia / same-family).`);
+          }
+          consumeSameFamily = yes.used;
+        }
         // one review chat per piece of work (#387, ADR 0309): a second one for work a review chat already reported on is
         // refused, naming the chat that re-reviews the fix delta
         if (links.reviewOf && a.freshReview !== true && typeof a.roleId === 'string') {
@@ -665,7 +674,12 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
         if (userModel && !authed()) throw new Error('userModel: only the authenticated Orchestrator passes the user\'s own pick.');
         if (ownPick && a.preset !== undefined) throw new Error('userModel and preset: one or the other (the user\'s pick must be one of the card\'s presets).');
         await d.creditFresh?.();
-        const excludeAuthor = links.reviewOf && a.allowSameFamily !== true ? authorOfReview(links.reviewOf, d.runFeedback?.runList() ?? [], d.chats.list()) ?? undefined : undefined;
+        let excludeAuthor: ReviewAuthor | undefined;
+        if (links.reviewOf && a.allowSameFamily !== true) {
+          const author = authorOfReview(links.reviewOf, d.runFeedback?.runList() ?? [], d.chats.list());
+          if (!author) throw new ToolRefusal(`Cannot verify the author model of ${links.reviewOf}: cannot start a cross-family review without knowing the reviewed run's engine/model.`);
+          excludeAuthor = author;
+        }
         const resolved = d.resolveRole({ harness: from, cwd, roleId, title, prompt, ...presetFields, ...(links.roleVersion ? { roleVersion: links.roleVersion } : {}), ...(userModel ? { userModel } : {}), ...(links.reviewOf ? { reviewOf: links.reviewOf } : {}), ...(a.allowSameFamily === true ? { allowSameFamily: true } : {}) },
           { ...(routing?.exclude?.length ? { exclude: routing.exclude } : {}), ...(treePick ? { freePick: true } : {}), ...(excludeAuthor ? { excludeAuthor } : {}) });
         const profile = d.agents().profiles.find(p => p.id === roleId)!;
@@ -688,6 +702,7 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
           ...(model ? { model } : {}), ...(effort ? { effort } : {}), route, ...(ownPick ? { userModel: ownPick } : {}), ...(routing ? { routing } : {}) }, 'agent', undefined, undefined,
           // the plain /mcp/app mount is open to any local process: its chats run no wider than the Orchestrator
           { boundByOrchestrator: !authed(), ...intake });
+        consumeSameFamily?.();
         log.info('appctl', 'agent created a chat', { chat: chat.id, data: { harness, title, model: model || null, effort, route: route.source, kind: route.kind, area: route.area, reason: route.reason, ...(route.agent ? { agent: route.agent } : {}) } });
         // a skill whose tools the role lacks (issue #93): said now, so the Orchestrator can pick another role or ask the user
         const known = d.skillTools ? new Map(d.skillTools().map(x => [x.name, x.tools])) : null;
@@ -726,8 +741,6 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
         const cwd = typeof a.cwd === 'string' && a.cwd.trim() ? a.cwd.trim() : target.cwd, place = placeOf(a.place, 'place');
         const moved = !sameFolder(cwd, target.cwd) || place === 'copy' && target.place !== 'copy', noFolder = moved ? folderProblem(cwd) : null;
         if (noFolder) throw new ToolRefusal(noFolder);
-        // the engine its role starts on now (ADR 0361): another one goes on in a linked chat, never in place
-        const on = d.chats.engineNow?.(target.id) ?? undefined;
         if (!d.agents) throw new Error('app_assign_task: the role catalog is not available.');
         // a card changed since the chat started does not stop the work (ADR 0352): the chat takes the card's current
         // instructions, tools and permissions on its next turn (ChatManager.assignTask)
@@ -743,6 +756,17 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
         const world = reviewing ? reviewWorld() : null;
         const reviewOf = world ? (a.reviewOf as string | undefined)?.trim() ?? nextReviewOf(world, target) : null;
         if (world && (!reviewOf || !reviewsSameWork(world, target, reviewOf))) throw new ToolRefusal('This review chat reviews other work: a review chat stays with the work it reviewed, and reviewOf names a run of that work (never of a review chat). Open the review of this work with app_create_chat (reviewOf; freshReview true if a review chat of it was named but cannot take it).');
+        // the engine its role starts on now (ADR 0361): another one goes on in a linked chat, never in place
+        const on = d.chats.engineNow?.(target.id, reviewOf ?? undefined) ?? undefined;
+        if (world && reviewOf) {
+          const author = authorOfReview(reviewOf, world.runs, world.chats);
+          if (!author) throw new ToolRefusal(`Cannot verify the author model of ${reviewOf}: open a fresh review chat with app_create_chat (reviewOf, freshReview true).`);
+          const reviewer = { engine: on?.harness ?? target.harness, model: on ? on.model : target.model };
+          if (sameModelFamily(reviewer, author)) {
+            const fam = familyLabel(modelFamily(author.engine, author.model), author.engine);
+            throw new ToolRefusal(`Cross-family review required: this review chat runs on the same model family as the author (${fam}). Open a fresh review chat on another family with app_create_chat (reviewOf: "${reviewOf}", freshReview: true).`);
+          }
+        }
         const delta = !!world && a.mode !== 'new-task' && hasReported(world, target);   // a first round, unfinished, reviews it all
         const doneWhen = task.doneWhen ?? (a.doneWhen === undefined ? undefined : Array.isArray(a.doneWhen) && a.doneWhen.length <= 12 && a.doneWhen.every(c => typeof c === 'string' && c.trim() && c.length <= 300) ? a.doneWhen as string[] : null);
         if (doneWhen === null) throw new Error('Invalid doneWhen criteria.');
@@ -834,6 +858,15 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
         // the engine must be one agents may open (on, and the Orchestrators allowed there); the caller's own plays no part
         // the engine the user's order starts the role on now (ADR 0361), else its own
         const on = d.chats.engineNow?.(target.id) ?? undefined;
+        if (target.run?.reviewOf) {
+          const author = authorOfReview(target.run.reviewOf, d.runFeedback?.runList() ?? [], d.chats.list());
+          if (!author) throw new ToolRefusal(`Cannot verify the author model of ${target.run.reviewOf}: open a fresh review chat with app_create_chat (reviewOf, freshReview true).`);
+          const reviewer = { engine: on?.harness ?? target.harness, model: on ? on.model : target.model };
+          if (sameModelFamily(reviewer, author)) {
+            const fam = familyLabel(modelFamily(author.engine, author.model), author.engine);
+            throw new ToolRefusal(`Cross-family review required: this review chat would continue on the same model family as the author (${fam}). Open a fresh review chat on another family with app_create_chat (reviewOf: "${target.run.reviewOf}", freshReview: true).`);
+          }
+        }
         const refused = openRefusal(d.brain.settings(), on?.harness ?? target.harness);
         if (refused) throw new Error(`bloccato: ${refused}`);
         const chat = await d.chats.continueChat(target.id, { promptPrefix: voice(), ...(typeof a.cwd === 'string' && a.cwd.trim() ? { cwd: a.cwd.trim() } : {}) });
@@ -962,7 +995,12 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
     if (!d.resolveRole) throw new ToolRefusal(`bloccato: ${why}.`);
     // the tree's excluded engines (ADR 0359): the work never moves onto one
     const exclude = routingFor(target.id, d.chats.list()).exclude;
-    const excludeAuthor = target.run?.reviewOf ? authorOfReview(target.run.reviewOf, d.runFeedback?.runList() ?? [], d.chats.list()) ?? undefined : undefined;
+    let excludeAuthor: ReviewAuthor | undefined;
+    if (target.run?.reviewOf) {
+      const author = authorOfReview(target.run.reviewOf, d.runFeedback?.runList() ?? [], d.chats.list());
+      if (!author) throw new ToolRefusal(`Cannot verify the author model of ${target.run.reviewOf}: open a fresh review chat with app_create_chat.`);
+      excludeAuthor = author;
+    }
     const card = d.resolveRole({ harness: target.harness, cwd: target.cwd, roleId, title: target.title, prompt, ...(target.run?.reviewOf ? { reviewOf: target.run.reviewOf } : {}) }, (exclude.length || excludeAuthor) ? { ...(exclude.length ? { exclude } : {}), ...(excludeAuthor ? { excludeAuthor } : {}) } : undefined).request;
     const also = card.harness === target.harness ? why : openRefusal(d.brain.settings(), card.harness);
     if (also) throw new ToolRefusal(`bloccato: ${why}${card.harness !== target.harness ? `, e la scheda del ruolo parte su ${engineLabel(card.harness)}: ${also}` : ''}. Il lavoro riparte quando un motore della scheda è acceso e consentito (Impostazioni → Motori).`);

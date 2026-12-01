@@ -42,7 +42,7 @@ export interface ChatService {
   /** the same task in another folder or on another engine: a linked chat (ADR 0361, 0362) */
   assignElsewhere?(chatId: string, text: string, options: TaskAssignmentOptions, to: { cwd?: string; place?: 'here' | 'copy'; on?: { harness: Harness; model: string | null; effort: Effort | null; route?: string } }): Promise<ChatSummary>;
   /** the engine its role starts on now when it is another one than the chat's; throws when nothing may start */
-  engineNow?(chatId: string): { harness: Harness; model: string | null; effort: Effort | null; route?: string } | null;
+  engineNow?(chatId: string, reviewOf?: string): { harness: Harness; model: string | null; effort: Effort | null; route?: string } | null;
   userEvents?(chatId: string, afterSeq?: number): UserTaskEvents;
   synthesizeResult?(runId: string, source: TaskSource): Promise<void>;
   answer(chatId: string, requestId: string, answer: Answer, by?: 'pc' | 'phone' | 'relay', byApp?: boolean): Promise<void>;

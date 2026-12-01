@@ -254,6 +254,7 @@ export function delegationTools(d: DelegationDeps): McpTool[] {
       const treeExclude = routingFor(parent.id, all).exclude;
       if (taskRouting?.engine && treeExclude.includes(taskRouting.engine)) throw new Error(`tasks[${i}].routing.engine: ${taskRouting.engine} is excluded for this work tree.`);
       const excludeAuthor = reviewOf ? authorOfReview(reviewOf, d.runs(), all) ?? undefined : undefined;
+      if (reviewOf && !excludeAuthor) throw new Error(`tasks[${i}].reviewOf: cannot verify the author model of ${reviewOf}.`);
       if (excludeAuthor && taskRouting) {
         const same = taskRouting.model
           ? sameModelFamily({ engine: taskRouting.engine ?? profile.engine, model: taskRouting.model }, excludeAuthor)
@@ -348,9 +349,13 @@ export function delegationTools(d: DelegationDeps): McpTool[] {
     const contract = checkContract(contractRaw, a.roleId);
     // the preset of this task (ADR 0336): as agent_delegate's, missing = its plan step's (ADR 0346), else Base; the child
     // switches to it when it runs on another model or effort (it runs on its role's engine: checked above)
+    const all = d.chats.list();
+    const treeExclude = routingFor(parent.id, all).exclude;
+    const excludeAuthor = child.run.reviewOf ? authorOfReview(child.run.reviewOf, d.runs(), all) ?? undefined : undefined;
+    if (child.run.reviewOf && !excludeAuthor) throw new Error(`agent_assign_task: cannot verify the author model of ${child.run.reviewOf}; delegate a fresh Sentinel with freshReview: true.`);
     const steps = a.step === undefined ? undefined : d.chats.planOf?.(parent.id)?.steps;
     const ask = stepAsk(presetAskOf(a, ''), steps && Number.isInteger(a.step) ? steps[Number(a.step) - 1]?.preset : undefined);
-    const preset = d.presetChoice?.(a.roleId, ask, { role: own.id, model: parent.model || own.model || null }) ?? null;
+    const preset = d.presetChoice?.(a.roleId, ask, { role: own.id, model: parent.model || own.model || null }, (treeExclude.length || excludeAuthor) ? { ...(treeExclude.length ? { exclude: treeExclude } : {}), ...(excludeAuthor ? { excludeAuthor } : {}) } : undefined) ?? null;
     // where the level starts now (ADR 0347; absent = the card's own engine). The order on the card is a preference: the
     // child stays on its own engine while that one can run, and goes to the level's only when its own cannot (ADR 0352)
     const levelEngine = (preset?.engine ?? profile.engine) as Harness;
@@ -366,6 +371,13 @@ export function delegationTools(d: DelegationDeps): McpTool[] {
     const on = preset && (follows || moved && (move || sameEngine)) ? { harness: levelEngine, model: preset.model, effort: preset.effort ?? null, ...(preset.route ? { route: preset.route } : {}) } : undefined;
     if ((moved || on) && !d.chats.assignElsewhere) throw new Error('agent_assign_task: this child cannot change folder or engine here; delegate a fresh chat.');
     const switchTo = !move && !moved && preset && sameEngine && ((preset.model ?? null) !== (child.model ?? null) || (preset.effort ?? null) !== (child.effort ?? null)) ? preset : null;
+    if (excludeAuthor) {
+      const reviewer = move && !moved ? { engine: move, model: preset?.model ?? null } : on ? { engine: on.harness, model: on.model } : { engine: child.harness, model: switchTo ? switchTo.model : child.model };
+      if (sameModelFamily(reviewer, excludeAuthor)) {
+        const fam = familyLabel(modelFamily(excludeAuthor.engine, excludeAuthor.model), excludeAuthor.engine);
+        throw new Error(`agent_assign_task: cross-family review required — this Sentinel would run on the same model family as the author (${fam}). Delegate a fresh Sentinel on another family with freshReview: true.`);
+      }
+    }
     const presetWarnings = [...(preset?.warnings ?? []), ...(switchTo ? [`the child switches to preset ${switchTo.preset} (${switchTo.model ?? 'the engine default'}${switchTo.effort ? `, effort ${switchTo.effort}` : ''}) from ${child.model ?? 'the engine default'}${child.effort ? `, effort ${child.effort}` : ''}`] : []),
       ...(on && on.harness !== child.harness ? [`goes on in a linked chat on ${on.harness}: ${on.route ?? 'the engine its level starts on now'}`] : moved ? [`goes on in a linked chat in ${cwd}`] : []),
       ...(!move && !on && !sameEngine && preset ? [`${profile.name}'s level ${preset.preset} now starts on ${levelEngine}; this child stays on ${child.harness}, which can still run, with its own model`] : [])];
@@ -377,7 +389,7 @@ export function delegationTools(d: DelegationDeps): McpTool[] {
     if (a.step !== undefined && !plan) throw new Error('step requires a plan approved by the user.');
     if (plan && a.step === undefined) throw new Error('Name the approved plan step for this reused child.');
     const step = a.step !== undefined && plan ? stepIndex(plan, a.step, 'step') : null;
-    const limits = d.settings(), all = d.chats.list();
+    const limits = d.settings();
     if (depthOf(parent.id, id => all.find(c => c.id === id)?.parentId) + 1 > limits.maxDepth) {
       d.chats.limitNotice(parent.id, 'depth', limits.maxDepth); throw new Error('Delegation depth limit reached.');
     }

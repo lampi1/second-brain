@@ -362,11 +362,11 @@ describe('app control tools', () => {
   it('one review chat per piece of work (#387): a second review is refused and names the chat, which re-reviews only the fix delta', async () => {
     const catalog = roleCatalog(), sentinel = catalog.list().profiles.find(p => p.id === 'sentinel')!;
     const made: Record<string, unknown>[] = [];
-    const runs = [{ runId: 'i1', chatId: 'impl' }, { runId: 'i2', chatId: 'impl' }, { runId: 'o1', chatId: 'other' }, { runId: 'r1', chatId: 'rev', reviewOf: 'i1', report: { summary: 'un difetto' } }];
+    const runs = [{ runId: 'i1', chatId: 'impl', engine: 'codex' }, { runId: 'i2', chatId: 'impl', engine: 'codex' }, { runId: 'o1', chatId: 'other', engine: 'codex' }, { runId: 'r1', chatId: 'rev', reviewOf: 'i1', report: { summary: 'un difetto' } }];
     const reviewer = { id: 'rev', title: 'Revisione · Ordini', harness: 'claude', cwd: '/repo', state: 'idle', agent: { id: 'sentinel', source: 'catalog', version: sentinel.activeVersion, revision: sentinel.updatedAt },
       run: { runId: 'r1', chatId: 'rev', reviewOf: 'i1', taskVersion: 1, report: { summary: 'un difetto' } } };
     const assignTask = vi.fn(async () => {});
-    const chats = { list: () => [{ id: 'r', harness: 'claude', isOrchestrator: true, title: 'Orchestrator' }, { id: 'impl', harness: 'claude', cwd: '/repo', run: { runId: 'i2', chatId: 'impl' } }, reviewer],
+    const chats = { list: () => [{ id: 'r', harness: 'claude', isOrchestrator: true, title: 'Orchestrator' }, { id: 'impl', harness: 'codex', cwd: '/repo', run: { runId: 'i2', chatId: 'impl' } }, reviewer],
       create: async (req: Record<string, unknown>) => { made.push(req); return { id: 'n1', title: req.title }; }, assignTask } as unknown as ChatService;
     const brain = { ...ROUTED, settings: () => ({ engineOn: { claude: true }, engines: { claude: true }, orchestratorChats: { harness: 'claude' } }), info: () => ({ brainRoot: 'C:/brain' }) } as unknown as BrainService;
     const all = appControlTools({ chats, browser: {} as BrowserService, brain, window: () => null, emitUi: () => {}, version: '0', agents: () => catalog.list(), resolveRole: req => catalog.resolve(req),

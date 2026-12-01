@@ -107,7 +107,27 @@ export function authorOfReview(reviewOf: string | undefined, runs: readonly Agen
   const run = runs.find(r => r.runId === reviewOf) ?? chats.find(c => c.run?.runId === reviewOf)?.run;
   if (!run) return null;
   const chat = chats.find(c => c.id === run.chatId);
-  const engine = (chat?.harness ?? chat?.agent?.engine ?? '') as Harness;
+  const engine = (chat?.harness ?? chat?.agent?.engine ?? run.engine ?? '') as Harness;
   const model = run.model ?? chat?.model ?? chat?.agent?.model ?? null;
   return engine || model ? { engine, model } : null;
+}
+
+/** Work-tree excluded engines and review author-family constraint for a chat (shared by credit-wait and engine-now). */
+export function chatRoutingConstraints(
+  c: ChatSummary,
+  chatOf: (id: string) => ChatSummary | undefined,
+  reviewAuthor?: (reviewOf: string) => ReviewAuthor | null,
+): { exclude: Harness[]; excludeAuthor?: ReviewAuthor; blocked?: true } {
+  const exclude: Harness[] = [];
+  const seen = new Set<string>();
+  for (let x: ChatSummary | undefined = c; x && !seen.has(x.id); x = x.parentId ? chatOf(x.parentId) : undefined) {
+    seen.add(x.id);
+    for (const e of x.routing?.exclude ?? []) if (!exclude.includes(e)) exclude.push(e);
+  }
+  if (c.run?.reviewOf && reviewAuthor) {
+    const author = reviewAuthor(c.run.reviewOf);
+    if (!author) return { exclude, blocked: true };
+    return { exclude, excludeAuthor: author };
+  }
+  return { exclude };
 }

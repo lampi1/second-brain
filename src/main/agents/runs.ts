@@ -164,6 +164,7 @@ export function readRun(v: unknown): AgentRun | null {
     || !count(r.version) || typeof r.goal !== 'string' || r.goal.length > GOAL_MAX || !STARTED_BY.includes(r.startedBy as AgentRun['startedBy']) || !time(r.startedAt)) return null;
   for (const k of ['parentRunId', 'reviewOf', 'reworkOf', 'continuedFrom'] as const) if (r[k] !== undefined && !(typeof r[k] === 'string' && RUN_ID.test(r[k]))) return null;
   if (r.tier !== undefined && !MODEL_TIERS.includes(r.tier as ModelTier) || r.model !== undefined && r.model !== null && !str(r.model, 120)) return null;
+  if (r.engine !== undefined && (!str(r.engine, 60) || !/^[a-z][a-z0-9_-]*$/.test(r.engine))) return null;
   if ((r.endedAt === undefined) !== (r.endReason === undefined) || (r.endedAt !== undefined && !time(r.endedAt)) || (r.endReason !== undefined && !ENDS.includes(r.endReason as AgentRunEnd))) return null;
   const outcome = r.outcome === undefined ? undefined : readOutcome(r.outcome);
   if (r.source !== undefined && r.source !== 'chat' && r.source !== 'oneshot') return null;
@@ -214,7 +215,7 @@ export function readRun(v: unknown): AgentRun | null {
     ...(r.taskContract && typeof r.taskContract === 'object' && typeof (r.taskContract as { goal?: unknown }).goal === 'string' && Array.isArray((r.taskContract as { doneWhen?: unknown }).doneWhen) && (r.taskContract as { doneWhen: unknown[] }).doneWhen.every(x => typeof x === 'string') ? { taskContract: r.taskContract as AgentRun['taskContract'] } : {}),
     runId: r.runId, chatId: r.chatId, agentId: r.agentId, version: r.version, goal: r.goal, startedBy: r.startedBy as AgentRun['startedBy'], startedAt: r.startedAt,
     ...(r.parentRunId ? { parentRunId: r.parentRunId as string } : {}),
-    ...(r.tier ? { tier: r.tier as ModelTier } : {}), ...(r.model !== undefined ? { model: r.model as string | null } : {}),
+    ...(r.tier ? { tier: r.tier as ModelTier } : {}), ...(r.engine ? { engine: r.engine as AgentRun['engine'] } : {}), ...(r.model !== undefined ? { model: r.model as string | null } : {}),
     ...(readRunPreset(r.presetChoice) ? { presetChoice: readRunPreset(r.presetChoice)! } : {}),
     ...(r.reviewOf ? { reviewOf: r.reviewOf as string } : {}), ...(r.reworkOf ? { reworkOf: r.reworkOf as string } : {}),
     ...(r.continuedFrom ? { continuedFrom: r.continuedFrom as string } : {}),
@@ -277,7 +278,7 @@ export function addTurn(run: AgentRun, usd: number | null, tokens: AgentRunToken
 /** Links a new run may carry: the delegating chat's run (agent_delegate), the run an independent review (a Sentinel) reviews, the run it reworks;
  *  each must name a run the store knows. */
 export interface RunLinks { parentRunId?: string; reviewOf?: string; reworkOf?: string }
-export interface RunStart extends RunLinks { chatId: string; agentId: string; version: number; goal: string; startedBy: AgentRun['startedBy']; requestOrigin?: AgentRun['requestOrigin']; startedAt: number; costKnown: boolean; tags?: AgentRunTags; tier?: ModelTier; model?: string | null; /** the preset it runs on and why (ADR 0336) */ presetChoice?: RunPresetChoice }
+export interface RunStart extends RunLinks { chatId: string; agentId: string; version: number; goal: string; startedBy: AgentRun['startedBy']; requestOrigin?: AgentRun['requestOrigin']; startedAt: number; costKnown: boolean; tags?: AgentRunTags; tier?: ModelTier; engine?: AgentRun['engine']; model?: string | null; /** the preset it runs on and why (ADR 0336) */ presetChoice?: RunPresetChoice }
 
 const sample = (v: unknown): boolean => { const s = v as { n?: unknown; values?: unknown; sum?: unknown } | null; return !!s && count(s.n) && Array.isArray(s.values) && s.values.length <= SAMPLE_MAX && s.values.length <= s.n && s.values.every(time)
   && (s.sum === undefined || typeof s.sum === 'number' && Number.isFinite(s.sum) && s.sum >= 0); };
@@ -606,7 +607,7 @@ export class AgentRunStore {
       runId: newRunId(), chatId: s.chatId, agentId: s.agentId, version: s.version, goal: goalText(s.goal).slice(0, GOAL_MAX), startedBy: s.startedBy, startedAt: s.startedAt,
       requestOrigin: s.requestOrigin ?? (s.startedBy === 'user' ? 'user' : s.startedBy === 'app' ? 'app' : 'agent'),
       ...(s.parentRunId ? { parentRunId: s.parentRunId } : {}),
-      ...(s.tier ? { tier: s.tier } : {}), ...(s.model !== undefined ? { model: s.model } : {}), ...(s.presetChoice ? { presetChoice: { ...s.presetChoice } } : {}),
+      ...(s.tier ? { tier: s.tier } : {}), ...(s.engine ? { engine: s.engine } : {}), ...(s.model !== undefined ? { model: s.model } : {}), ...(s.presetChoice ? { presetChoice: { ...s.presetChoice } } : {}),
       ...(s.reviewOf ? { reviewOf: s.reviewOf } : {}), ...(s.reworkOf ? { reworkOf: s.reworkOf } : {}),
       counters: { questions: 0, permissions: 0, commands: 0, reopened: 0, contextPeak: null },
       costUsd: s.costKnown ? 0 : null, turns: 0, tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },

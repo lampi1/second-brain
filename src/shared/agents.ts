@@ -317,8 +317,8 @@ export interface AgentRun {
   runId: string; chatId: string; agentId: string;
   version: number;
   goal: string; startedBy: 'user' | 'orchestrator' | 'parent' | 'app'; startedAt: number;
-  /** the model tier and the model the run started on (role × skills × tier is the loop's unit of comparison) */
-  tier?: ModelTier; model?: string | null;
+  /** the model tier, engine and model the run started on (role × skills × tier is the loop's unit of comparison) */
+  tier?: ModelTier; engine?: Harness; model?: string | null;
   /** the preset the run started on and what chose it (ADR 0336): with model, costUsd, outcome and the reviewOf / reworkOf
    *  links, the per-run record the cost report reads; absent on runs before presets and on chats without a delegation */
   presetChoice?: RunPresetChoice;

@@ -120,7 +120,7 @@ export abstract class ManagerPersistence extends ManagerCore {
   protected startRun(r: Rec, s: Omit<Parameters<AgentRunStore['start']>[0], 'chatId' | 'startedAt'>): void {
     if (this.runs.problem) return;
     try {
-      r.s.run = this.runs.start({ ...s, chatId: r.s.id, startedAt: r.createdAt }, !this.deferWrites());
+      r.s.run = this.runs.start({ ...s, chatId: r.s.id, engine: r.s.harness, startedAt: r.createdAt }, !this.deferWrites());
       const brainRoot = this.opts.brainRoot?.();
       if (brainRoot) r.s.run.scope = { brainRoot: path.resolve(brainRoot), projectRoot: path.resolve(r.s.cwd) };
       r.s.run.taskId = r.s.run.runId; r.s.run.taskVersion = 1;

@@ -559,7 +559,10 @@ export abstract class ManagerWork extends ManagerLifecycle {
   abstract set(chatId: string, patch: { model?: string; effort?: Effort | null }): Promise<ChatSummary>;
 
   /** The engine the chat's role starts on now when it is another one than the chat's (ADR 0361); null = the same. */
-  engineNow(chatId: string): ReturnType<NonNullable<ChatManagerOptions['engineNow']>> { return this.opts.engineNow?.({ ...this.need(chatId).s }) ?? null; }
+  engineNow(chatId: string, reviewOf?: string): ReturnType<NonNullable<ChatManagerOptions['engineNow']>> {
+    const s = this.need(chatId).s;
+    return this.opts.engineNow?.(reviewOf && s.run ? { ...s, run: { ...s.run, reviewOf } } : { ...s }) ?? null;
+  }
 
   /** A task for this chat in another folder (ADR 0362) or on another engine (ADR 0361): a chat never changes either, so the
    *  task starts in a linked chat that inherits its context (the hand-off), its role, permissions, parent, plan step and
@@ -726,9 +729,9 @@ export abstract class ManagerWork extends ManagerLifecycle {
     const next = this.runs.start({ chatId: r.s.id, agentId: previous.agentId, version: previous.version,
       goal: prompt, startedBy: previous.startedBy, startedAt: at, costKnown: previous.costUsd !== null,
       requestOrigin: mode === 'new-task' ? (options.source?.kind === 'chat' ? 'agent' : options.source?.kind === 'app' ? 'app' : 'user') : previous.requestOrigin ?? 'app',
-      tags: previous.tags ? { ...previous.tags, skills: [] } : undefined, tier: previous.tier,
+      tags: previous.tags ? { ...previous.tags, skills: [] } : undefined, tier: previous.tier, engine: r.s.harness,
       // the preset this task asked for (ADR 0336, agent_assign_task), else the one the chat already runs on
-      model: options.preset ? options.preset.model : previous.model,
+      model: options.preset ? options.preset.model : r.s.model ?? previous.model,
       ...(options.preset ? { presetChoice: options.preset.choice } : previous.presetChoice ? { presetChoice: previous.presetChoice } : {}),
       ...(r.s.parentId && this.chats.get(r.s.parentId)?.s.run ? { parentRunId: this.chats.get(r.s.parentId)!.s.run!.runId } : {}),
       ...(mode === 'rework' ? { reworkOf: previous.runId } : {}),

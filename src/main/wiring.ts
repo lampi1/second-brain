@@ -38,7 +38,7 @@ import { delegationTools } from './agents/delegation';
 import { limitSignal } from './agents/credits';
 import { creditLive } from './agents/credit-live';
 import { inheritUserModel, routingFor } from './agents/catalog';
-import { authorOfReview } from './agents/one-review';
+import { authorOfReview, type ReviewAuthor } from './agents/one-review';
 import { creditWaitWatch } from './agents/credit-wait';
 import { EngineHealth } from './agents/engine-health';
 import { engineNowOf, startElsewhere } from './agents/engine-now';
@@ -265,7 +265,7 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
     engineBlock: engine => openRefusal(brain.settings(), engine),
   });
   const reviewAuthor = (reviewOf: string) => authorOfReview(reviewOf, manager.runs.list(), manager.list());
-  const engineNowDeps = { cardNow: agents.cardNow.bind(agents), ordered: (role: string) => agents.followsOrder(role), reviewAuthor };
+  const engineNowDeps = { cardNow: agents.cardNow.bind(agents), ordered: (role: string) => agents.followsOrder(role), chatOf: (id: string) => manager.list().find(x => x.id === id), reviewAuthor };
   const engineNow = (c: ChatSummary) => engineNowOf(c, engineNowDeps);
   /** A role's start, with the user told when no engine of its level can start or every one is spent (ADR 0361): never a
    *  silent refusal, nor a silent start on a spent plan. The same notice is shown once per quarter of an hour. */
@@ -402,7 +402,12 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
       const treePick = tree && !req.userModel && !req.taskRouting && req.roleId ? tree.picks[req.roleId] : undefined;
       if (treePick) req = { ...req, userModel: treePick };
       if (!req.taskRouting) req = inheritUserModel(req, manager.list(), (roleId, m) => agents.namesModel(roleId, m));
-      const excludeAuthor = req.reviewOf && !req.allowSameFamily ? reviewAuthor(req.reviewOf) ?? undefined : undefined;
+      let excludeAuthor: ReviewAuthor | undefined;
+      if (req.reviewOf && !req.allowSameFamily) {
+        const author = reviewAuthor(req.reviewOf);
+        if (!author) throw new NoEngine(`Impossibile verificare il modello dell'autore di ${req.reviewOf}: avvio della review bloccato.`);
+        excludeAuthor = author;
+      }
       // only a pick named at the root is the user's explicit one: children inheriting it never skip a pause (ADR 0359)
       const resolved = resolveStart(req, { claim: true, ...(tree?.exclude.length ? { exclude: tree.exclude } : {}), ...(treePick ? { freePick: true } : {}), ...(req.parentId ? { inherited: true } : {}), ...(excludeAuthor ? { excludeAuthor } : {}) });
       const roleId = req.orchestrator ? 'orchestrator' : req.roleId;
