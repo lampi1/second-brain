@@ -1,7 +1,7 @@
 // Unit tests for shared/model-family: canonical family classification across engines, wrapper prefixes,
 // null/empty model defaults, cross-engine same-family matching, unknown fallbacks, and display labels.
 import { describe, expect, it } from 'vitest';
-import { familyLabel, modelFamily, sameModelFamily } from '../../../src/shared/model-family';
+import { familyLabel, modelFamily, reviewFamilyBlocked, sameModelFamily, strictModelFamily } from '../../../src/shared/model-family';
 
 describe('modelFamily', () => {
   it('classifies anthropic models across engines and tokens', () => {
@@ -103,5 +103,30 @@ describe('familyLabel', () => {
     expect(familyLabel('cohere')).toBe('Cohere');
     expect(familyLabel(null, 'opencode')).toBe('opencode');
     expect(familyLabel(undefined)).toBe('sconosciuta');
+  });
+});
+
+describe('strictModelFamily and reviewFamilyBlocked', () => {
+  it('accepts only known provider prefixes, tokens, and strictly single-family engines (claude, codex)', () => {
+    expect(strictModelFamily('claude', null)).toBe('anthropic');
+    expect(strictModelFamily('codex', '')).toBe('openai');
+    expect(strictModelFamily('antigravity', null)).toBeNull();
+    expect(strictModelFamily('antigravity', 'gemini-2.5-pro')).toBe('google');
+    expect(strictModelFamily('opencode', 'openrouter/anthropic/claude-3.5-sonnet')).toBe('anthropic');
+    expect(strictModelFamily('opencode', 'gateway/custom-model')).toBeNull();
+    expect(strictModelFamily('opencode', 'openrouter/cohere/command-a')).toBeNull();
+    // display modelFamily keeps loose prefix fallback
+    expect(modelFamily('opencode', 'gateway/custom-model')).toBe('gateway');
+  });
+
+  it('blocks review whenever either author or reviewer has an unknown strict family or both match', () => {
+    const claude = { engine: 'claude' as const, model: 'claude-sonnet-4-6' };
+    const codex = { engine: 'codex' as const, model: 'gpt-5.4' };
+    const gateway = { engine: 'opencode' as const, model: 'gateway/custom-model' };
+    expect(reviewFamilyBlocked(codex, claude)).toBe(false);
+    expect(reviewFamilyBlocked(claude, claude)).toBe(true);
+    expect(reviewFamilyBlocked(gateway, claude)).toBe(true);
+    expect(reviewFamilyBlocked(codex, gateway)).toBe(true);
+    expect(reviewFamilyBlocked({ engine: 'antigravity', model: null }, claude)).toBe(true);
   });
 });

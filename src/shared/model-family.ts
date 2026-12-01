@@ -37,6 +37,12 @@ const SINGLE_FAMILY_ENGINES: Record<string, string> = {
   antigravity: 'google',
 };
 
+/** Strictly single-family engines (never host models of another family when model is omitted). */
+const STRICT_SINGLE_FAMILY_ENGINES: Record<string, string> = {
+  claude: 'anthropic',
+  codex: 'openai',
+};
+
 const FAMILY_LABELS: Record<string, string> = {
   anthropic: 'Claude',
   openai: 'OpenAI',
@@ -66,7 +72,39 @@ function stripWrappers(raw: string): string {
   return s;
 }
 
-/** Canonical model family (e.g. 'anthropic', 'openai', 'google') for an engine + model pair, or null if unknown. */
+/** Strict canonical model family for cross-family review enforcement: recognizes only known PROVIDER_PREFIXES,
+ *  TOKEN_TO_FAMILY tokens, and strictly single-family engines (claude, codex). Unknown provider prefixes
+ *  (e.g. 'gateway/custom-model') and multi-family engines without an explicit model return null (fail closed). */
+export function strictModelFamily(engine: Harness, model: string | null | undefined): string | null {
+  const raw = (model ?? '').trim().toLowerCase();
+  if (!raw) return STRICT_SINGLE_FAMILY_ENGINES[engine.trim().toLowerCase()] ?? null;
+
+  const inner = stripWrappers(raw);
+  for (const [prefix, family] of PROVIDER_PREFIXES) {
+    if (inner.startsWith(prefix)) return family;
+  }
+
+  const tokens = inner.split(/[-_./\s]+/).filter(Boolean);
+  for (const token of tokens) {
+    const family = TOKEN_TO_FAMILY.get(token);
+    if (family) return family;
+  }
+
+  return null;
+}
+
+/** Whether a reviewer candidate is blocked against a reviewed author under strict family enforcement:
+ *  true whenever either family cannot be strictly determined (fail closed) or both match. */
+export function reviewFamilyBlocked(
+  reviewer: { engine: Harness; model: string | null | undefined },
+  author: { engine: Harness; model: string | null | undefined },
+): boolean {
+  const rf = strictModelFamily(reviewer.engine, reviewer.model);
+  const af = strictModelFamily(author.engine, author.model);
+  return rf === null || af === null || rf === af;
+}
+
+/** Canonical model family (e.g. 'anthropic', 'openai', 'google') for display, or null if unknown. */
 export function modelFamily(engine: Harness, model: string | null | undefined): string | null {
   const raw = (model ?? '').trim().toLowerCase();
   if (!raw) return SINGLE_FAMILY_ENGINES[engine.trim().toLowerCase()] ?? null;

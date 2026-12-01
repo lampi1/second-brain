@@ -289,26 +289,29 @@ describe('Review chat reuse (app_assign_task, app_continue_chat, agent_assign_ta
     await expect(cont.run({ chatId: 'rev1' })).rejects.toThrow(/freshReview/);
   });
 
-  it('agent_assign_task checks new reviewOf author family, keeps the link, and refuses unknown author', async () => {
+  it('agent_assign_task rejects explicit reviewOf and follows only the reviewed work and its successor', async () => {
     const dir = tmpDir('sb-f1-del-reuse-');
     const cat = makeCatalog();
     const sentinel = cat.list().profiles.find(p => p.id === 'sentinel')!;
     const runs = [
       { runId: 'r_impl1', chatId: 'impl1', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 1, endedAt: 2, engine: 'codex', model: 'gpt-5.4' },
-      { runId: 'r_impl2', chatId: 'impl1', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 2, endedAt: 3, engine: 'claude', model: 'claude-sonnet-4-6' },
-      { runId: 'r_impl3', chatId: 'impl1', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 3, endedAt: 4, engine: 'codex', model: 'gpt-5.4' },
-      { runId: 'r_impl_null', chatId: 'impl1', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 4, endedAt: 5, engine: 'opencode', model: null },
+      { runId: 'r_impl2_same', chatId: 'impl2', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 2, endedAt: 3, engine: 'claude', model: 'claude-sonnet-4-6' },
+      { runId: 'r_impl2_cross', chatId: 'impl2', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 3, endedAt: 4, engine: 'codex', model: 'gpt-5.4' },
+      { runId: 'r_impl2_null', chatId: 'impl2', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 4, endedAt: 5, engine: 'opencode', model: null },
+      { runId: 'r_other', chatId: 'other1', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 5, endedAt: 6, engine: 'codex', model: 'gpt-5.4' },
       { runId: 'r_rev1', chatId: 'rev1', agentId: 'sentinel', version: sentinel.activeVersion, goal: '', startedBy: 'orchestrator', startedAt: 3, reviewOf: 'r_impl1', report: { summary: 'ok' } },
     ] as unknown as AgentRun[];
     const strat = { id: 'strat', title: 'Plan', harness: 'claude', cwd: dir, state: 'running', isOrchestrator: false,
       agent: { id: 'strategist', source: 'catalog', version: 1, revision: 1 }, run: { runId: 'r_s', chatId: 'strat' } } as unknown as ChatSummary;
-    const implChild = { id: 'impl1', parentId: 'strat', title: 'Impl', harness: 'claude', model: 'claude-sonnet-4-6', cwd: dir, state: 'idle', isOrchestrator: false, run: runs[1] } as unknown as ChatSummary;
+    const impl1 = { id: 'impl1', parentId: 'strat', title: 'Impl 1', harness: 'codex', model: 'gpt-5.4', cwd: dir, state: 'closed', isOrchestrator: false, continuedBy: { id: 'impl2', title: 'Impl 2' }, run: runs[0] } as unknown as ChatSummary;
+    const impl2 = { id: 'impl2', parentId: 'strat', title: 'Impl 2', harness: 'claude', model: 'claude-sonnet-4-6', cwd: dir, state: 'idle', isOrchestrator: false, run: runs[1] } as unknown as ChatSummary;
+    const otherChild = { id: 'other1', parentId: 'strat', title: 'Other', harness: 'codex', model: 'gpt-5.4', cwd: dir, state: 'idle', isOrchestrator: false, run: runs[4] } as unknown as ChatSummary;
     const childRev = { id: 'rev1', parentId: 'strat', title: 'Rev', harness: 'claude', model: 'claude-sonnet-4-6', cwd: dir, state: 'idle', isOrchestrator: false,
-      agent: { id: 'sentinel', source: 'catalog', version: sentinel.activeVersion, revision: sentinel.updatedAt }, run: runs[4], delegation: { role: 'sentinel', goal: 'rev', doneWhen: ['ok'], at: 1, result: { outcome: 'done' } } } as unknown as ChatSummary;
+      agent: { id: 'sentinel', source: 'catalog', version: sentinel.activeVersion, revision: sentinel.updatedAt }, run: runs[5], delegation: { role: 'sentinel', goal: 'rev', doneWhen: ['ok'], at: 1, result: { outcome: 'done' } } } as unknown as ChatSummary;
     const assignedOpts: unknown[] = [];
     const dTools = delegationTools({
       chats: {
-        list: () => [strat, implChild, childRev],
+        list: () => [strat, impl1, impl2, otherChild, childRev],
         assignTask: async (_id: string, _p: string, opts: unknown) => { assignedOpts.push(opts); },
         userEvents: () => ({ latestSeq: 0, acknowledgedSeq: 0, events: [] }),
         create: async () => childRev,
@@ -328,18 +331,111 @@ describe('Review chat reuse (app_assign_task, app_continue_chat, agent_assign_ta
     const dAssign = dTools.find(t => t.name === 'agent_assign_task')!;
     const ctx = { params: { chatId: 'strat' } } as never;
 
-    // Auto-advancing from r_impl1 (codex) to implChild's current r_impl2 (claude) refuses same-family reuse
+    // Explicit reviewOf input does not exist in schema and is rejected as unknown field
+    expect(Object.keys((dAssign.inputSchema as { properties: Record<string, unknown> }).properties)).not.toContain('reviewOf');
+    await expect(dAssign.run({ chatId: 'rev1', roleId: 'sentinel', mode: 'continue', reviewOf: 'r_other', contract: { goal: 're-review', doneWhen: ['ok'] } }, ctx)).rejects.toThrow(/unknown field reviewOf/);
+
+    // Follows impl1 -> continuedBy impl2 (r_impl2_same on claude) -> refuses same-family reuse
     await expect(dAssign.run({ chatId: 'rev1', roleId: 'sentinel', mode: 'continue', contract: { goal: 're-review', doneWhen: ['ok'] } }, ctx)).rejects.toThrow(/freshReview/);
 
-    // Explicit new reviewOf on same family also refuses
-    await expect(dAssign.run({ chatId: 'rev1', roleId: 'sentinel', mode: 'continue', reviewOf: 'r_impl2', contract: { goal: 're-review', doneWhen: ['ok'] } }, ctx)).rejects.toThrow(/freshReview/);
+    // When successor's latest run has unknown author (model === null) -> refuses reuse
+    impl2.run = runs[3];
+    await expect(dAssign.run({ chatId: 'rev1', roleId: 'sentinel', mode: 'continue', contract: { goal: 're-review', doneWhen: ['ok'] } }, ctx)).rejects.toThrow(/cannot verify the author model.*freshReview/);
 
-    // Unknown author (historic model === null) refuses reuse and directs to freshReview
-    await expect(dAssign.run({ chatId: 'rev1', roleId: 'sentinel', mode: 'continue', reviewOf: 'r_impl_null', contract: { goal: 're-review', doneWhen: ['ok'] } }, ctx)).rejects.toThrow(/cannot verify the author model.*freshReview/);
+    // When successor's latest run is cross-family (r_impl2_cross on codex) -> succeeds and keeps successor's reviewOf link
+    impl2.run = runs[2];
+    await dAssign.run({ chatId: 'rev1', roleId: 'sentinel', mode: 'continue', contract: { goal: 're-review', doneWhen: ['ok'] } }, ctx);
+    expect(assignedOpts.at(-1)).toMatchObject({ reviewOf: 'r_impl2_cross' });
+  });
+});
 
-    // Explicit cross-family new reviewOf succeeds AND preserves the new reviewOf link in options
-    await dAssign.run({ chatId: 'rev1', roleId: 'sentinel', mode: 'continue', reviewOf: 'r_impl3', contract: { goal: 're-review', doneWhen: ['ok'] } }, ctx);
-    expect(assignedOpts.at(-1)).toMatchObject({ reviewOf: 'r_impl3' });
+describe('Strict model-family enforcement for unknown provider prefixes (gateway/custom-model)', () => {
+  it('refuses gateway/custom-model as author or reviewer across authorOfReview, catalog, appctl, and delegation', async () => {
+    const dir = tmpDir('sb-strict-gateway-');
+    const cat = makeCatalog({
+      models: [
+        engine('claude', ['claude-sonnet-4-6']),
+        engine('opencode', ['gateway/custom-model']),
+      ],
+    });
+    setLevels(cat, 'sentinel', [
+      { engine: 'claude', model: 'claude-sonnet-4-6' },
+      { engine: 'opencode', model: 'gateway/custom-model' },
+    ]);
+    const sentinel = cat.list().profiles.find(p => p.id === 'sentinel')!;
+
+    // 1. authorOfReview returns null for gateway/custom-model
+    const gwAuthorRun = { runId: 'r_gw', chatId: 'impl_gw', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 1, engine: 'opencode', model: 'gateway/custom-model' } as unknown as AgentRun;
+    const claudeAuthorRun = { runId: 'r_cl', chatId: 'impl_cl', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 1, engine: 'claude', model: 'claude-sonnet-4-6' } as unknown as AgentRun;
+    const gwChat = { id: 'impl_gw', parentId: 'strat', title: 'Impl GW', harness: 'opencode', model: 'gateway/custom-model', cwd: dir, state: 'idle', isOrchestrator: false, run: gwAuthorRun } as unknown as ChatSummary;
+    const clChat = { id: 'impl_cl', parentId: 'strat', title: 'Impl CL', harness: 'claude', model: 'claude-sonnet-4-6', cwd: dir, state: 'idle', isOrchestrator: false, run: claudeAuthorRun } as unknown as ChatSummary;
+    expect(authorOfReview('r_gw', [gwAuthorRun], [gwChat])).toBeNull();
+
+    // 2. catalog.resolve refuses gateway/custom-model as the only non-author candidate
+    expect(() => cat.resolve(
+      { harness: 'claude', cwd: dir, roleId: 'sentinel' } as NewChat,
+      { excludeAuthor: { engine: 'claude', model: 'claude-sonnet-4-6' } },
+    )).toThrowError(NoEngine);
+
+    // 3. app_assign_task and app_continue_chat refuse gateway/custom-model as author OR as reviewer
+    const revGwRun = { runId: 'r_rev_gw', chatId: 'rev_gw', agentId: 'sentinel', version: sentinel.activeVersion, goal: '', startedBy: 'orchestrator', startedAt: 2, reviewOf: 'r_cl', report: { summary: 'ok' } } as unknown as AgentRun;
+    const revGwChat = { id: 'rev_gw', title: 'Rev GW', harness: 'opencode', model: 'gateway/custom-model', cwd: dir, state: 'idle', isOrchestrator: false,
+      agent: { id: 'sentinel', source: 'catalog', version: sentinel.activeVersion, revision: sentinel.updatedAt }, run: revGwRun } as unknown as ChatSummary;
+    const revClChat = { id: 'rev_cl', title: 'Rev CL', harness: 'claude', model: 'claude-sonnet-4-6', cwd: dir, state: 'idle', isOrchestrator: false,
+      agent: { id: 'sentinel', source: 'catalog', version: sentinel.activeVersion, revision: sentinel.updatedAt }, run: { ...revGwRun, runId: 'r_rev_cl', chatId: 'rev_cl', reviewOf: 'r_gw' } } as unknown as ChatSummary;
+    const orcChat = { id: 'orc', title: 'Orchestrator', harness: 'claude', cwd: dir, state: 'idle', isOrchestrator: true } as unknown as ChatSummary;
+    const allRuns = [gwAuthorRun, claudeAuthorRun, revGwRun, revClChat.run as AgentRun];
+    const brain = {
+      info: () => ({ brainRoot: dir }),
+      settings: () => ({ engineOn: { claude: true, opencode: true }, engines: { claude: true, opencode: true }, orchestratorChats: { harness: 'claude', models: {}, effort: null } }),
+      route: (req: RouteRequest) => routeChat(req, null, null, 7),
+    } as unknown as BrainService;
+    const appTools = appControlTools({
+      chats: {
+        list: () => [orcChat, gwChat, clChat, revGwChat, revClChat],
+        create: async () => revGwChat,
+        assignTask: async () => {},
+        continueChat: async () => revGwChat,
+      } as unknown as ChatService,
+      browser: {} as BrowserService, brain, window: () => null, emitUi: () => {}, version: '0',
+      agents: () => cat.list(), resolveRole: (req, o) => cat.resolve(req, o),
+      runFeedback: { runList: () => allRuns } as never,
+    }, 'orc');
+    // gateway/custom-model as author -> app_create_chat and app_assign_task refuse
+    await expect(appTools.find(t => t.name === 'app_create_chat')!.run({ title: 'Rev · gw', roleId: 'sentinel', prompt: 'rev', reviewOf: 'r_gw', freshReview: true })).rejects.toThrow(/Cannot verify the author model/);
+    await expect(appTools.find(t => t.name === 'app_assign_task')!.run({ chatId: 'rev_cl', roleId: 'sentinel', cwd: dir, mode: 'continue', prompt: 're-rev', reviewOf: 'r_gw' })).rejects.toThrow(/freshReview/);
+    // gateway/custom-model as reviewer -> app_assign_task and app_continue_chat refuse
+    await expect(appTools.find(t => t.name === 'app_assign_task')!.run({ chatId: 'rev_gw', roleId: 'sentinel', cwd: dir, mode: 'continue', prompt: 're-rev', reviewOf: 'r_cl' })).rejects.toThrow(/freshReview/);
+    await expect(appTools.find(t => t.name === 'app_continue_chat')!.run({ chatId: 'rev_gw' })).rejects.toThrow(/freshReview/);
+
+    // 4. agent_assign_task and agent_delegate refuse gateway/custom-model as reviewer or author
+    const strat = { id: 'strat', title: 'Plan', harness: 'claude', cwd: dir, state: 'running', isOrchestrator: false,
+      agent: { id: 'strategist', source: 'catalog', version: 1, revision: 1 }, run: { runId: 'r_s', chatId: 'strat' } } as unknown as ChatSummary;
+    const childRevGw = { ...revGwChat, parentId: 'strat', delegation: { role: 'sentinel', goal: 'rev', doneWhen: ['ok'], at: 1 } } as unknown as ChatSummary;
+    const dTools = delegationTools({
+      chats: {
+        list: () => [strat, gwChat, clChat, childRevGw],
+        assignTask: async () => {},
+        userEvents: () => ({ latestSeq: 0, acknowledgedSeq: 0, events: [] }),
+        create: async () => childRevGw,
+        agentPolicy: () => null,
+        reportDelegation: () => ({ parentId: 'strat', delivered: true }),
+        limitNotice: () => {},
+        send: async () => {},
+        ladderAsk: () => ({ asked: 'q1' }),
+        ladderReply: async () => ({ answered: 'q1', askUser: false }),
+      },
+      roles: () => cat.list(),
+      settings: () => DELEGATION_DEFAULTS,
+      engineRefusal: () => null,
+      label: 'Delegated',
+      runs: () => allRuns,
+    });
+    const ctx = { params: { chatId: 'strat' } } as never;
+    await expect(dTools.find(t => t.name === 'agent_assign_task')!.run({ chatId: 'rev_gw', roleId: 'sentinel', mode: 'continue', contract: { goal: 're-rev', doneWhen: ['ok'] } }, ctx)).rejects.toThrow(/freshReview/);
+    await expect(dTools.find(t => t.name === 'agent_delegate')!.run({
+      tasks: [{ role: 'sentinel', title: 'Rev · gw routing', contract: { goal: 'rev', doneWhen: ['ok'] }, reviewOf: 'r_cl', freshReview: true, routing: { engine: 'opencode', model: 'gateway/custom-model' } }],
+    }, ctx)).rejects.toThrow(/unverified model family/);
   });
 });
 

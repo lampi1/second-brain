@@ -69,7 +69,7 @@ import { agentLearnTool, lessonReviewTool, type AgentPackLearning } from '../age
 import type { McpTool } from '../mcp/server';
 import { ToolRefusal } from '../mcp/refusal';
 import { authorOfReview, DELTA_REVIEW, hasReported, nextReviewOf, REVIEW_ROLES, reviewsSameWork, rootReviewer, type ReviewAuthor, type ReviewWorld } from '../agents/one-review';
-import { familyLabel, modelFamily, sameModelFamily } from '../../shared/model-family';
+import { familyLabel, reviewFamilyBlocked, strictModelFamily } from '../../shared/model-family';
 import type { BrainScripts } from '../brain/scripts';
 import type { BrainChangelog } from '../brain/changelog';
 import { scriptWriteTools } from '../brain/scripts-tools';
@@ -750,8 +750,8 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
           const author = authorOfReview(reviewOf, world.runs, world.chats);
           if (!author) throw new ToolRefusal(`Cannot verify the author model of ${reviewOf}: open a fresh review chat with app_create_chat (reviewOf, freshReview true).`);
           const reviewer = { engine: on?.harness ?? target.harness, model: on ? on.model : target.model };
-          if (!modelFamily(reviewer.engine, reviewer.model) || sameModelFamily(reviewer, author)) {
-            const fam = familyLabel(modelFamily(author.engine, author.model), author.engine);
+          if (reviewFamilyBlocked(reviewer, author)) {
+            const fam = familyLabel(strictModelFamily(author.engine, author.model), author.engine);
             throw new ToolRefusal(`Cross-family review required: this review chat runs on the same or unverified model family as the author (${fam}). Open a fresh review chat on another family with app_create_chat (reviewOf: "${reviewOf}", freshReview: true).`);
           }
         }
@@ -850,8 +850,8 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
           const author = authorOfReview(target.run.reviewOf, d.runFeedback?.runList() ?? [], d.chats.list());
           if (!author) throw new ToolRefusal(`Cannot verify the author model of ${target.run.reviewOf}: open a fresh review chat with app_create_chat (reviewOf, freshReview true).`);
           const reviewer = { engine: on?.harness ?? target.harness, model: on ? on.model : target.model };
-          if (!modelFamily(reviewer.engine, reviewer.model) || sameModelFamily(reviewer, author)) {
-            const fam = familyLabel(modelFamily(author.engine, author.model), author.engine);
+          if (reviewFamilyBlocked(reviewer, author)) {
+            const fam = familyLabel(strictModelFamily(author.engine, author.model), author.engine);
             throw new ToolRefusal(`Cross-family review required: this review chat would continue on the same or unverified model family as the author (${fam}). Open a fresh review chat on another family with app_create_chat (reviewOf: "${target.run.reviewOf}", freshReview: true).`);
           }
         }

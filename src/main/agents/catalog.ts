@@ -9,7 +9,7 @@ import type { AgentContextSnapshot } from '../../shared/agent-context';
 import path from 'node:path';
 import { checkedKnowhow, checkedPackIdentity, packName } from '../../shared/agent-pack';
 import type { Effort, Harness, NewChat, TaskRouting, UserModelPick, WorkRouting } from '../../shared/contract';
-import { familyLabel, modelFamily, sameModelFamily } from '../../shared/model-family';
+import { familyLabel, reviewFamilyBlocked, strictModelFamily } from '../../shared/model-family';
 import type { ReviewAuthor } from './one-review';
 import { BEHAVIOUR_FIELDS, MAX_CONTEXT_RANGE, PERMISSION_CEILINGS, effortOn, type AgentAuthor, type AgentCatalog, type AgentDraft, type AgentModelChoice, type AgentOwnerSnapshot, type AgentProfile, type AgentVersion, type EngineChoice, type PermissionCeiling } from '../../shared/agents';
 import { MODEL_TIERS, ROLE_DEFAULTS, ROLE_IDS, currentLaunches, currentRoleId, isDelegatorRole, isRetiredRoleId, isRoleId, isWorkRole, roleName, rolePreamble, tierRank, type ModelTier, type RoleId } from '../../shared/roles';
@@ -649,7 +649,7 @@ export class AgentCatalogService {
     // the model of the level (ADR 0347): the first whose engine is on and whose plan has room, in the user's order
     const got = this.pickIn(p, candidates, user || routed || o.holdLevel ? undefined : req.delegator, o.asker, o.skip, { ...(o.exclude?.length ? { exclude: o.exclude } : {}), ...(excludeAuthor ? { excludeAuthor } : {}), ignoreError: !!user && !o.inherited });
     if (excludeAuthor && (!got || got.allOut)) {
-      const fam = familyLabel(modelFamily(excludeAuthor.engine, excludeAuthor.model), excludeAuthor.engine);
+      const fam = familyLabel(strictModelFamily(excludeAuthor.engine, excludeAuthor.model), excludeAuthor.engine);
       throw new NoEngine(!got ? `Nessun motore di un'altra famiglia disponibile per ${p.name} (esclusa la famiglia ${fam} dell’autore): chiedi all’utente di accendere o abilitare un motore di un'altra famiglia.` : `Tutti i motori delle altre famiglie per ${p.name} sono al limite (esclusa la famiglia ${fam} dell’autore): chiedi all’utente se attendere il rinnovo o abilitare un altro motore.`);
     }
     if (!got) throw new NoEngine(user ? `${user.model} non può partire: ${this.unusable(candidates[0]!, o.exclude) ?? 'motore non pronto'}.` : this.noStart(p, choice.preset, candidates, o.exclude));
@@ -702,7 +702,7 @@ export class AgentCatalogService {
   /** Why a model of a level may not start now; null = it may. */
   private unusable(x: LevelModel, exclude?: readonly Harness[], excludeAuthor?: ReviewAuthor): string | null {
     if (exclude?.includes(x.engine)) return `${x.engine} è escluso dall’utente per questo lavoro`;
-    if (excludeAuthor && sameModelFamily(x, excludeAuthor)) return `stessa famiglia dell’autore (${familyLabel(modelFamily(excludeAuthor.engine, excludeAuthor.model), excludeAuthor.engine)})`;
+    if (excludeAuthor && reviewFamilyBlocked(x, excludeAuthor)) return `stessa famiglia dell’autore (${strictModelFamily(x.engine, x.model) ? familyLabel(strictModelFamily(excludeAuthor.engine, excludeAuthor.model), excludeAuthor.engine) : 'famiglia non verificabile'})`;
     const e = this.d.models().find(m => m.engine === x.engine);
     if (!e) return 'non disponibile';
     // not installed or not logged in: not connected (the engine's own switch is off too then, engines/policy.ts engineOn)
