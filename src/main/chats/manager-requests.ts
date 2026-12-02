@@ -23,7 +23,7 @@ import { askingPlan, PLAN_APPROVED, type IntakeSource, type PlanIntake } from '.
 import type { SubmissionReceipt, Rec } from './manager-types';
 import { isNativeQuestion, yesNoOf } from '../../shared/yes-no';
 import { answerableInWords, sameWords, wordsAnswer } from '../../shared/answer-in-words';
-import { askedText, asksToExplain, ownCopyNote, reaskNote, sameAsk, typedWords, withWordsNote, EXPLAINED } from '../../shared/ask-once';
+import { askedText, asksToExplain, ownCopyNote, reaskNote, sameAsk, sameWorkerAsk, typedWords, withWordsNote, EXPLAINED } from '../../shared/ask-once';
 import { sysItem } from './manager-helpers';
 import { phoneTime } from './phone-reply';
 import { ManagerCheckpoints } from './manager-checkpoints';
@@ -144,7 +144,7 @@ export abstract class ManagerRequests extends ManagerCheckpoints {
       if (own && this.ownCopyAnswered(r, req, own.r, own.id, said)) return true;
       for (const other of this.chats.values()) {
         if (other === r || other.s.closedAt || other.s.isOrchestrator) continue;
-        const open = [...other.pending.values()].find(p => !p.ladder && isNativeQuestion(p) && sameAsk(askedText(p), asked));
+        const open = [...other.pending.values()].find(p => !p.ladder && isNativeQuestion(p) && sameWorkerAsk(askedText(p), asked, other.s.title));
         if (open) return this.ownCopyAnswered(r, req, other, open.id, said);
       }
     }

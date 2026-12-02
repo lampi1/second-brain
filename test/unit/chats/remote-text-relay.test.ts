@@ -131,4 +131,36 @@ describe('plain-text Remote Control relay (no duplicate PC card)', () => {
     expect(await s.relay.userSaid(s.orch.id, 'sì', 'remote')).toBe(false);
     expect(s.answers.get(s.work.id)).toHaveLength(1);
   });
+
+  it('switch guard: after A closes on PC and the sweep arms B, a late phone «sì» is refused and B stays open until shown again', async () => {
+    const s = await setup();
+    const workB = await s.manager.create({ harness: 'claude', cwd: tmp(), title: 'Dev · Release' });
+    const qA = 'Pulisco la cache locale?';
+    const qB = 'Lancio il tag della release?';
+
+    // Worker A asks first (pushed to phone), Worker B asks right after (waits behind A)
+    s.sinks.get(s.work.id)!.pending(yesNoReq('a1', qA));
+    s.sinks.get(workB.id)!.pending(yesNoReq('b1', qB));
+    expect(s.toldToOrch).toHaveLength(1);
+    expect(s.toldToOrch[0]).toContain('Stratega · Auth');
+
+    // User answers A on PC; next sweep automatically arms B
+    await s.manager.answer(s.work.id, 'a1', { kind: 'question', answers: { [qA]: 'Sì (consigliato)' } }, 'pc');
+    expect(s.push.retry()).toBe(1);
+    expect(s.toldToOrch).toHaveLength(2);
+    expect(s.toldToOrch[1]).toContain('Dev · Release');
+
+    // Late «sì» from phone (intended for A) is refused and NEVER delivered to B
+    expect(await s.relay.userSaid(s.orch.id, 'sì', 'remote')).toBe(false);
+    expect(s.answers.get(workB.id)).toEqual([]);
+    expect(s.manager.pending().map(p => `${p.chatId}/${p.id}`)).toEqual([`${workB.id}/b1`]);
+    expect(s.toldToOrch.at(-1)).toContain('NON è arrivata a «Dev · Release»');
+    expect(s.toldToOrch.at(-1)).toContain('Stratega · Auth');
+
+    // Orchestrator shows B again via relay_question; confirming «sì» now reaches B
+    s.relay.relay(s.orch.id, workB.id);
+    expect(await s.relay.userSaid(s.orch.id, 'sì', 'remote')).toBe(true);
+    expect(s.answers.get(workB.id)).toEqual([{ id: 'b1', answer: { kind: 'question', answers: { [qB]: 'Sì (consigliato)' } } }]);
+    expect(s.manager.pending()).toEqual([]);
+  });
 });

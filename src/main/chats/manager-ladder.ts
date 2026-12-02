@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Answer, PendingRequest, Question } from '../../shared/contract';
 import { LADDER_TOOL, isNativeQuestion } from '../../shared/yes-no';
-import { askedText, asksToExplain, sameAsk, withoutAppNote } from '../../shared/ask-once';
+import { askedText, asksToExplain, sameAsk, sameWorkerAsk, withoutAppNote } from '../../shared/ask-once';
 import { recommendedAnswers } from '../../shared/away';
 import { sameWords } from '../../shared/answer-in-words';
 import { ROLE_DEFAULTS, isWorkRole } from '../../shared/roles';
@@ -415,7 +415,7 @@ export abstract class ManagerLadder extends ManagerWork {
   /** The Orchestrator asks as its own a question a work chat has on the ladder: that question goes to the user with its
    *  own words (asked once). The id it shows under, null = none. */
   protected override ladderOwnAsk(asked: string): { r: Rec; id: string } | null {
-    const o = [...this.ladder.values()].find(x => !x.sending && !x.q.answered && (x.q.level === 'user' ? !x.q.requestId : this.chats.get(x.q.holder ?? '')?.s.isOrchestrator) && sameAsk(ladderText(x.q), asked));
+    const o = [...this.ladder.values()].find(x => !x.sending && !x.q.answered && (x.q.level === 'user' ? !x.q.requestId : this.chats.get(x.q.holder ?? '')?.s.isOrchestrator) && sameWorkerAsk(ladderText(x.q), asked, x.r.s.title));
     if (!o) return null;
     if (o.q.level !== 'user') this.up(o, 'passed', 'lo chiede all’utente');
     return o.q.answered ? null : { r: o.r, id: o.q.requestId ?? askId(o.q.id) };

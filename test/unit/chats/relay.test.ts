@@ -248,6 +248,59 @@ it('from Remote Control a command is written whole as plain text (no AskUserQues
   expect(ok.ran).toEqual(['c4:confirmed']);
 });
 
+it('switch guard: after A closes on PC and B is armed with no reply in chat, a late «sì»/«no» is refused and never lands on B', async () => {
+  const w = world([yesNo('q1', 'dev', 'Elimino i file temporanei?'), yesNo('q2', 'qa', 'Faccio push su main?')]);
+  w.r.relay('orch', 'dev');
+  // A is answered on PC (no user message in Orchestrator chat), then B is armed
+  w.pending.splice(0, 1);
+  w.r.relay('orch', 'qa');
+  // Re-arming B again before any user message must NOT clear the switch guard
+  w.r.relay('orch', 'qa');
+  expect(await w.r.userSaid('orch', 'sì', 'remote')).toBe(false);
+  expect(w.answered).toEqual([]);
+  expect(w.pending.map(p => p.id)).toEqual(['q2']);
+  expect(w.told).toEqual([expect.stringContaining('NON è arrivata a «QA»')]);
+  expect(w.told[0]).toContain('Dev · migrazione');
+  expect(w.told[0]).toContain('relay_question');
+  // Once the Orchestrator shows B again (fresh relay after refusal), the confirming «sì» lands on B
+  w.r.relay('orch', 'qa');
+  expect(await w.r.userSaid('orch', 'sì', 'remote')).toBe(true);
+  expect(w.answered).toEqual([{ chatId: 'qa', requestId: 'q2', answer: { kind: 'question', answers: { 'Faccio push su main?': 'Sì (consigliato)' } }, by: 'phone' }]);
+});
+
+it('switch guard: after an unanswered A→B switch to a command, a late «sì» never runs B and a late «no» never dismisses B', async () => {
+  const runCase = async (reply: 'sì' | 'no') => {
+    const pending = [yesNo('q1', 'dev', 'Continuo con la build?')];
+    const cmds: PendingRequest[] = [];
+    const ran: string[] = [], dismissed: string[] = [], told: string[] = [];
+    const chats = [chat({ id: 'orch', isOrchestrator: true, title: 'Orchestrator' }), chat({ id: 'dev', title: 'Dev' })];
+    const said: ChatItem[] = [];
+    const r = new QuestionRelay({
+      chats: () => chats, pending: () => pending, items: id => (id === 'orch' ? said : []), answer: async () => {},
+      notify: (_o, text) => { told.push(text); },
+      commands: { pending: () => cmds, run: (_c, id, confirmed) => { ran.push(confirmed ? `${id}:confirmed` : id); cmds.splice(cmds.findIndex(x => x.id === id), 1); }, dismiss: (_c, id) => { dismissed.push(id); cmds.splice(cmds.findIndex(x => x.id === id), 1); } },
+    });
+    r.relay('orch', 'dev');                                    // arm question A
+    pending.splice(0, 1);                                      // A answered on PC
+    cmds.push(cmd('c1', 'dev', 'git push origin main'));       // command B arrives and is armed + shown whole
+    const out = r.relay('orch', 'dev');
+    said.push({ kind: 'assistant', id: 'a1', at: Date.now(), text: out.write } as ChatItem);
+    // Even though command B was shown whole, the switch guard refuses the late reply
+    expect(await r.userSaid('orch', reply, 'remote')).toBe(false);
+    expect(ran).toEqual([]);
+    expect(dismissed).toEqual([]);
+    expect(cmds).toHaveLength(1);
+    expect(told).toEqual([expect.stringContaining('NON è arrivata a «Dev»')]);
+    // After Orchestrator re-relays B and shows it again, a fresh «sì» runs it
+    const out2 = r.relay('orch', 'dev');
+    said.push({ kind: 'assistant', id: 'a2', at: Date.now(), text: out2.write } as ChatItem);
+    expect(await r.userSaid('orch', 'sì', 'remote')).toBe(true);
+    expect(ran).toEqual(['c1:confirmed']);
+  };
+  await runCase('sì');
+  await runCase('no');
+});
+
 it('the Orchestrator\'s own command block is relayed too (Esegui is a PC button), never its own questions', async () => {
   const p = withCommands([cmd('c9', 'orch', 'Get-Date')]);
   expect(p.show('orch').question).toBe('Eseguo questo comando sul tuo PC?');

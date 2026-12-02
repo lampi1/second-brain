@@ -21,13 +21,7 @@ import { ENOUGH_QUESTIONS } from './strategy';
 import { bareLabel, yesNoOf } from './yes-no';
 
 const MARK = /\s*\((consigliat[oa]|recommended|empfohlen)\)\s*/gi;
-/** leading speaker prefix («X» chiede: ..., X asks: ..., X fragt: ...); only stripped when content follows */
-const SPEAKER = /^\s*[^\n:]{1,80}?\b(?:chiede|asks|fragt)\s*:\s*/iu;
-const stripSpeaker = (text: string): string => {
-  const rest = text.replace(SPEAKER, '');
-  return rest.trim() ? rest : text;
-};
-const fold = (text: string): string => stripSpeaker(text).toLowerCase().replace(MARK, ' ').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/[^\p{L}\p{N}_-]+/gu, ' ').trim(); // «orders_old» and «orders-old» stay one word
+const fold = (text: string): string => text.toLowerCase().replace(MARK, ' ').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/[^\p{L}\p{N}_-]+/gu, ' ').trim(); // «orders_old» and «orders-old» stay one word
 /** every word of a question, each once (numbers and short words too: «test 7» is not «test 8») */
 const words = (text: string): Set<string> => new Set(fold(text).split(' ').filter(w => /[\p{L}\p{N}]/u.test(w)));
 
@@ -48,6 +42,27 @@ export function sameAsk(a: string, b: string): boolean {
   // an added «e», «o», «non» adds a second action or turns the question round: «… su main e cancello il ramo?»
   for (const w of more) if (!less.has(w) && JOINS.has(w)) return false;
   return less.size / more.size >= SAME_ASK;
+}
+
+/** leading speaker prefix («X» chiede: ..., X asks: ..., X fragt: ...) */
+const SPEAKER = /^\s*["'«»“”‘’]?([^\n:]{1,80}?)["'«»“”‘’]?\s+\b(?:chiede|asks|fragt)\s*:\s*/iu;
+const normSpeaker = (s: string): string => s.replace(/^["'«»“”‘’\s]+|["'«»“”‘’\s]+$/g, '').replace(/\s+/g, ' ').toLowerCase();
+
+/** Orchestrator copy check (heldAsRepeat / ladderOwnAsk): sameAsk, stripping a leading «<speaker> chiede:/asks:/fragt:»
+ *  prefix ONLY when it names the compared worker's title. If the Orchestrator prefixes a different speaker («Dev chiede:
+ *  Procedo?» vs QA's open question), the two stay distinct decisions. */
+export function sameWorkerAsk(workerAsk: string, orchestratorAsk: string, workerTitle: string): boolean {
+  const om = SPEAKER.exec(orchestratorAsk);
+  if (!om) return sameAsk(workerAsk, orchestratorAsk);
+  const orchSpeaker = normSpeaker(om[1]!);
+  const title = normSpeaker(workerTitle);
+  if (title && orchSpeaker === title) {
+    const rest = orchestratorAsk.slice(om[0].length);
+    return sameAsk(workerAsk, orchestratorAsk) || (!!rest.trim() && sameAsk(workerAsk, rest));
+  }
+  const wm = SPEAKER.exec(workerAsk);
+  if (wm && normSpeaker(wm[1]!) === orchSpeaker) return sameAsk(workerAsk, orchestratorAsk);
+  return false;
 }
 
 /** The request's question texts, one string (what sameAsk compares). */

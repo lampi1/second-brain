@@ -3,7 +3,7 @@
 // screen, and a message that asks about a question instead of deciding it.
 import { describe, expect, it } from 'vitest';
 import type { Answer, PendingRequest } from '../../src/shared/contract';
-import { asksToExplain, askedText, isAppAnswer, ownCopyNote, reaskNote, sameAsk, typedWords, withoutAppNote, withWordsNote, WORDS_NOTE } from '../../src/shared/ask-once';
+import { asksToExplain, askedText, isAppAnswer, ownCopyNote, reaskNote, sameAsk, sameWorkerAsk, typedWords, withoutAppNote, withWordsNote, WORDS_NOTE } from '../../src/shared/ask-once';
 import { ENOUGH_QUESTIONS } from '../../src/shared/strategy';
 import { genuiRequestIt as IT } from '../../src/renderer/i18n/areas/genui-request.it';
 import { genuiRequestEn as EN } from '../../src/renderer/i18n/areas/genui-request.en';
@@ -40,12 +40,22 @@ describe('the same question', () => {
     expect(sameAsk('Procedo?', 'Procedo ora?')).toBe(false);
     expect(sameAsk('', 'Faccio il merge?')).toBe(false);
   });
-  it('strips leading speaker prefixes («X chiede:», «X asks:», «X fragt:») without matching different decisions', () => {
-    expect(sameAsk('Uso il branch dev?', 'Stratega chiede: Uso il branch dev?')).toBe(true);
-    expect(sameAsk('Uso il branch dev?', '«Air · Fix» asks: Uso il branch dev?')).toBe(true);
-    expect(sameAsk('Uso il branch dev?', 'Worker fragt: Uso il branch dev?')).toBe(true);
-    expect(sameAsk('Uso il branch dev?', 'Stratega chiede: Uso il branch main?')).toBe(false);
-    expect(sameAsk('Stratega chiede:', 'Stratega chiede:')).toBe(true);
+  it('keeps speaker prefixes intact in sameAsk and strips only the matched worker title in sameWorkerAsk', () => {
+    // Global sameAsk never strips arbitrary speakers: distinct speakers stay distinct decisions
+    expect(sameAsk('QA chiede: Procedo?', 'Dev chiede: Procedo?')).toBe(false);
+    expect(sameAsk('Procedo?', 'QA chiede: Procedo?')).toBe(false);
+    // sameWorkerAsk strips a leading «<speaker> chiede:/asks:/fragt:» ONLY when it matches this worker's title
+    expect(sameWorkerAsk('Procedo?', 'QA chiede: Procedo?', 'QA')).toBe(true);
+    expect(sameWorkerAsk('Uso il branch dev?', 'Stratega chiede: Uso il branch dev?', 'Stratega')).toBe(true);
+    expect(sameWorkerAsk('Uso il branch dev?', '«Air · Fix» asks: Uso il branch dev?', 'Air · Fix')).toBe(true);
+    expect(sameWorkerAsk('Uso il branch dev?', 'Worker fragt: Uso il branch dev?', 'Worker')).toBe(true);
+    expect(sameWorkerAsk('Uso il branch dev?', 'Stratega chiede: Uso il branch main?', 'Stratega')).toBe(false);
+    // Different speaker never collides, neither on short nor on long questions
+    expect(sameWorkerAsk('QA chiede: Procedo?', 'Dev chiede: Procedo?', 'QA')).toBe(false);
+    expect(sameWorkerAsk('Procedo?', 'Dev chiede: Procedo?', 'QA')).toBe(false);
+    expect(sameWorkerAsk('Applico la migrazione sul database locale?', 'Dev chiede: Applico la migrazione sul database locale?', 'QA')).toBe(false);
+    // Empty body after prefix never matches
+    expect(sameWorkerAsk('Procedo?', 'QA chiede:   ', 'QA')).toBe(false);
   });
   it('reads a request as its questions, else its title', () => {
     expect(askedText(req('Faccio il merge?'))).toBe('Faccio il merge?');

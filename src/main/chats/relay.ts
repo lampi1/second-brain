@@ -37,6 +37,10 @@ const TELEGRAM_HIDES = (title: string): string => `Not relayed: the user is writ
 const writeText = (title: string, lines: readonly string[]): string =>
   `Write to the user as plain text (do not call AskUserQuestion), exactly${lines.length > 1 ? ', keeping the line breaks' : ''}: «${title} chiede: ${lines.join('\n')}${lines.length > 1 ? '\n' : ' '}Rispondi sì o no.» and ask nothing else in that message. Their next message, if it is only «sì» or «no», answers it: the app delivers it, you do nothing more; any other reply ends the relay (relay again if needed). If it cannot be delivered the app tells you. Never answer it yourself.`;
 
+/** why a bare «sì»/«no» is refused after the armed question/command switched without a user reply in between */
+const switchedReason = (from: string, said: 'yes' | 'no'): string =>
+  `la domanda attiva è cambiata da «${from}» nel frattempo senza una risposta qui, quindi questo «${said === 'yes' ? 'sì' : 'no'}» poteva riferirsi a quella precedente`;
+
 export interface RelayDeps {
   chats(): ChatSummary[];
   pending(): PendingRequest[];
@@ -50,7 +54,7 @@ export interface RelayDeps {
   now?(): number;
 }
 
-interface Relay { orchestratorId: string; chatId: string; requestId: string; question: string; at: number; command?: boolean }
+interface Relay { orchestratorId: string; chatId: string; requestId: string; question: string; at: number; command?: boolean; switchedFrom?: string }
 
 export class QuestionRelay {
   private relays = new Map<string, Relay>();
@@ -84,7 +88,7 @@ export class QuestionRelay {
     const q = p.questions?.[0];
     if (p.questions?.length !== 1 || !q || !isYesNo(q)) throw new Error('Only a single Sì/No question is relayed. Write this one to the user yourself, then answer it for him with app_resolve_question with what he says.');
     const armed = this.relays.get(orchestratorId);
-    if (armed && armed.requestId !== p.id && this.now() - armed.at <= RELAY_MS && this.d.pending().some(x => x.chatId === armed.chatId && x.id === armed.requestId)) {
+    if (armed && (armed.chatId !== chatId || armed.requestId !== p.id) && this.now() - armed.at <= RELAY_MS && this.d.pending().some(x => x.chatId === armed.chatId && x.id === armed.requestId)) {
       const other = chats.find(x => x.id === armed.chatId)?.title ?? armed.chatId;
       throw new Error(`The user has not answered the question of «${other}» yet: one relayed question at a time. Relay this one after that answer.`);
     }
@@ -93,7 +97,8 @@ export class QuestionRelay {
     let brief;
     try { brief = briefFor(p, this.d.items(chatId)); } catch { brief = undefined; }
     const lines = questionLines(q.question, brief);
-    this.relays.set(orchestratorId, { orchestratorId, chatId, requestId: p.id, question: q.question, at: this.now() });
+    const switchedFrom = this.switchOrigin(orchestratorId, chatId, p.id);
+    this.relays.set(orchestratorId, { orchestratorId, chatId, requestId: p.id, question: q.question, at: this.now(), ...(switchedFrom ? { switchedFrom } : {}) });
     this.ended.delete(orchestratorId);
     log.info('chats', 'question relayed through the Orchestrator', { chat: chatId, data: { request: p.id } });
     return { question: q.question, chat: c.title, write: writeText(c.title, lines), requestId: p.id };
@@ -108,6 +113,21 @@ export class QuestionRelay {
   /** This request is relayed now (by the Orchestrator or by the app). */
   holds(chatId: string, requestId: string): boolean {
     return [...this.relays.values()].some(r => r.chatId === chatId && r.requestId === requestId && this.now() - r.at <= RELAY_MS);
+  }
+
+  /** If another relay was armed (or ended by a crossing message within RELAY_MS) and replaced without a user reply to
+   *  it, return its chat title so a bare «sì»/«no» is refused instead of landing on the newly armed question/command. */
+  private switchOrigin(orchestratorId: string, chatId: string, requestId: string): string | undefined {
+    const prev = this.relays.get(orchestratorId);
+    if (prev) {
+      if (prev.chatId === chatId && prev.requestId === requestId) return prev.switchedFrom;
+      return this.d.chats().find(c => c.id === prev.chatId)?.title ?? prev.chatId;
+    }
+    const ended = this.ended.get(orchestratorId);
+    if (ended && (ended.chatId !== chatId || ended.requestId !== requestId) && this.now() - ended.at <= RELAY_MS) {
+      return this.d.chats().find(c => c.id === ended.chatId)?.title ?? ended.chatId;
+    }
+    return undefined;
   }
 
   private armed(orchestratorId: string): void {
@@ -134,13 +154,14 @@ export class QuestionRelay {
     // whose «sì» could not run it (#390)
     if (this.lastChannel(orchestratorId) === 'phone' && !commandShownWhole(p)) throw new Error(TELEGRAM_HIDES(title));
     const armed = this.relays.get(orchestratorId);
-    if (armed && armed.requestId !== p.id && this.now() - armed.at <= RELAY_MS
+    if (armed && (armed.chatId !== p.chatId || armed.requestId !== p.id) && this.now() - armed.at <= RELAY_MS
       && [...this.d.pending(), ...(this.d.commands?.pending() ?? [])].some(x => x.chatId === armed.chatId && x.id === armed.requestId)) {
       const other = this.d.chats().find(x => x.id === armed.chatId)?.title ?? armed.chatId;
       throw new Error(`The user has not answered the question of «${other}» yet: one relayed question at a time. Relay this one after that answer.`);
     }
     const question = 'Eseguo questo comando sul tuo PC?';
-    this.relays.set(orchestratorId, { orchestratorId, chatId: p.chatId, requestId: p.id, question, at: this.now(), command: true });
+    const switchedFrom = this.switchOrigin(orchestratorId, p.chatId, p.id);
+    this.relays.set(orchestratorId, { orchestratorId, chatId: p.chatId, requestId: p.id, question, at: this.now(), command: true, ...(switchedFrom ? { switchedFrom } : {}) });
     this.ended.delete(orchestratorId);
     log.info('chats', 'command relayed through the Orchestrator', { chat: p.chatId, data: { request: p.id } });
     const lines = commandLines(p, title);
@@ -160,6 +181,7 @@ export class QuestionRelay {
     if (!cmds || !p) return false;                       // run or put aside elsewhere first
     if (!said) { this.ended.set(orchestratorId, r); return false; }
     const why = this.now() - r.at > RELAY_MS ? 'l\'inoltro era scaduto (30 min)'
+      : r.switchedFrom ? switchedReason(r.switchedFrom, said)
       // Telegram shows a command as «[comando: eseguilo dal PC]» (phone/filter.ts): a «sì» from there never runs what it
       // did not show. Reached only when the relay started while he wrote from the PC or Remote Control (relayCommand
       // refuses it up front on Telegram); Remote Control shows the reply whole and falls to the check below, as the PC
@@ -204,6 +226,7 @@ export class QuestionRelay {
     if (!said) { this.ended.set(orchestratorId, r); return false; }   // something else: the Orchestrator reads it
     const option = p.questions?.[0]?.options.find(o => yesNoOf(o.label) === said);
     const why = this.now() - r.at > RELAY_MS ? 'l\'inoltro era scaduto (30 min)'
+      : r.switchedFrom ? switchedReason(r.switchedFrom, said)
       : !option || p.questions?.[0]?.question !== r.question ? 'la domanda è cambiata' : '';
     if (!why) {
       try {

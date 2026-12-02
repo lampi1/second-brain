@@ -221,11 +221,25 @@ describe('the Orchestrator and a work chat\'s open question', () => {
     expect(w.added).toEqual(['q1', 'shown']);
   });
 
-  it('a speaker-prefixed copy («QA · Rimborsi chiede: …») is also blocked so PC keeps one card', async () => {
+  it('a speaker-prefixed copy matching the worker title is blocked, while another speaker stays a distinct question', async () => {
     const { w, work, orch } = await setup();
-    work.pending(ask('q1', 'Rilancio il test 7 anche su master?'));
-    orch.pending(ask('o1', 'QA · Rimborsi chiede: Rilancio il test 7 anche su master?'));
+    work.pending(ask('q1', 'Procedo?'));
+    orch.pending(ask('o1', 'QA · Rimborsi chiede: Procedo?'));
     expect(w.added).toEqual(['q1']);
+    // Different speaker prefix («Dev chiede: Procedo?») is NOT suppressed
+    orch.pending(ask('o2', 'Dev chiede: Procedo?'));
+    expect(w.added).toEqual(['q1', 'o2']);
+  });
+
+  it('«QA chiede: Procedo?» and «Dev chiede: Procedo?» stay two distinct questions in heldAsRepeat', async () => {
+    const w = world(), m = manager(w);
+    await m.create({ harness: 'anthropic', cwd: tmp(), title: 'QA' });
+    const qa = w.sink!;
+    await m.create({ harness: 'anthropic', cwd: tmp(), orchestrator: true });
+    const orch = w.sink!;
+    qa.pending(ask('q1', 'QA chiede: Procedo?'));
+    orch.pending(ask('o1', 'Dev chiede: Procedo?'));
+    expect(w.added).toEqual(['q1', 'o1']);
   });
 
   it('a message that asks about the question is never passed to the work chat: the Orchestrator explains', async () => {
