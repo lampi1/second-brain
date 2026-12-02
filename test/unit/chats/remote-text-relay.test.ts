@@ -144,11 +144,12 @@ describe('plain-text Remote Control relay (no duplicate PC card)', () => {
     expect(s.toldToOrch).toHaveLength(1);
     expect(s.toldToOrch[0]).toContain('Stratega · Auth');
 
-    // User answers A on PC; next sweep automatically arms B
+    // User answers A on PC; next sweep automatically arms B and Orchestrator prints B
     await s.manager.answer(s.work.id, 'a1', { kind: 'question', answers: { [qA]: 'Sì (consigliato)' } }, 'pc');
     expect(s.push.retry()).toBe(1);
     expect(s.toldToOrch).toHaveLength(2);
     expect(s.toldToOrch[1]).toContain('Dev · Release');
+    s.sinks.get(s.orch.id)!.item({ kind: 'assistant', id: 'a-b1', at: Date.now(), text: `Dev · Release chiede: ${qB} Rispondi sì o no.` }, false);
 
     // Late «sì» from phone (intended for A) is refused and NEVER delivered to B
     expect(await s.relay.userSaid(s.orch.id, 'sì', 'remote')).toBe(false);
@@ -157,8 +158,15 @@ describe('plain-text Remote Control relay (no duplicate PC card)', () => {
     expect(s.toldToOrch.at(-1)).toContain('NON è arrivata a «Dev · Release»');
     expect(s.toldToOrch.at(-1)).toContain('Stratega · Auth');
 
-    // Orchestrator shows B again via relay_question; confirming «sì» now reaches B
+    // A second «sì» in the window between relay_question re-arm and the new assistant message is STILL refused
     s.relay.relay(s.orch.id, workB.id);
+    expect(await s.relay.userSaid(s.orch.id, 'sì', 'remote')).toBe(false);
+    expect(s.answers.get(workB.id)).toEqual([]);
+    expect(s.toldToOrch.at(-1)).toContain('non gli hai ancora mostrato di nuovo la domanda');
+
+    // Orchestrator re-relays B AND publishes the new assistant message; confirming «sì» now reaches B
+    s.relay.relay(s.orch.id, workB.id);
+    s.sinks.get(s.orch.id)!.item({ kind: 'assistant', id: 'a-b2', at: Date.now(), text: `Dev · Release chiede: ${qB} Rispondi sì o no.` }, false);
     expect(await s.relay.userSaid(s.orch.id, 'sì', 'remote')).toBe(true);
     expect(s.answers.get(workB.id)).toEqual([{ id: 'b1', answer: { kind: 'question', answers: { [qB]: 'Sì (consigliato)' } } }]);
     expect(s.manager.pending()).toEqual([]);

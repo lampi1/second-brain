@@ -40,6 +40,7 @@ const writeText = (title: string, lines: readonly string[]): string =>
 /** why a bare «sì»/«no» is refused after the armed question/command switched without a user reply in between */
 const switchedReason = (from: string, said: 'yes' | 'no'): string =>
   `la domanda attiva è cambiata da «${from}» nel frattempo senza una risposta qui, quindi questo «${said === 'yes' ? 'sì' : 'no'}» poteva riferirsi a quella precedente`;
+const RESHOW_REASON = 'non gli hai ancora mostrato di nuovo la domanda: riscrivigli il testo di relay_question parola per parola';
 
 export interface RelayDeps {
   chats(): ChatSummary[];
@@ -54,12 +55,26 @@ export interface RelayDeps {
   now?(): number;
 }
 
-interface Relay { orchestratorId: string; chatId: string; requestId: string; question: string; at: number; command?: boolean; switchedFrom?: string }
+interface Relay {
+  orchestratorId: string;
+  chatId: string;
+  requestId: string;
+  question: string;
+  at: number;
+  command?: boolean;
+  switchedFrom?: string;
+  /** set after a switch refusal: accept «sì»/«no» only once a new assistant message (not in priorAssistantIds) shows B */
+  mustShow?: boolean;
+  priorAssistantIds?: Set<string>;
+}
+interface Reconfirm { chatId: string; requestId: string; title: string }
 
 export class QuestionRelay {
   private relays = new Map<string, Relay>();
   /** a relay another message ended (the user may not have seen the question yet): a bare «sì»/«no» after it is told */
   private ended = new Map<string, Relay>();
+  /** a relay refused after an A→B switch: its next re-arm must wait for a fresh assistant message showing it again */
+  private reconfirm = new Map<string, Reconfirm>();
   constructor(private readonly d: RelayDeps) {}
 
   private now(): number { return this.d.now?.() ?? Date.now(); }
@@ -97,9 +112,10 @@ export class QuestionRelay {
     let brief;
     try { brief = briefFor(p, this.d.items(chatId)); } catch { brief = undefined; }
     const lines = questionLines(q.question, brief);
-    const switchedFrom = this.switchOrigin(orchestratorId, chatId, p.id);
-    this.relays.set(orchestratorId, { orchestratorId, chatId, requestId: p.id, question: q.question, at: this.now(), ...(switchedFrom ? { switchedFrom } : {}) });
+    const guard = this.switchGuard(orchestratorId, chatId, p.id);
+    this.relays.set(orchestratorId, { orchestratorId, chatId, requestId: p.id, question: q.question, at: this.now(), ...guard });
     this.ended.delete(orchestratorId);
+    this.reconfirm.delete(orchestratorId);
     log.info('chats', 'question relayed through the Orchestrator', { chat: chatId, data: { request: p.id } });
     return { question: q.question, chat: c.title, write: writeText(c.title, lines), requestId: p.id };
   }
@@ -115,19 +131,45 @@ export class QuestionRelay {
     return [...this.relays.values()].some(r => r.chatId === chatId && r.requestId === requestId && this.now() - r.at <= RELAY_MS);
   }
 
-  /** If another relay was armed (or ended by a crossing message within RELAY_MS) and replaced without a user reply to
-   *  it, return its chat title so a bare «sì»/«no» is refused instead of landing on the newly armed question/command. */
-  private switchOrigin(orchestratorId: string, chatId: string, requestId: string): string | undefined {
+  /** Snapshot assistant message IDs currently in the Orchestrator chat so mustShow requires a genuinely new message. */
+  private assistantIds(orchestratorId: string): Set<string> {
+    try { return new Set(this.d.items(orchestratorId).filter(i => i.kind === 'assistant').map(i => i.id)); }
+    catch { return new Set(); }
+  }
+
+  /** Switch-guard state for arming (chatId, requestId):
+   *  - if another relay was active (or ended within RELAY_MS, or pending reconfirmation) without a reply in between,
+   *    mark switchedFrom so a bare «sì»/«no» is refused;
+   *  - if re-arming the same relay after a switch refusal (reconfirm), mark mustShow so «sì»/«no» is accepted only
+   *    after a fresh assistant message actually prints it again. */
+  private switchGuard(orchestratorId: string, chatId: string, requestId: string): Pick<Relay, 'switchedFrom' | 'mustShow' | 'priorAssistantIds'> {
     const prev = this.relays.get(orchestratorId);
     if (prev) {
-      if (prev.chatId === chatId && prev.requestId === requestId) return prev.switchedFrom;
-      return this.d.chats().find(c => c.id === prev.chatId)?.title ?? prev.chatId;
+      if (prev.chatId === chatId && prev.requestId === requestId) {
+        return {
+          ...(prev.switchedFrom ? { switchedFrom: prev.switchedFrom } : {}),
+          ...(prev.mustShow ? { mustShow: true, priorAssistantIds: prev.priorAssistantIds ?? this.assistantIds(orchestratorId) } : {}),
+        };
+      }
+      return { switchedFrom: this.d.chats().find(c => c.id === prev.chatId)?.title ?? prev.chatId };
+    }
+    const rec = this.reconfirm.get(orchestratorId);
+    if (rec) {
+      if (rec.chatId === chatId && rec.requestId === requestId) {
+        return { mustShow: true, priorAssistantIds: this.assistantIds(orchestratorId) };
+      }
+      return { switchedFrom: rec.title };
     }
     const ended = this.ended.get(orchestratorId);
     if (ended && (ended.chatId !== chatId || ended.requestId !== requestId) && this.now() - ended.at <= RELAY_MS) {
-      return this.d.chats().find(c => c.id === ended.chatId)?.title ?? ended.chatId;
+      return { switchedFrom: this.d.chats().find(c => c.id === ended.chatId)?.title ?? ended.chatId };
     }
-    return undefined;
+    return {};
+  }
+
+  private rememberReconfirm(r: Relay): void {
+    const title = this.d.chats().find(c => c.id === r.chatId)?.title ?? r.chatId;
+    this.reconfirm.set(r.orchestratorId, { chatId: r.chatId, requestId: r.requestId, title });
   }
 
   private armed(orchestratorId: string): void {
@@ -160,19 +202,24 @@ export class QuestionRelay {
       throw new Error(`The user has not answered the question of «${other}» yet: one relayed question at a time. Relay this one after that answer.`);
     }
     const question = 'Eseguo questo comando sul tuo PC?';
-    const switchedFrom = this.switchOrigin(orchestratorId, p.chatId, p.id);
-    this.relays.set(orchestratorId, { orchestratorId, chatId: p.chatId, requestId: p.id, question, at: this.now(), command: true, ...(switchedFrom ? { switchedFrom } : {}) });
+    const guard = this.switchGuard(orchestratorId, p.chatId, p.id);
+    this.relays.set(orchestratorId, { orchestratorId, chatId: p.chatId, requestId: p.id, question, at: this.now(), command: true, ...guard });
     this.ended.delete(orchestratorId);
+    this.reconfirm.delete(orchestratorId);
     log.info('chats', 'command relayed through the Orchestrator', { chat: p.chatId, data: { request: p.id } });
     const lines = commandLines(p, title);
     return { question, chat: title, write: writeText(title, lines), requestId: p.id };
   }
 
-  /** the Orchestrator wrote the whole command to the user after relaying it (spaces folded: Markdown may rewrap it) */
+  /** the Orchestrator wrote the whole text to the user after relaying it (spaces folded: Markdown may rewrap it) */
   private shownWhole(orchestratorId: string, r: Relay, code: string): boolean {
     const fold = (t: string) => t.replace(/\s+/g, ' ').trim(), want = fold(code);
     if (!want) return false;
-    try { return this.d.items(orchestratorId).some(i => i.kind === 'assistant' && i.at >= r.at && fold(i.text).includes(want)); } catch { return false; }
+    try {
+      return this.d.items(orchestratorId).some(
+        i => i.kind === 'assistant' && i.at >= r.at && !r.priorAssistantIds?.has(i.id) && fold(i.text).includes(want),
+      );
+    } catch { return false; }
   }
 
   /** «sì» / «no» on a relayed command: run it on the PC or put it aside (checked again on the command as it is now) */
@@ -182,13 +229,18 @@ export class QuestionRelay {
     if (!said) { this.ended.set(orchestratorId, r); return false; }
     const why = this.now() - r.at > RELAY_MS ? 'l\'inoltro era scaduto (30 min)'
       : r.switchedFrom ? switchedReason(r.switchedFrom, said)
+      : r.mustShow && !this.shownWhole(orchestratorId, r, p.command?.code ?? '') ? RESHOW_REASON
       // Telegram shows a command as «[comando: eseguilo dal PC]» (phone/filter.ts): a «sì» from there never runs what it
       // did not show. Reached only when the relay started while he wrote from the PC or Remote Control (relayCommand
       // refuses it up front on Telegram); Remote Control shows the reply whole and falls to the check below, as the PC
       : via === 'phone' && said === 'yes' && !commandShownWhole(p) ? 'su Telegram il comando non si vede intero, quindi il suo «sì» da lì non lo lancia: digli in una riga che lo approva dal PC (Esegui) o da Controllo remoto, senza richiedergli sì o no'
       // his «sì» runs only what he read: the Orchestrator's reply since the relay must hold the whole command (ADR 0275)
       : said === 'yes' && !this.shownWhole(orchestratorId, r, p.command?.code ?? '') ? 'non gli hai mostrato il comando intero: riscrivigli il testo di relay_question parola per parola' : '';
-    if (why) { this.lost(r, said, why); return false; }
+    if (why) {
+      if (r.switchedFrom || r.mustShow) this.rememberReconfirm(r);
+      this.lost(r, said, why);
+      return false;
+    }
     try {
       // he read the whole command in the relayed text: his «sì» is the second click production needs (ADR 0275)
       if (said === 'yes') cmds.run(r.chatId, r.requestId, true); else cmds.dismiss(r.chatId, r.requestId);
@@ -227,6 +279,7 @@ export class QuestionRelay {
     const option = p.questions?.[0]?.options.find(o => yesNoOf(o.label) === said);
     const why = this.now() - r.at > RELAY_MS ? 'l\'inoltro era scaduto (30 min)'
       : r.switchedFrom ? switchedReason(r.switchedFrom, said)
+      : r.mustShow && !this.shownWhole(orchestratorId, r, r.question) ? RESHOW_REASON
       : !option || p.questions?.[0]?.question !== r.question ? 'la domanda è cambiata' : '';
     if (!why) {
       try {
@@ -239,6 +292,7 @@ export class QuestionRelay {
         return false;
       }
     }
+    if (r.switchedFrom || r.mustShow) this.rememberReconfirm(r);
     this.lost(r, said, why);
     return false;
   }

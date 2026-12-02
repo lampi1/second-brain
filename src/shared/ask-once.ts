@@ -44,22 +44,34 @@ export function sameAsk(a: string, b: string): boolean {
   return less.size / more.size >= SAME_ASK;
 }
 
-/** leading speaker prefix («X» chiede: ..., X asks: ..., X fragt: ...) */
-const SPEAKER = /^\s*["'«»“”‘’]?([^\n:]{1,80}?)["'«»“”‘’]?\s+\b(?:chiede|asks|fragt)\s*:\s*/iu;
+const QUOTE_CHARS = `"'«»“”‘’`;
+const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** leading arbitrary speaker prefix («X» chiede: ..., X asks: ..., X fragt: ...); allows ':' inside titles */
+const SPEAKER = /^\s*["'«»“”‘’]?([^\n]{1,80}?)["'«»“”‘’]?\s+\b(?:chiede|asks|fragt)\s*:\s*/iu;
 const normSpeaker = (s: string): string => s.replace(/^["'«»“”‘’\s]+|["'«»“”‘’\s]+$/g, '').replace(/\s+/g, ' ').toLowerCase();
 
+/** If text starts with the known workerTitle (quotes and ':' allowed) followed by «chiede:|asks:|fragt:», return the
+ *  remainder after the prefix; otherwise null. */
+function stripKnownSpeaker(text: string, workerTitle: string): string | null {
+  const title = normSpeaker(workerTitle);
+  if (!title) return null;
+  const titlePattern = title.split(' ').map(escapeRegExp).join('\\s+');
+  const re = new RegExp(`^\\s*[${QUOTE_CHARS}]?\\s*${titlePattern}\\s*[${QUOTE_CHARS}]?\\s+\\b(?:chiede|asks|fragt)\\s*:\\s*`, 'iu');
+  const m = re.exec(text);
+  return m ? text.slice(m[0].length) : null;
+}
+
 /** Orchestrator copy check (heldAsRepeat / ladderOwnAsk): sameAsk, stripping a leading «<speaker> chiede:/asks:/fragt:»
- *  prefix ONLY when it names the compared worker's title. If the Orchestrator prefixes a different speaker («Dev chiede:
- *  Procedo?» vs QA's open question), the two stay distinct decisions. */
+ *  prefix ONLY when it names the compared worker's title (matched in full first, including titles with ':'). If the
+ *  Orchestrator prefixes a different speaker («Dev chiede: Procedo?» vs QA's open question), the two stay distinct. */
 export function sameWorkerAsk(workerAsk: string, orchestratorAsk: string, workerTitle: string): boolean {
+  const knownRest = stripKnownSpeaker(orchestratorAsk, workerTitle);
+  if (knownRest !== null) {
+    return sameAsk(workerAsk, orchestratorAsk) || (!!knownRest.trim() && sameAsk(workerAsk, knownRest));
+  }
   const om = SPEAKER.exec(orchestratorAsk);
   if (!om) return sameAsk(workerAsk, orchestratorAsk);
   const orchSpeaker = normSpeaker(om[1]!);
-  const title = normSpeaker(workerTitle);
-  if (title && orchSpeaker === title) {
-    const rest = orchestratorAsk.slice(om[0].length);
-    return sameAsk(workerAsk, orchestratorAsk) || (!!rest.trim() && sameAsk(workerAsk, rest));
-  }
   const wm = SPEAKER.exec(workerAsk);
   if (wm && normSpeaker(wm[1]!) === orchSpeaker) return sameAsk(workerAsk, orchestratorAsk);
   return false;

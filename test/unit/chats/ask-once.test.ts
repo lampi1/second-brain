@@ -242,6 +242,19 @@ describe('the Orchestrator and a work chat\'s open question', () => {
     expect(w.added).toEqual(['q1', 'o1']);
   });
 
+  it('a worker title containing ":" («QA: Rimborsi») is deduplicated against «QA: Rimborsi chiede: Procedo?»', async () => {
+    const w = world(), m = manager(w);
+    await m.create({ harness: 'anthropic', cwd: tmp(), title: 'QA: Rimborsi' });
+    const qa = w.sink!;
+    await m.create({ harness: 'anthropic', cwd: tmp(), orchestrator: true });
+    const orch = w.sink!;
+    qa.pending(ask('q1', 'Procedo?'));
+    orch.pending(ask('o1', 'QA: Rimborsi chiede: Procedo?'));
+    expect(w.added).toEqual(['q1']);
+    orch.pending(ask('o2', 'Dev: API chiede: Procedo?'));
+    expect(w.added).toEqual(['q1', 'o2']);
+  });
+
   it('a message that asks about the question is never passed to the work chat: the Orchestrator explains', async () => {
     const { w, m, chat, work, o } = await setup();
     work.pending(ask('q1', 'Rilancio il test 7 anche su master?'));

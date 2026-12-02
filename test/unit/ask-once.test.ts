@@ -44,16 +44,20 @@ describe('the same question', () => {
     // Global sameAsk never strips arbitrary speakers: distinct speakers stay distinct decisions
     expect(sameAsk('QA chiede: Procedo?', 'Dev chiede: Procedo?')).toBe(false);
     expect(sameAsk('Procedo?', 'QA chiede: Procedo?')).toBe(false);
-    // sameWorkerAsk strips a leading «<speaker> chiede:/asks:/fragt:» ONLY when it matches this worker's title
+    // sameWorkerAsk strips a leading «<speaker> chiede:/asks:/fragt:» ONLY when it matches this worker's title (including ':')
     expect(sameWorkerAsk('Procedo?', 'QA chiede: Procedo?', 'QA')).toBe(true);
+    expect(sameWorkerAsk('Procedo?', 'QA: Rimborsi chiede: Procedo?', 'QA: Rimborsi')).toBe(true);
+    expect(sameWorkerAsk('Procedo?', '«QA: Rimborsi» chiede: Procedo?', 'QA: Rimborsi')).toBe(true);
     expect(sameWorkerAsk('Uso il branch dev?', 'Stratega chiede: Uso il branch dev?', 'Stratega')).toBe(true);
     expect(sameWorkerAsk('Uso il branch dev?', '«Air · Fix» asks: Uso il branch dev?', 'Air · Fix')).toBe(true);
     expect(sameWorkerAsk('Uso il branch dev?', 'Worker fragt: Uso il branch dev?', 'Worker')).toBe(true);
     expect(sameWorkerAsk('Uso il branch dev?', 'Stratega chiede: Uso il branch main?', 'Stratega')).toBe(false);
-    // Different speaker never collides, neither on short nor on long questions
+    // Different speaker never collides, neither on short nor on long questions (even when titles contain ':')
     expect(sameWorkerAsk('QA chiede: Procedo?', 'Dev chiede: Procedo?', 'QA')).toBe(false);
     expect(sameWorkerAsk('Procedo?', 'Dev chiede: Procedo?', 'QA')).toBe(false);
+    expect(sameWorkerAsk('Procedo?', 'Dev: API chiede: Procedo?', 'QA: Rimborsi')).toBe(false);
     expect(sameWorkerAsk('Applico la migrazione sul database locale?', 'Dev chiede: Applico la migrazione sul database locale?', 'QA')).toBe(false);
+    expect(sameWorkerAsk('Applico la migrazione sul database locale?', 'Dev: API chiede: Applico la migrazione sul database locale?', 'QA: Rimborsi')).toBe(false);
     // Empty body after prefix never matches
     expect(sameWorkerAsk('Procedo?', 'QA chiede:   ', 'QA')).toBe(false);
   });

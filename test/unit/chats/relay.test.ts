@@ -248,12 +248,13 @@ it('from Remote Control a command is written whole as plain text (no AskUserQues
   expect(ok.ran).toEqual(['c4:confirmed']);
 });
 
-it('switch guard: after A closes on PC and B is armed with no reply in chat, a late «sì»/«no» is refused and never lands on B', async () => {
+it('switch guard: after A closes on PC and B is armed with no reply in chat, a late «sì»/«no» is refused and re-armed B waits for a new assistant message before accepting «sì»', async () => {
   const w = world([yesNo('q1', 'dev', 'Elimino i file temporanei?'), yesNo('q2', 'qa', 'Faccio push su main?')]);
   w.r.relay('orch', 'dev');
-  // A is answered on PC (no user message in Orchestrator chat), then B is armed
+  // A is answered on PC (no user message in Orchestrator chat), then B is armed and shown once
   w.pending.splice(0, 1);
-  w.r.relay('orch', 'qa');
+  const bOut = w.r.relay('orch', 'qa');
+  w.items.push({ kind: 'assistant', id: 'a-before', at: 1000, text: bOut.write } as ChatItem);
   // Re-arming B again before any user message must NOT clear the switch guard
   w.r.relay('orch', 'qa');
   expect(await w.r.userSaid('orch', 'sì', 'remote')).toBe(false);
@@ -262,13 +263,21 @@ it('switch guard: after A closes on PC and B is armed with no reply in chat, a l
   expect(w.told).toEqual([expect.stringContaining('NON è arrivata a «QA»')]);
   expect(w.told[0]).toContain('Dev · migrazione');
   expect(w.told[0]).toContain('relay_question');
-  // Once the Orchestrator shows B again (fresh relay after refusal), the confirming «sì» lands on B
+  // Re-arming B after refusal: a second «sì» BEFORE the Orchestrator publishes a new assistant message is STILL refused
+  // (even though the pre-refusal assistant message 'a-before' is already in items at the same timestamp)
   w.r.relay('orch', 'qa');
+  expect(await w.r.userSaid('orch', 'sì', 'remote')).toBe(false);
+  expect(w.answered).toEqual([]);
+  expect(w.told).toHaveLength(2);
+  expect(w.told[1]).toContain('non gli hai ancora mostrato di nuovo la domanda');
+  // Once the Orchestrator re-relays B AND publishes a fresh assistant message with B's text, confirming «sì» lands on B
+  const bReshow = w.r.relay('orch', 'qa');
+  w.items.push({ kind: 'assistant', id: 'a-reshow', at: 1000, text: bReshow.write } as ChatItem);
   expect(await w.r.userSaid('orch', 'sì', 'remote')).toBe(true);
   expect(w.answered).toEqual([{ chatId: 'qa', requestId: 'q2', answer: { kind: 'question', answers: { 'Faccio push su main?': 'Sì (consigliato)' } }, by: 'phone' }]);
 });
 
-it('switch guard: after an unanswered A→B switch to a command, a late «sì» never runs B and a late «no» never dismisses B', async () => {
+it('switch guard: after an unanswered A→B switch to a command, a late «sì» never runs B and a late «no» never dismisses B (also before reshow)', async () => {
   const runCase = async (reply: 'sì' | 'no') => {
     const pending = [yesNo('q1', 'dev', 'Continuo con la build?')];
     const cmds: PendingRequest[] = [];
@@ -291,7 +300,13 @@ it('switch guard: after an unanswered A→B switch to a command, a late «sì» 
     expect(dismissed).toEqual([]);
     expect(cmds).toHaveLength(1);
     expect(told).toEqual([expect.stringContaining('NON è arrivata a «Dev»')]);
-    // After Orchestrator re-relays B and shows it again, a fresh «sì» runs it
+    // Re-armed B without a fresh assistant message still refuses both «sì» and «no»
+    r.relay('orch', 'dev');
+    expect(await r.userSaid('orch', reply, 'remote')).toBe(false);
+    expect(ran).toEqual([]);
+    expect(dismissed).toEqual([]);
+    expect(cmds).toHaveLength(1);
+    // After Orchestrator re-relays B and shows it again in a new assistant item, a fresh «sì» runs it
     const out2 = r.relay('orch', 'dev');
     said.push({ kind: 'assistant', id: 'a2', at: Date.now(), text: out2.write } as ChatItem);
     expect(await r.userSaid('orch', 'sì', 'remote')).toBe(true);
