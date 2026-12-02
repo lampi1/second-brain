@@ -21,19 +21,11 @@ question itself while Remote Control is on), ADR 0367 (the question's short card
 2. **«Dettagli ▾» opens the card in place** (`QuestionDetails.tsx`): why it asks, what it already did, what happens with
    Sì and with No (its brief, ADR 0150; else the options' descriptions) and the chat's last message before the question
    (320 characters at most). The chat's items load on demand. «Meno ▴» folds it.
-3. **The app takes each question to the phone while Remote Control is on** (`remote-push.ts RemoteQuestionPush`): when a
-   work chat's question reaches him (`onWaiting`) and the open Orchestrator's Remote Control is on (bridge ready or
-   connected, or paused after a restart: the app's event starts its engine, which reattaches the bridge), the app relays
-   it itself (`QuestionRelay.relay` with the panel forced: the Orchestrator asks it in its
-   own AskUserQuestion, Sì / No as buttons on claude.ai, and the app delivers his pick, #425) and sends the Orchestrator
-   that text as an app event. A question that is not a plain Sì/No goes with its options, for the Orchestrator to ask in
-   its panel and answer with `app_resolve_question`. One relay at a time: the others, and those that came while Remote
-   Control was off, go with the next sweep (every 30 s, oldest first); a command the chat left before its question goes first (ADR 0259). Each goes once; one the
-   Orchestrator relayed itself is not sent again, and his panel stays when it relays it again. Permissions, questions
-   held by an agent above (ADR 0344) and the Orchestrator's own questions are not pushed.
+3. **The app takes each question to the phone while Remote Control is on** (`remote-push.ts RemoteQuestionPush`, amended 2026-12-02, owner Sì to «dal telefono rispondi scrivendo sì/no invece dei pulsanti, così il doppione sparisce»): when a work chat's question reaches him (`onWaiting`) and the open Orchestrator's Remote Control is on (bridge ready or connected, or paused after a restart: the app's event starts its engine, which reattaches the bridge), the app relays it as a **plain-text Orchestrator message** (`QuestionRelay.relay` → `writeText`: *«<title> chiede: … Rispondi sì o no.»*, never opening a second `AskUserQuestion` panel on the Orchestrator) and sends the Orchestrator that text as an app event. His typed `sì` / `no` reply from Remote Control (`QuestionRelay.userSaid` with `via: 'remote'`) answers the worker directly (and runs relayed commands after he read them whole, ADR 0275). A question that is not a plain Sì/No goes as plain text with its options (no `AskUserQuestion`), for the Orchestrator to resolve with `app_resolve_question` once he replies. One relay at a time: the others, and those that came while Remote Control was off, go with the next sweep (every 30 s, oldest first); a command the chat left before its question goes first (ADR 0259). Each goes once; one the Orchestrator relayed itself is not sent again. Permissions, questions held by an agent above (ADR 0344) and the Orchestrator's own questions are not pushed.
 
 ## Consequences
 
-- One Orchestrator turn per question while Remote Control is on (it writes the question on the phone).
-- The Orchestrator's panel shows on the PC too while the question is relayed; an answer on either side closes it.
-- Untried on his PC: Remote Control with a real question, the details on his agents' briefs.
+- One Orchestrator turn per question while Remote Control is on (it writes the question on the phone as plain text).
+- On the PC there is always **exactly one card** per worker question (the worker's card in `OrchestratorAsks`, with «Apri chat ↗», «Dettagli ▾» and «Cosa cambia?»); `heldAsRepeat` (ADR 0327, strengthened with speaker-prefix stripping in `shared/ask-once.ts`) blocks any spontaneous Orchestrator `AskUserQuestion` copy.
+- On mobile (Remote Control), the user replies by typing `sì` or `no` instead of clicking buttons from a second Orchestrator `AskUserQuestion` panel.
+- Expanded `AskCard` also uses `openAskingChat` for «Apri chat», matching `QuestionCard`.

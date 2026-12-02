@@ -40,6 +40,13 @@ describe('the same question', () => {
     expect(sameAsk('Procedo?', 'Procedo ora?')).toBe(false);
     expect(sameAsk('', 'Faccio il merge?')).toBe(false);
   });
+  it('strips leading speaker prefixes («X chiede:», «X asks:», «X fragt:») without matching different decisions', () => {
+    expect(sameAsk('Uso il branch dev?', 'Stratega chiede: Uso il branch dev?')).toBe(true);
+    expect(sameAsk('Uso il branch dev?', '«Air · Fix» asks: Uso il branch dev?')).toBe(true);
+    expect(sameAsk('Uso il branch dev?', 'Worker fragt: Uso il branch dev?')).toBe(true);
+    expect(sameAsk('Uso il branch dev?', 'Stratega chiede: Uso il branch main?')).toBe(false);
+    expect(sameAsk('Stratega chiede:', 'Stratega chiede:')).toBe(true);
+  });
   it('reads a request as its questions, else its title', () => {
     expect(askedText(req('Faccio il merge?'))).toBe('Faccio il merge?');
     expect(askedText({ title: 'Permesso', questions: [] })).toBe('Permesso');

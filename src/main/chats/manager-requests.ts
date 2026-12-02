@@ -121,8 +121,8 @@ export abstract class ManagerRequests extends ManagerCheckpoints {
    *  - the question he just answered in his own words, asked again at once: before the chat replied to them, worked or
    *    ended its turn (afterWords). The chat is told to answer what he wrote, ASK_AGAIN_MAX times in a row, then it
    *    shows as it is; after a reply of EXPLAINED characters it is a row again, with that reply;
-   *  - the Orchestrator asking as its own a question a work chat already has open in its row (unless it relays it to
-   *    Remote Control, chats/relay.ts), ASK_AGAIN_MAX times for the same row. */
+   *  - the Orchestrator asking as its own a question a work chat already has open in its row, ASK_AGAIN_MAX times for
+   *    the same row (Remote Control relays are plain text, ADR 0376 amended 2026-12-02, so never a second panel). */
   protected heldAsRepeat(r: Rec, req: Omit<PendingRequest, 'chatId'>): boolean {
     if (!isNativeQuestion(req) || !req.questions?.length) return false;
     const asked = askedText(req);
@@ -137,7 +137,7 @@ export abstract class ManagerRequests extends ManagerCheckpoints {
       try { return this.policyAnswer(r, req, said(reaskNote(before.words)), 'asked-once'); }
       catch (e) { log.warn('chats', 'repeated question not answered by the app', { chat: r.s.id, cause: errText(e), hint: 'read the request\'s receipt in the journal: the chat may still wait on it' }); return false; }
     }
-    if (r.s.isOrchestrator && !this.opts.relayPanel?.(r.s.id)) {
+    if (r.s.isOrchestrator) {
       // one a work chat has on the ladder, held by it or already the user's as the app's card: it goes to the user with
       // its own words, never a second copy (ADR 0344)
       const own = this.ladderOwnAsk(asked);

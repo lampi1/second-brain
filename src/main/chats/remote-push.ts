@@ -1,21 +1,22 @@
-// The app takes each question to the phone by itself while Remote Control is on (ADR 0376, owner 2026-11-29: «non
-// vedo le domande tramite telefono»). Before, a work chat's question reached claude.ai only when the Orchestrator's
-// model called app_relay_question, and on his PC (28-29/11) it never did: 11 questions reached him, 0 were relayed.
+// The app takes each question to the phone by itself while Remote Control is on (ADR 0376, amended 2026-12-02:
+// «dal telefono rispondi scrivendo sì/no invece dei pulsanti, così il doppione sparisce»). Before, opening the
+// Orchestrator's own AskUserQuestion created a second identical card on the PC beside the worker's card.
 // Now, as a question reaches the user (ChatManager onWaiting) while the open Orchestrator's Remote Control is on, the
-// app relays it itself (QuestionRelay.relay with the panel forced: the Orchestrator asks it in its own AskUserQuestion,
-// shown on claude.ai as buttons Sì / No, and the app delivers his pick) and sends the Orchestrator that text as an app
-// event. A question that is not a plain Sì/No goes to the Orchestrator with its options, to ask in its panel and answer
-// for him with app_resolve_question. One relay at a time: a question that waits behind another, or that came while
-// Remote Control was off, is taken by the next sweep (retry, wiring.ts every 30 s), oldest first. Permissions and the Orchestrator's own
-// questions are not pushed (its own already show there). Used by wiring.ts; pinned by test/unit/chats/remote-push.test.ts.
+// app relays it as a plain-text message (QuestionRelay.relay: the Orchestrator writes «<title> chiede: ... Rispondi sì
+// o no.» and never calls AskUserQuestion; the user's typed «sì» or «no» from Remote Control is delivered by
+// QuestionRelay.userSaid). A question that is not a plain Sì/No goes to the Orchestrator as plain text with its options
+// (no AskUserQuestion), to resolve via app_resolve_question once the user replies. One relay at a time: a question that
+// waits behind another, or that came while Remote Control was off, is taken by the next sweep (retry, wiring.ts every
+// 30 s), oldest first. Permissions and the Orchestrator's own questions are not pushed (its own already show there).
+// Used by wiring.ts; pinned by test/unit/chats/remote-push.test.ts.
 import type { ChatSummary, PendingRequest } from '../../shared/contract';
 import { errText, log } from '../log';
 
 export interface RemotePushDeps {
   chats(): ChatSummary[];
   pending(): PendingRequest[];
-  /** QuestionRelay.relay with the Remote Control panel forced: what the Orchestrator writes or asks, word for word, and
-   *  the request it relays (a command the chat left before its question goes first, ADR 0259) */
+  /** QuestionRelay.relay: plain-text message the Orchestrator writes word for word (no AskUserQuestion), and the
+   *  request it relays (a command the chat left before its question goes first, ADR 0259) */
   relay(orchestratorId: string, chatId: string): { write: string; requestId: string };
   /** a relay of this Orchestrator still waits for the user (QuestionRelay.busy): one at a time */
   busy(orchestratorId: string): boolean;
@@ -39,7 +40,7 @@ export function remoteOrchestrator(chats: readonly ChatSummary[]): ChatSummary |
 export function freeQuestionText(title: string, req: Pick<PendingRequest, 'title' | 'questions'>): string {
   const qs = req.questions?.length ? req.questions : [{ question: req.title, options: [], multiSelect: false }];
   const lines = qs.map(q => { const options = q.options.map(o => `«${o.label}»`).join(', '); return `«${q.question}»${options ? ` (opzioni: ${options})` : ''}`; });
-  return `[evento app] «${title}» ha ${qs.length > 1 ? `${qs.length} domande` : 'una domanda'} per l'utente, che ti segue dal Controllo remoto: ${lines.join('; ')}. Chiedigliel${qs.length > 1 ? 'e' : 'a'} con il tuo AskUserQuestion, con quelle opzioni, poi rispondi per lui con app_resolve_question con le sue scelte.`;
+  return `[evento app] «${title}» ha ${qs.length > 1 ? `${qs.length} domande` : 'una domanda'} per l'utente, che ti segue dal Controllo remoto: ${lines.join('; ')}. Scrivigliel${qs.length > 1 ? 'e' : 'a'} come semplice messaggio di testo (non usare AskUserQuestion), indicando le opzioni, poi rispondi per lui con app_resolve_question con le sue scelte.`;
 }
 
 export class RemoteQuestionPush {

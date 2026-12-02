@@ -21,9 +21,9 @@ afterEach(async () => {
 });
 const tmp = (): string => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-askonce-')); roots.push(d); return d; };
 
-interface World { sent: string[]; answers: { id: string; answer: Answer }[]; sink?: SessionSink; added: string[]; relay: boolean }
+interface World { sent: string[]; answers: { id: string; answer: Answer }[]; sink?: SessionSink; added: string[] }
 function manager(w: World): ChatManager {
-  const m = new ChatManager({ userData: tmp(), emitter: { emit: (ch: string, p: unknown) => { if (ch === 'pending:added') w.added.push((p as { id: string }).id); } }, coldEveryMs: 0, relayPanel: () => w.relay,
+  const m = new ChatManager({ userData: tmp(), emitter: { emit: (ch: string, p: unknown) => { if (ch === 'pending:added') w.added.push((p as { id: string }).id); } }, coldEveryMs: 0,
     sessionFactory: (_h, o: { sessionId?: string | null }, s: SessionSink) => {
       w.sink = s;
       return {
@@ -38,7 +38,7 @@ function manager(w: World): ChatManager {
   managers.push(m);
   return m;
 }
-const world = (): World => ({ sent: [], answers: [], added: [], relay: false });
+const world = (): World => ({ sent: [], answers: [], added: [] });
 const ask = (id: string, question: string, options = ['Sì (consigliato)', 'No']): Omit<PendingRequest, 'chatId'> => ({ id, type: 'question', tool: 'AskUserQuestion', title: 'Domanda', detail: '', input: {}, at: Date.now(),
   questions: [{ question, multiSelect: false, options: options.map(label => ({ label })) }] });
 const words = (q: string, a: string): Answer => ({ kind: 'question', answers: { [q]: a } });
@@ -221,12 +221,11 @@ describe('the Orchestrator and a work chat\'s open question', () => {
     expect(w.added).toEqual(['q1', 'shown']);
   });
 
-  it('a question it relays to Remote Control in its own panel is shown (chats/relay.ts)', async () => {
+  it('a speaker-prefixed copy («QA · Rimborsi chiede: …») is also blocked so PC keeps one card', async () => {
     const { w, work, orch } = await setup();
-    w.relay = true;
     work.pending(ask('q1', 'Rilancio il test 7 anche su master?'));
-    orch.pending(ask('o1', 'Rilancio il test 7 anche su master?'));
-    expect(w.added).toEqual(['q1', 'o1']);
+    orch.pending(ask('o1', 'QA · Rimborsi chiede: Rilancio il test 7 anche su master?'));
+    expect(w.added).toEqual(['q1']);
   });
 
   it('a message that asks about the question is never passed to the work chat: the Orchestrator explains', async () => {

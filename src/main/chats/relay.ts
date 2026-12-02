@@ -1,24 +1,22 @@
-// Single entry (ADR 0239): a work chat's Sì/No question reaches the user through the Orchestrator's own conversation,
-// so it works where only the Orchestrator is seen (Remote Control on claude.ai, a phone conversation, the PC). The
-// Orchestrator calls app_relay_question for a chat; the app records which question it relays and hands back its exact
-// text, which the Orchestrator writes to the user. The user's NEXT own message in the Orchestrator chat answers it
-// when it is just «sì» or «no» (any channel: the PC, the paired phone, Remote Control), from the user's words and by
-// the app, never from the Orchestrator's: an agent's mail or the app's news never count. Any other message ends the
-// relay (a later bare «no» may answer something else). Only simple yes/no questions of the engines' own question
-// tools (any other the Orchestrator answers itself with app_resolve_question, ADR 0275), never a permission. A command
-// a chat left is relayed as «Eseguo sul PC?» (ADR 0259 §4) with its whole text: «sì» runs it on the PC, production,
-// databases and Azure included (his «sì» to what he read is the second click, ADR 0275), «no» puts it aside. The text carries the same parts
-// as the PC's card (ask-text.ts questionLines). Telegram's filter hides commands, paths and addresses, so a command it
-// cannot show whole is refused up front while he writes from Telegram (#390: never a question whose «sì» is then thrown
-// away); Remote Control shows the Orchestrator's reply whole, so his «sì» there runs it as on the PC. One relay per Orchestrator at a time, for RELAY_MS; a question answered elsewhere first drops
-// it. A «sì»/«no» that cannot be delivered (the relay expired, the question changed, the delivery failed) is told to
-// the Orchestrator, never lost in silence. Remote Control (#425): claude.ai shows a plain message as text only, but the
-// Orchestrator's own AskUserQuestion as a panel with buttons; so while he writes from there the relay asks the
-// Orchestrator to put the question (a command: written whole first, then «Eseguo questo comando sul tuo PC?») in its
-// AskUserQuestion with the options Sì and No, and his pick there (toolAnswered: the tool's result in the Orchestrator's
-// chat, the PC's panel or the phone's) is delivered by the app as his «sì» / «no». The Orchestrator's own command blocks
-// are relayed the same way (Esegui is a PC button). Used by wiring.ts (the tool and the emitter tap); pinned by
-// test/unit/chats/relay.test.ts.
+// Single entry (ADR 0239, amended 2026-12-02 in ADR 0376): a work chat's Sì/No question reaches the user through the
+// Orchestrator's own conversation as a plain-text message, so it works where only the Orchestrator is seen (Remote
+// Control on claude.ai, a phone conversation, the PC) without ever opening a second AskUserQuestion panel on the PC.
+// The Orchestrator calls relay_question (or RemoteQuestionPush calls relay() automatically while Remote Control is on);
+// the app records which question it relays and hands back its exact text, which the Orchestrator writes to the user.
+// The user's NEXT own message in the Orchestrator chat answers it when it is just «sì» or «no» (any channel: the PC,
+// the paired phone, Remote Control), from the user's words and by the app, never from the Orchestrator's: an agent's
+// mail or the app's news never count. Any other message ends the relay (a later bare «no» may answer something else).
+// Only simple yes/no questions of the engines' own question tools (any other the Orchestrator writes as plain text and
+// answers with app_resolve_question, ADR 0275), never a permission. A command a chat left is relayed as «Eseguo sul PC?»
+// (ADR 0259 §4) with its whole text: «sì» runs it on the PC, production, databases and Azure included (his «sì» to what
+// he read is the second click, ADR 0275), «no» puts it aside. The text carries the same parts as the PC's card
+// (ask-text.ts questionLines). Telegram's filter hides commands, paths and addresses, so a command it cannot show whole
+// is refused up front while he writes from Telegram (#390: never a question whose «sì» is then thrown away); Remote
+// Control shows the Orchestrator's reply whole, so his «sì» there runs it as on the PC. One relay per Orchestrator at a
+// time, for RELAY_MS; a question answered elsewhere first drops it. A «sì»/«no» that cannot be delivered (the relay
+// expired, the question changed, the delivery failed) is told to the Orchestrator, never lost in silence. The
+// Orchestrator's own command blocks are relayed the same way (Esegui is a PC button). Used by wiring.ts (the tool and
+// the emitter tap); pinned by test/unit/chats/relay.test.ts.
 import type { Answer, ChatItem, ChatSummary, PendingRequest } from '../../shared/contract';
 import { isUserQuestion, isYesNo, yesNoOf } from '../../shared/yes-no';
 import type { PhoneCommands } from './phone-port';
@@ -30,20 +28,14 @@ import type { McpTool } from '../mcp/server';
 export const RELAY_MS = 30 * 60_000;
 /** What relay_question hands back: the question, the chat, what to write word for word, and the request it relays. */
 export interface Relayed { question: string; chat: string; write: string; requestId: string }
-/** the Orchestrator's own question tool (it runs on Claude): its panel shows on Remote Control */
-const ASK_TOOL = 'AskUserQuestion';   // exactly: a connector tool named …__AskUserQuestion writes its own result
 /** where a user's message was typed away from the PC: Telegram ('phone') or Remote Control ('remote') */
 type Channel = 'phone' | 'remote';
 /** relay_question's refusal of a command Telegram cannot show (#390): what the Orchestrator tells him instead */
 const TELEGRAM_HIDES = (title: string): string => `Not relayed: the user is writing from Telegram, which hides commands, paths and addresses, and his «sì» never runs a command he did not read whole. Do not ask him yes or no. Tell him in one line that a command of «${title}» waits for him: he approves it with Esegui on the PC, or from Remote Control, where he reads it whole.`;
 
-/** Remote Control (#425): the question goes into the Orchestrator's own AskUserQuestion, whose pick the app delivers */
-const askText = (ask: string, before?: string): string =>
-  `${before ? `First write to the user, exactly, keeping the line breaks: «${before}». Then a` : 'A'}sk the user with your own AskUserQuestion tool: one question, exactly «${ask}», header «Sì o no», two options «Sì» and «No» (nothing else). Remote Control shows it as a panel with buttons. His pick there is delivered by the app: you do nothing more, never answer it yourself, never call app_resolve_question for it. If it cannot be delivered the app tells you.`;
-
-/** what the Orchestrator writes to the user, word for word: the card's parts, one per line, then «Rispondi sì o no» */
+/** what the Orchestrator writes to the user as plain text, word for word: the card's parts, one per line, then «Rispondi sì o no» */
 const writeText = (title: string, lines: readonly string[]): string =>
-  `Write to the user, exactly${lines.length > 1 ? ', keeping the line breaks' : ''}: «${title} chiede: ${lines.join('\n')}${lines.length > 1 ? '\n' : ' '}Rispondi sì o no.» and ask nothing else in that message. Their next message, if it is only «sì» or «no», answers it: the app delivers it, you do nothing more; any other reply ends the relay (relay again if needed). If it cannot be delivered the app tells you. Never answer it yourself.`;
+  `Write to the user as plain text (do not call AskUserQuestion), exactly${lines.length > 1 ? ', keeping the line breaks' : ''}: «${title} chiede: ${lines.join('\n')}${lines.length > 1 ? '\n' : ' '}Rispondi sì o no.» and ask nothing else in that message. Their next message, if it is only «sì» or «no», answers it: the app delivers it, you do nothing more; any other reply ends the relay (relay again if needed). If it cannot be delivered the app tells you. Never answer it yourself.`;
 
 export interface RelayDeps {
   chats(): ChatSummary[];
@@ -58,48 +50,25 @@ export interface RelayDeps {
   now?(): number;
 }
 
-/** ask = the exact question of the Orchestrator's AskUserQuestion that answers it (Remote Control, #425) */
-interface Relay { orchestratorId: string; chatId: string; requestId: string; question: string; at: number; command?: boolean; ask?: string }
-
-/** The pick of an AskUserQuestion result for one question: Claude Code answers «"<question>"="<label>"». */
-export function pickOf(output: string, question: string): 'yes' | 'no' | null {
-  const fold = (t: string) => t.replace(/\s+/g, ' ').trim();
-  const out = fold(output), q = fold(question);
-  const at = out.indexOf(`"${q}"=`);
-  if (at >= 0) { const m = /^"([^"]*)"/.exec(out.slice(at + q.length + 3)); if (m) return yesNoOf(m[1]!); }
-  // one question asked: the only quoted Sì or No in the result, the question's own text left out
-  const rest = q ? out.split(q).join(' ') : out;
-  const found = [...rest.matchAll(/"([^"]{1,30})"/g)].map(m => yesNoOf(m[1]!)).filter((x): x is 'yes' | 'no' => !!x);
-  return new Set(found).size === 1 ? found[0]! : null;
-}
+interface Relay { orchestratorId: string; chatId: string; requestId: string; question: string; at: number; command?: boolean }
 
 export class QuestionRelay {
   private relays = new Map<string, Relay>();
   /** a relay another message ended (the user may not have seen the question yet): a bare «sì»/«no» after it is told */
   private ended = new Map<string, Relay>();
-  /** the Orchestrator's panels (tool item ids) whose pick already answered a relay */
-  private usedPanels = new Set<string>();
   constructor(private readonly d: RelayDeps) {}
 
-  /** A relay waits for the Orchestrator's own Sì/No panel (#425): that question carries its brief in its text, so the
-   *  brief gate (ADR 0150) lets it through without a show_ui. */
-  panelArmed(orchestratorId: string): boolean {
-    const r = this.relays.get(orchestratorId);
-    return !!r?.ask && this.now() - r.at <= RELAY_MS;
-  }
   private now(): number { return this.d.now?.() ?? Date.now(); }
 
-  /** The Orchestrator relays a work chat's open Sì/No question: what it must write to the user, word for word.
-   *  remote = the user follows it from Remote Control (the app's own push, remote-push.ts): its panel, whatever channel
-   *  his last message came from. */
-  relay(orchestratorId: string, chatId: string, opts: { remote?: boolean } = {}): Relayed {
+  /** The Orchestrator relays a work chat's open Sì/No question as plain text: what it must write word for word. */
+  relay(orchestratorId: string, chatId: string): Relayed {
     const chats = this.d.chats(), o = chats.find(c => c.id === orchestratorId), c = chats.find(x => x.id === chatId);
     if (!o?.isOrchestrator) throw new Error('Only the Orchestrator relays questions.');
     const cmds = (this.d.commands?.pending() ?? []).filter(p => p.chatId === chatId);
-    // its own command block waits for Esegui, a PC button: relayed too (#425); its own questions are its AskUserQuestion
+    // its own command block waits for Esegui, a PC button: relayed too; its own questions are its AskUserQuestion
     if (chatId === orchestratorId && c && !c.closedAt) {
       if (!cmds[0]) throw new Error('Your own questions are already the user\'s: only a command block of yours that waits for Esegui is relayed.');
-      return this.relayCommand(orchestratorId, c.title, cmds[0], !!opts.remote);
+      return this.relayCommand(orchestratorId, c.title, cmds[0]);
     }
     if (!c || c.isOrchestrator || c.closedAt) throw new Error('chatId: an open work chat (app_pending).');
     const asks = [...cmds, ...this.d.pending().filter(p => p.chatId === chatId)].sort((a, b) => a.at - b.at);
@@ -109,7 +78,7 @@ export class QuestionRelay {
     const cmd = cmds[0];
     // on Telegram a command it cannot show whole waits for the PC, and the chat's own Sì/No question goes first (#390)
     const hidden = !!cmd && this.lastChannel(orchestratorId) === 'phone' && !commandShownWhole(cmd);
-    if (cmd && !(hidden && asks.some(x => x.type === 'question'))) return this.relayCommand(orchestratorId, c.title, cmd, !!opts.remote);
+    if (cmd && !(hidden && asks.some(x => x.type === 'question'))) return this.relayCommand(orchestratorId, c.title, cmd);
     const p = asks.find(x => x.type === 'question');
     if (!p) throw new Error('Only a question or a command is relayed. A permission you answer yourself with app_resolve_question (allow); one that runs on production, a database or Azure: show the user what it runs, and after his yes answer it with confirmed true.');
     const q = p.questions?.[0];
@@ -123,19 +92,11 @@ export class QuestionRelay {
     this.armed(orchestratorId);
     let brief;
     try { brief = briefFor(p, this.d.items(chatId)); } catch { brief = undefined; }
-    const lines = questionLines(q.question, brief), remote = !!opts.remote || this.lastChannel(orchestratorId) === 'remote' || this.panelFor(orchestratorId, p.id);
-    const ask = remote ? `${c.title} chiede: ${lines.join('\n')}` : undefined;
-    this.relays.set(orchestratorId, { orchestratorId, chatId, requestId: p.id, question: q.question, at: this.now(), ...(ask ? { ask } : {}) });
+    const lines = questionLines(q.question, brief);
+    this.relays.set(orchestratorId, { orchestratorId, chatId, requestId: p.id, question: q.question, at: this.now() });
     this.ended.delete(orchestratorId);
-    log.info('chats', 'question relayed through the Orchestrator', { chat: chatId, data: { request: p.id, panel: remote } });
-    return { question: q.question, chat: c.title, write: ask ? askText(ask) : writeText(c.title, lines), requestId: p.id };
-  }
-
-  /** This request is relayed now with the Orchestrator's panel: relayed again (the Orchestrator's own call after the
-   *  app's push), it keeps the panel, so his pick there is still delivered. */
-  private panelFor(orchestratorId: string, requestId: string): boolean {
-    const r = this.relays.get(orchestratorId);
-    return !!r?.ask && r.requestId === requestId && this.now() - r.at <= RELAY_MS;
+    log.info('chats', 'question relayed through the Orchestrator', { chat: chatId, data: { request: p.id } });
+    return { question: q.question, chat: c.title, write: writeText(c.title, lines), requestId: p.id };
   }
 
   /** A relay of this Orchestrator still waits for the user (its question or command still open): one at a time. */
@@ -168,7 +129,7 @@ export class QuestionRelay {
     return null;
   }
 
-  private relayCommand(orchestratorId: string, title: string, p: PendingRequest, forceRemote = false): Relayed {
+  private relayCommand(orchestratorId: string, title: string, p: PendingRequest): Relayed {
     // he is on Telegram, which would show «[comando: eseguilo dal PC]» in place of this command: no question is asked
     // whose «sì» could not run it (#390)
     if (this.lastChannel(orchestratorId) === 'phone' && !commandShownWhole(p)) throw new Error(TELEGRAM_HIDES(title));
@@ -178,13 +139,12 @@ export class QuestionRelay {
       const other = this.d.chats().find(x => x.id === armed.chatId)?.title ?? armed.chatId;
       throw new Error(`The user has not answered the question of «${other}» yet: one relayed question at a time. Relay this one after that answer.`);
     }
-    const question = 'Eseguo questo comando sul tuo PC?', remote = forceRemote || this.lastChannel(orchestratorId) === 'remote' || this.panelFor(orchestratorId, p.id);
-    this.relays.set(orchestratorId, { orchestratorId, chatId: p.chatId, requestId: p.id, question, at: this.now(), command: true, ...(remote ? { ask: question } : {}) });
+    const question = 'Eseguo questo comando sul tuo PC?';
+    this.relays.set(orchestratorId, { orchestratorId, chatId: p.chatId, requestId: p.id, question, at: this.now(), command: true });
     this.ended.delete(orchestratorId);
-    log.info('chats', 'command relayed through the Orchestrator', { chat: p.chatId, data: { request: p.id, panel: remote } });
-    // Remote Control: the whole command written first (his «sì» runs only what he read), the question in the panel
+    log.info('chats', 'command relayed through the Orchestrator', { chat: p.chatId, data: { request: p.id } });
     const lines = commandLines(p, title);
-    return { question, chat: title, write: remote ? askText(question, `${title} chiede: ${lines.slice(1).join('\n')}`) : writeText(title, lines), requestId: p.id };
+    return { question, chat: title, write: writeText(title, lines), requestId: p.id };
   }
 
   /** the Orchestrator wrote the whole command to the user after relaying it (spaces folded: Markdown may rewrap it) */
@@ -232,30 +192,8 @@ export class QuestionRelay {
       }
       return false;
     }
-    // a relay asked in the Orchestrator's panel (Remote Control) is answered there; a message typed meanwhile still is
     this.relays.delete(orchestratorId);                  // the next own message: an answer or the end of the relay
     return this.decide(orchestratorId, r, said, via);
-  }
-
-  /** An item of the Orchestrator's chat (wiring.ts taps chat:item): the result of its AskUserQuestion that carries a
-   *  relayed question (Remote Control, #425) answers it with the user's pick, made in that panel on the phone or the PC.
-   *  True = it answered a relayed question. */
-  async toolAnswered(orchestratorId: string, item: ChatItem): Promise<boolean> {
-    const r = this.relays.get(orchestratorId);
-    // a panel asked after this relay, each one used once: an older answer shown again never answers a newer relay
-    if (!r?.ask || item.kind !== 'tool' || item.status === 'running' || item.name !== ASK_TOOL || item.at < r.at || this.usedPanels.has(item.id)) return false;
-    const fold = (t: string) => t.replace(/\s+/g, ' ').trim();
-    const qs = (item.input as { questions?: { question?: unknown }[] } | null)?.questions;
-    if (!Array.isArray(qs) || qs.length !== 1 || fold(String(qs[0]?.question ?? '')) !== fold(r.ask)) return false;
-    this.relays.delete(orchestratorId);
-    this.usedPanels.add(item.id);
-    const said = item.status === 'ok' ? pickOf(item.output ?? '', String(qs[0]!.question)) : null;
-    if (!said) {
-      log.warn('chats', 'relayed panel answer not read', { chat: r.chatId, data: { status: item.status }, hint: 'the Orchestrator is told to relay it again' });
-      this.d.notify?.(orchestratorId, `[evento app] La risposta dell'utente nel pannello non è stata letta (${item.status === 'ok' ? 'né Sì né No' : 'pannello chiuso senza risposta'}): la domanda di «${this.d.chats().find(c => c.id === r.chatId)?.title ?? r.chatId}» è ancora aperta. Inoltrala di nuovo con relay_question.`);
-      return false;
-    }
-    return this.decide(orchestratorId, r, said, 'remote');
   }
 
   /** his «sì», «no» or other words (null) for a relay taken off the list: delivered, put aside or told */
@@ -292,7 +230,7 @@ export class QuestionRelay {
   tool(): McpTool {
     return {
       name: 'relay_question',
-      description: 'Bring a work chat\'s open Sì/No question to the user through THIS conversation (Remote Control, phone, PC): the app returns its exact text; write it to the user as told (from Remote Control: in your own AskUserQuestion with Sì and No, which shows him buttons; the app delivers his pick). Their next message that is only «sì» or «no» answers it (the app delivers it). A command the chat left is relayed first, as «Eseguo sul PC?», whole: his «sì» runs it on the PC (production, databases and Azure too: he read it). Your own command block waiting for Esegui (a PC button) is relayed the same way: pass your own chatId. While he writes from Telegram a command it cannot show whole is refused: say what the refusal tells you. A permission is never relayed: answer it with app_resolve_question.',
+      description: 'Bring a work chat\'s open Sì/No question to the user through THIS conversation (Remote Control, phone, PC): the app returns its exact plain-text message; write it to the user as told (never open your own AskUserQuestion for it). Their next message that is only «sì» or «no» answers it (the app delivers it). A command the chat left is relayed first, as «Eseguo sul PC?», whole: his «sì» runs it on the PC (production, databases and Azure too: he read it). Your own command block waiting for Esegui (a PC button) is relayed the same way: pass your own chatId. While he writes from Telegram a command it cannot show whole is refused: say what the refusal tells you. A permission is never relayed: answer it with app_resolve_question.',
       inputSchema: { type: 'object', required: ['chatId'], additionalProperties: false, properties: { chatId: { type: 'string', description: 'the work chat that waits (app_pending)' } } },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       run: (a, ctx) => JSON.stringify(this.relay(callerOf(ctx.params), String(a.chatId ?? ''))),

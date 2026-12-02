@@ -17,7 +17,7 @@ function setup(status = 'connected', pending: PendingRequest[] = [q('r1')]) {
   const held = new Set<string>();
   let relayed = (_c: string) => 'r1';
   const push = new RemoteQuestionPush({ chats: () => state.chats, pending: () => state.pending,
-    relay: chatId => ({ write: 'Ask the user with your own AskUserQuestion tool.', requestId: relayed(chatId) }),
+    relay: chatId => ({ write: 'Write to the user as plain text (do not call AskUserQuestion): «Air · Concorrenza chiede: Aggiungo il lock? Rispondi sì o no.»', requestId: relayed(chatId) }),
     busy: () => busy, holds: (c, r) => held.has(`${c}/${r}`),
     tell: (_o, t) => { told.push(t); } });
   return { push, told, state, held, setBusy: (b: boolean) => { busy = b; }, setRelayed: (fn: (c: string) => string) => { relayed = fn; } };
@@ -93,6 +93,7 @@ describe('questions taken to Remote Control', () => {
     expect(push.waiting('w', multi)).toBe(true);
     expect(told[0]).toBe(freeQuestionText('Air · Concorrenza', multi));
     expect(told[0]).toContain('«main», «dev»');
+    expect(told[0]).toContain('non usare AskUserQuestion');
     expect(told[0]).toContain('app_resolve_question');
   });
 });

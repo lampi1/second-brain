@@ -374,10 +374,8 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
     runs: chatId => runsRef.current?.list(chatId) ?? [],
     writeDelayMs: 250, // chats.json and agent-runs.json: one asynchronous write per burst (the main-process freezes, 2026-10-27)
     priceOf,
-    // the Orchestrator's own Sì/No panel for a relayed question carries its brief in the text (#425)
-    briefReady: chatId => relayRef.current?.panelArmed(chatId) || (briefRef.current?.hasBrief(chatId) ?? true),
+    briefReady: chatId => briefRef.current?.hasBrief(chatId) ?? true,
     briefOptions: chatId => briefRef.current?.briefOptions(chatId) ?? null,
-    relayPanel: chatId => relayRef.current?.panelArmed(chatId) ?? false,
     prepareDelegation: delegateWorktrees.prepare,
     startFailed: c => { engineHealth.fail(c.harness); return startElsewhere(c, engineNowDeps); },
     engineNow: c => engineNow(c),
@@ -827,9 +825,9 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
     notify: (orchestratorId, text) => { void manager.send(orchestratorId, text, undefined, false, 'App', false, { kind: 'app' }).catch(() => {}); },
     commands: awayCommands });
   relayRef.current = relay;
-  // while Remote Control is on, the app takes each question to the phone itself (ADR 0376)
+  // while Remote Control is on, the app takes each question to the phone as plain Orchestrator text (ADR 0376)
   const remotePush = new RemoteQuestionPush({ chats: () => manager.list(), pending: () => manager.pending(),
-    relay: (orchestratorId, chatId) => relay.relay(orchestratorId, chatId, { remote: true }),
+    relay: (orchestratorId, chatId) => relay.relay(orchestratorId, chatId),
     busy: orchestratorId => relay.busy(orchestratorId), holds: (chatId, requestId) => relay.holds(chatId, requestId),
     tell: (orchestratorId, text) => manager.send(orchestratorId, text, undefined, false, 'App', false, { kind: 'app' }).then(() => undefined) });
   remotePushRef.current = remotePush;
@@ -839,8 +837,6 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
   ctx.emitter.tap((channel, payload) => {
     if (channel !== 'chat:item') return;
     const { chatId, item, replace } = payload as EventMap['chat:item'];
-    // his pick in the Orchestrator's own question panel, for a question relayed while he writes from Remote Control (#425)
-    if (item.kind === 'tool') { if (item.status !== 'running' && manager.list().find(c => c.id === chatId)?.isOrchestrator) void relay.toolAnswered(chatId, item); return; }
     if (replace || item.kind !== 'user' || item.from || !manager.list().find(c => c.id === chatId)?.isOrchestrator) return;
     // Remote Control's echo of what he typed on the phone (Telegram's went through send): his last message too (ADR 0275)
     if (item.via === 'phone') manager.noteUserSaid(chatId, item.text);

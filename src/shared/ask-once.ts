@@ -21,7 +21,13 @@ import { ENOUGH_QUESTIONS } from './strategy';
 import { bareLabel, yesNoOf } from './yes-no';
 
 const MARK = /\s*\((consigliat[oa]|recommended|empfohlen)\)\s*/gi;
-const fold = (text: string): string => text.toLowerCase().replace(MARK, ' ').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/[^\p{L}\p{N}_-]+/gu, ' ').trim(); // «orders_old» and «orders-old» stay one word
+/** leading speaker prefix («X» chiede: ..., X asks: ..., X fragt: ...); only stripped when content follows */
+const SPEAKER = /^\s*[^\n:]{1,80}?\b(?:chiede|asks|fragt)\s*:\s*/iu;
+const stripSpeaker = (text: string): string => {
+  const rest = text.replace(SPEAKER, '');
+  return rest.trim() ? rest : text;
+};
+const fold = (text: string): string => stripSpeaker(text).toLowerCase().replace(MARK, ' ').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/[^\p{L}\p{N}_-]+/gu, ' ').trim(); // «orders_old» and «orders-old» stay one word
 /** every word of a question, each once (numbers and short words too: «test 7» is not «test 8») */
 const words = (text: string): Set<string> => new Set(fold(text).split(' ').filter(w => /[\p{L}\p{N}]/u.test(w)));
 

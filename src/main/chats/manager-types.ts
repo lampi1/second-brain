@@ -44,9 +44,6 @@ export interface ChatManagerOptions {
   briefReady?: (chatId: string) => boolean;
   /** the engine's own Sì / No labels this chat's waiting brief declares (genui/artifacts.ts briefOptions, #378) */
   briefOptions?: (chatId: string) => OptionMap | null;
-  /** the Orchestrator's next Sì/No panel carries a relayed question (chats/relay.ts panelArmed, #425): the one case in
-   *  which it may ask a work chat's open question as its own (ADR 0327) */
-  relayPanel?: (chatId: string) => boolean;
   /** the roles in a few lines, for the Orchestrator's first message of a session (agents/discovery.ts roleCatalogBrief) */
   roleCatalogBrief?: () => string;
   /** the language the user wants replies in (ADR 0120: locale.ts uiLang, the setting or Windows'); absent = not named */

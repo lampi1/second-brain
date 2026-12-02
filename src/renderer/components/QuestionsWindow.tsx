@@ -13,7 +13,7 @@ import { answeredInField } from '../lib/field-answer';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Harness, PendingRequest } from '@shared/contract';
 import { isYesNo, yesNoOf } from '@shared/yes-no';
-import { focusChat, openAskingChat, openPlanOf, reqKey } from '../actions';
+import { openAskingChat, openPlanOf, reqKey } from '../actions';
 import { qwinStats } from '../lib/questions';
 import { commandsOfTurn, orchestratorIdOf } from '../lib/orchestrator-route';
 import { sameList } from '../store/state';
@@ -248,7 +248,7 @@ function AskCard({ ask, name, harness, onLater, onExplain }: { ask: Ask; name: s
           </button>
         )}
         <span className="sp" />
-        {!isOrchestratorChat(ask) && <button type="button" className="btn btn-ghost btn-s" onClick={() => focusChat(ask.chatId)} data-testid="qwin-open-chat">{t('chat.questions.openChat')} <IconArrowRight size={12} /></button>}
+        {!isOrchestratorChat(ask) && <button type="button" className="btn btn-ghost btn-s" onClick={() => openAskingChat(ask.chatId)} data-testid="qwin-open-chat">{t('chat.questions.openChat')} <IconArrowRight size={12} /></button>}
         <button type="button" className="btn btn-ghost btn-s" onClick={onLater} data-testid="qwin-later" data-tip={t('chat.questions.laterTip')}>{t('chat.questions.later')} <Kbd>Esc</Kbd></button>
       </div>
     </div>
