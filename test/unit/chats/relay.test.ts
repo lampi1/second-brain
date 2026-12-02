@@ -316,6 +316,55 @@ it('switch guard: after an unanswered A→B switch to a command, a late «sì» 
   await runCase('no');
 });
 
+it('switch guard: free text («Cosa cambia?») after re-arm preserves mustShow for both questions and commands until a fresh assistant reshow', async () => {
+  // Question path: switch refusal → re-arm → «Cosa cambia?» → re-arm → «sì» before reshow refused → fresh reshow → «sì» delivered
+  const w = world([yesNo('q1', 'dev', 'Elimino la cache?'), yesNo('q2', 'qa', 'Faccio push su main?')]);
+  w.r.relay('orch', 'dev');
+  w.pending.splice(0, 1);
+  const bFirst = w.r.relay('orch', 'qa');
+  w.items.push({ kind: 'assistant', id: 'a1', at: 1000, text: bFirst.write } as ChatItem);
+  expect(await w.r.userSaid('orch', 'sì', 'remote')).toBe(false); // switch refusal -> reconfirm set
+  w.r.relay('orch', 'qa');                                        // re-arm (mustShow = true)
+  expect(await w.r.userSaid('orch', 'Cosa cambia?', 'remote')).toBe(false); // free text must preserve reconfirm
+  const bSecond = w.r.relay('orch', 'qa');                        // re-arm again -> still mustShow = true
+  expect(await w.r.userSaid('orch', 'sì', 'remote')).toBe(false); // before fresh assistant message: refused!
+  expect(w.answered).toEqual([]);
+  expect(w.told.at(-1)).toContain('non gli hai ancora mostrato di nuovo la domanda');
+  w.r.relay('orch', 'qa');
+  w.items.push({ kind: 'assistant', id: 'a2', at: 1000, text: bSecond.write } as ChatItem);
+  expect(await w.r.userSaid('orch', 'sì', 'remote')).toBe(true);
+  expect(w.answered).toHaveLength(1);
+
+  // Command path: switch refusal → re-arm → «Cosa cambia?» → re-arm → «no» before reshow never dismisses command
+  const pending = [yesNo('q1', 'dev', 'Continuo?')];
+  const cmds: PendingRequest[] = [];
+  const ran: string[] = [], dismissed: string[] = [], told: string[] = [];
+  const chats = [chat({ id: 'orch', isOrchestrator: true, title: 'Orchestrator' }), chat({ id: 'dev', title: 'Dev' })];
+  const said: ChatItem[] = [];
+  const r = new QuestionRelay({
+    chats: () => chats, pending: () => pending, items: id => (id === 'orch' ? said : []), answer: async () => {},
+    notify: (_o, text) => { told.push(text); },
+    commands: { pending: () => cmds, run: (_c, id, confirmed) => { ran.push(confirmed ? `${id}:confirmed` : id); cmds.splice(cmds.findIndex(x => x.id === id), 1); }, dismiss: (_c, id) => { dismissed.push(id); cmds.splice(cmds.findIndex(x => x.id === id), 1); } },
+  });
+  r.relay('orch', 'dev');
+  pending.splice(0, 1);
+  cmds.push(cmd('c1', 'dev', 'git push origin main'));
+  const cFirst = r.relay('orch', 'dev');
+  said.push({ kind: 'assistant', id: 'ca1', at: Date.now(), text: cFirst.write } as ChatItem);
+  expect(await r.userSaid('orch', 'sì', 'remote')).toBe(false);   // switch refusal -> reconfirm set
+  r.relay('orch', 'dev');                                         // re-arm (mustShow = true)
+  expect(await r.userSaid('orch', 'Cosa cambia?', 'remote')).toBe(false); // free text preserves reconfirm
+  const cSecond = r.relay('orch', 'dev');                         // re-arm again -> still mustShow = true
+  expect(await r.userSaid('orch', 'no', 'remote')).toBe(false);   // before reshow: «no» never dismisses command
+  expect(dismissed).toEqual([]);
+  expect(ran).toEqual([]);
+  expect(cmds).toHaveLength(1);
+  r.relay('orch', 'dev');
+  said.push({ kind: 'assistant', id: 'ca2', at: Date.now(), text: cSecond.write } as ChatItem);
+  expect(await r.userSaid('orch', 'sì', 'remote')).toBe(true);
+  expect(ran).toEqual(['c1:confirmed']);
+});
+
 it('the Orchestrator\'s own command block is relayed too (Esegui is a PC button), never its own questions', async () => {
   const p = withCommands([cmd('c9', 'orch', 'Get-Date')]);
   expect(p.show('orch').question).toBe('Eseguo questo comando sul tuo PC?');

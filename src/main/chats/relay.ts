@@ -226,7 +226,7 @@ export class QuestionRelay {
   private commandSaid(r: Relay, said: 'yes' | 'no' | null, orchestratorId: string, via?: Channel): boolean {
     const cmds = this.d.commands, p = cmds?.pending().find(x => x.chatId === r.chatId && x.id === r.requestId);
     if (!cmds || !p) return false;                       // run or put aside elsewhere first
-    if (!said) { this.ended.set(orchestratorId, r); return false; }
+    if (!said) { this.ended.set(orchestratorId, r); if (r.switchedFrom || r.mustShow) this.rememberReconfirm(r); return false; }
     const why = this.now() - r.at > RELAY_MS ? 'l\'inoltro era scaduto (30 min)'
       : r.switchedFrom ? switchedReason(r.switchedFrom, said)
       : r.mustShow && !this.shownWhole(orchestratorId, r, p.command?.code ?? '') ? RESHOW_REASON
@@ -275,7 +275,7 @@ export class QuestionRelay {
     if (r.command) return this.commandSaid(r, said, orchestratorId, via);
     const p = this.d.pending().find(x => x.chatId === r.chatId && x.id === r.requestId);
     if (!p) return false;                                // answered elsewhere first: nothing waits for this word
-    if (!said) { this.ended.set(orchestratorId, r); return false; }   // something else: the Orchestrator reads it
+    if (!said) { this.ended.set(orchestratorId, r); if (r.switchedFrom || r.mustShow) this.rememberReconfirm(r); return false; }   // something else: the Orchestrator reads it
     const option = p.questions?.[0]?.options.find(o => yesNoOf(o.label) === said);
     const why = this.now() - r.at > RELAY_MS ? 'l\'inoltro era scaduto (30 min)'
       : r.switchedFrom ? switchedReason(r.switchedFrom, said)
