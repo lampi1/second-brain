@@ -89,12 +89,14 @@ describe('the waiting list\'s short cards', () => {
     expect(commandHead('Get-Content x.txt', '', null).risk).toBe('read');
     expect(commandHead('rm -rf build', 'C:/a/b', 'prod').risk).toBe('prod');
   });
-  it('a yes/no question: who · topic, the question, Sì / No / Cosa cambia?', () => {
-    const out = html(createElement(QuestionCard, { who: 'Stratega', topic: 'Air MCP', question: 'Approvi i passi 6 e 7?', sent: false, onYes: () => {}, onNo: () => {}, onExplain: () => {}, onOpen: () => {} }));
+  it('a yes/no question: who · topic, the question, Sì / No / Cosa cambia? and Apri chat', () => {
+    const out = html(createElement(QuestionCard, { who: 'Stratega', topic: 'Air MCP', question: 'Approvi i passi 6 e 7?', sent: false, onYes: () => {}, onNo: () => {}, onExplain: () => {}, onOpen: () => {}, onChat: () => {} }));
     expect(out).toContain('Stratega · Air MCP');
     expect(out).toContain('Approvi i passi 6 e 7?');
     expect(out).toContain('>Sì</button>');
     expect(out).toContain('>No</button>');
     expect(out).toContain('Cosa cambia?');
+    expect(out).toContain('oc-btn oc-open-chat');
+    expect(out).toContain('Apri chat');
   });
 });

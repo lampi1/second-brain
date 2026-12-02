@@ -168,11 +168,15 @@
 .oask-age::before { content: "·"; margin-right: 5px; }
 .oask-later { margin-left: 4px; padding: 0 6px; border-radius: var(--r-s); background: var(--surface-3); }
 .oask-q { font-size: 13.5px; font-weight: 600; color: var(--text); line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
-.oask-yn { flex: none; height: 26px; padding: 0 10px; border-radius: var(--r-s); border: 1px solid var(--border-2); background: var(--surface); color: var(--text); font: 600 12.5px var(--font); cursor: pointer; white-space: nowrap; }
+.oask-yn { flex: none; height: 26px; padding: 0 10px; border-radius: var(--r-s); border: 1px solid var(--border-2); background: var(--surface); color: var(--text); font: 600 12.5px var(--font); cursor: pointer; white-space: nowrap; transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+@media (prefers-reduced-motion: reduce) { .oask-yn { transition: none; } }
+.oask-yn:hover:not(:disabled) { background: var(--surface-3); border-color: var(--border-control); color: var(--text); }
 .oask-yn.y { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.oask-yn.y:hover:not(:disabled) { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--on-accent); }
 .oask.k-perm .oask-yn.y { background: var(--surface); border-color: var(--border-3); color: var(--text); }
+.oask.k-perm .oask-yn.y:hover:not(:disabled) { background: var(--surface-3); border-color: var(--border-control); color: var(--text); }
 .oask-yn.n { color: var(--text-2); }
-.oask-yn:hover:not(:disabled) { border-color: var(--border-3); }
+.oask-yn.n:hover:not(:disabled) { background: var(--surface-3); border-color: var(--border-control); color: var(--text); }
 .oask-yn:disabled { opacity: .5; cursor: default; }
 .oask-explain-icon { color: var(--violet); opacity: .82; }
 .oask-explain-icon:hover { opacity: 1; background: var(--violet-bg); color: var(--violet); }

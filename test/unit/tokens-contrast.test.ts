@@ -63,6 +63,7 @@ const PAIRS: [string, string, number, string][] = [
   ['--accent', '--surface', 4.5, 'accent text and links'],
   ['--accent', '--surface-2', 4.5, 'accent text on raised'],
   ['--on-accent', '--accent', 4.5, 'primary button label and the sidebar counters'],
+  ['--on-accent', '--accent-strong', 4.5, 'primary button label on hover'],
   ['--focus', '--surface', 3, 'focus ring'],
   ['--focus', '--bg', 3, 'focus ring on canvas'],
   ['--del-fg', '--surface-3', 4.5, 'a red ✕ on its hover'],
@@ -213,5 +214,35 @@ describe('no low-contrast text on its own background (dark mode)', () => {
       }
     }
     expect(low).toEqual([]);
+  });
+
+  it('Sì/No and action button hover rules in orch-chat.css and qwin.css have dedicated specificity and >= 4.5:1 contrast', () => {
+    const orchCss = fs.readFileSync(path.join(STYLES, 'orch-chat.css'), 'utf8');
+    const qwinCss = fs.readFileSync(path.join(STYLES, 'qwin.css'), 'utf8');
+    const surface = colour(dark, dark, '--surface'), bg = colour(dark, dark, '--bg');
+    const checkHover = (css: string, file: string, selectors: string[]) => {
+      const parsed = rules(css);
+      for (const sel of selectors) {
+        const match = parsed.find(([s]) => s.trim() === sel);
+        expect(match, `${file} missing ${sel}`).toBeDefined();
+        const body = match![1]!;
+        const b = /(?:^|;)\s*background(?:-color)?\s*:\s*([^;!]+)/.exec(body);
+        const c = /(?:^|;)\s*color\s*:\s*([^;!]+)/.exec(body);
+        expect(b, `${file} ${sel} missing background`).not.toBeNull();
+        expect(c, `${file} ${sel} missing color`).not.toBeNull();
+        const back = parse(b![1]!), fore = parse(c![1]!);
+        expect(back && fore, `${file} ${sel} unparseable colours`).toBeTruthy();
+        for (const base of [surface, bg]) {
+          const under = over(back!, base);
+          expect(ratio(over(fore!, under), under), `${file} ${sel}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    };
+    checkHover(orchCss, 'orch-chat.css', [
+      '.oc-btn.oc-pri:hover:not(:disabled)',
+      '.oc-btn.oc-amb:hover:not(:disabled)',
+      '.oc-btn.oc-open-chat:hover:not(:disabled)',
+    ]);
+    checkHover(qwinCss, 'qwin.css', ['.oask-yn.y:hover:not(:disabled)']);
   });
 });
