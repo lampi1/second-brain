@@ -222,6 +222,20 @@ describe('typed text in the feed', () => {
       expect(item.output, label).toBe('•••');
       expect(req.detail, label).toBe('•••');
     }
+
+    // Arbitrary Unicode/symbol separators in TYPING_TITLE with empty input {} must never leak raw characters
+    for (const [label, rawText, expected] of [
+      ['unicode-sep-type', 'second-brain\u{1F511}\u{1F512}type', 'second-brain: type'],
+      ['unicode-sep-prefix', '9876\u{26A0}second-brain\u2728fill_form\u{1F512}tail', 'second-brain: fill_form'],
+      ['unicode-sep-key', 'Strumento second-brain\u{1F511}key', 'second-brain: key'],
+    ] as const) {
+      const item = maskTypedItem({ kind: 'tool', id: label, at: 1, name: 'Tool', summary: rawText, input: {}, output: 'out', status: 'ok' }) as ToolItem;
+      const req = maskTypedRequest({ id: label, type: 'permission', tool: 'Tool', title: rawText, detail: 'det', input: {}, at: 1 });
+      expect(item.summary, label).toBe(expected);
+      expect(req.title, label).toBe(expected);
+      expect(item.output, label).toBe('•••');
+      expect(req.detail, label).toBe('•••');
+    }
   });
 
   it('masks typing calls in the history read back from the transcript', () => {
