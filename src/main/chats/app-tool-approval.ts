@@ -67,3 +67,76 @@ export function acpAppTool(name: string, mcpUrl?: string | null, appMcpUrl?: str
  *  reads in its own workspace) still runs: the level shown on the role card is «parziale» there. */
 export const CODE_MODE_REFUSED = ['Shell', 'Read', 'Edit', 'Delete', 'Move', 'Search'] as const;
 export function codeModeRefuses(kindName: string): boolean { return (CODE_MODE_REFUSED as readonly string[]).includes(kindName); }
+
+const SAFE_MCP_SERVER = /^[A-Za-z0-9._-]+$/;
+const SAFE_MCP_TOOL = /^[A-Za-z0-9._:-]+$/;
+
+export interface NormalizedAcpTool {
+  /** Normalized PendingRequest.tool / ToolItem.name (e.g. mcp__<server>__<tool>, Tool, TodoWrite, WebSearch, TaskOutput) */
+  tool: string;
+  /** Tool name eligible for acpAppTool; empty string when the request must never bypass the permission gates */
+  appTool: string;
+  /** True for MCP calls (never refused as native tools in Code Mode) */
+  isMcp: boolean;
+  /** Optional display title when the engine's title omits the MCP server name */
+  title?: string;
+  /** Unwraps call_mcp_tool's { ServerName, ToolName, Arguments } payload into the inner arguments (idempotent) */
+  unwrapInput?: (raw: Record<string, unknown>) => Record<string, unknown>;
+}
+
+const unwrapCallMcpInput = (raw: Record<string, unknown>): Record<string, unknown> => {
+  if (typeof raw.ServerName !== 'string' || typeof raw.ToolName !== 'string') return raw;
+  const loc = raw.locations !== undefined ? { locations: raw.locations } : {};
+  const args = raw.Arguments;
+  if (args && typeof args === 'object' && !Array.isArray(args)) return { ...(args as Record<string, unknown>), ...loc };
+  if (args !== undefined) return { arguments: args, ...loc };
+  return { ...loc };
+};
+
+/** Normalizes ACP tool calls whose wire kind misclassifies non-shell tools as Shell (Antigravity agy 1.5.29 sends
+ *  kind "execute" for lazy call_mcp_tool, list_resources and read_resource calls, ADR 0332) or carries a direct
+ *  mcp_<server>_<tool> name apart from the display title. Any call carrying CommandLine or command stays untouched so
+ *  real shell commands (including empty ones) keep fail-closed command gating. */
+export function normalizeAcpTool(
+  engine: string,
+  kindName: string,
+  name: string,
+  title: string,
+  rawInput: Record<string, unknown>,
+): NormalizedAcpTool | null {
+  if (kindName === 'Shell' && (rawInput.CommandLine !== undefined || rawInput.command !== undefined)) return null;
+  if ((kindName === 'Shell' || kindName === 'Tool') && (name.startsWith('mcp__') || name.startsWith('mcp_'))) {
+    return { tool: name, appTool: name, isMcp: true };
+  }
+  if (engine !== 'antigravity') return null;
+  if (kindName === 'Shell' || kindName === 'Tool') {
+    const server = typeof rawInput.ServerName === 'string' ? rawInput.ServerName.trim() : '';
+    const tool = typeof rawInput.ToolName === 'string' ? rawInput.ToolName.trim() : '';
+    if (server && tool && (!name || name === 'call_mcp_tool')) {
+      const safe = SAFE_MCP_SERVER.test(server) && !server.includes('__') && SAFE_MCP_TOOL.test(tool);
+      const display = `${server}: ${tool}`;
+      if (!safe) return { tool: 'Tool', appTool: '', isMcp: true, title: display };
+      const mcpName = `mcp__${server}__${tool}`;
+      return { tool: mcpName, appTool: mcpName, isMcp: true, title: display, unwrapInput: unwrapCallMcpInput };
+    }
+    if (server && rawInput.ToolName === undefined) {
+      const isRead = name === 'read_resource' || (!name && typeof rawInput.Uri === 'string');
+      const isList = !isRead && (name === 'list_resources' || (!name && /\blist_resources\b|MCP Resource/i.test(title) && Object.keys(rawInput).every(k => k === 'ServerName' || k === 'toolSummary')));
+      if (isRead || isList) {
+        const op = isRead ? 'read_resource' : 'list_resources';
+        const safe = SAFE_MCP_SERVER.test(server) && !server.includes('__');
+        return { tool: safe ? `mcp__${server}__${op}` : 'Tool', appTool: '', isMcp: true, title: `${server}: ${op}` };
+      }
+    }
+  }
+  if (kindName === 'Shell') {
+    if (name === 'update_steps') return { tool: 'TodoWrite', appTool: '', isMcp: false };
+    if (name === 'search_web') return { tool: 'WebSearch', appTool: '', isMcp: false };
+    if (name === 'manage_task') {
+      const action = typeof rawInput.Action === 'string' ? rawInput.Action.trim().toLowerCase() : '';
+      if (action === 'list' || action === 'status') return { tool: 'TaskOutput', appTool: '', isMcp: false };
+      if (action === 'kill') return { tool: 'TaskStop', appTool: '', isMcp: false };
+    }
+  }
+  return null;
+}

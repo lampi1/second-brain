@@ -47,7 +47,7 @@
 // engineAllowed). Used by manager.ts through the HarnessSession interface (built by engines/sessions.ts).
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs';
-import { acpAppTool, APP_UI_TOOLS, appEndpoint, CODE_MODE_HINT, CODE_MODE_RULE, codeModeRefuses, cursorAppPermissions } from './app-tool-approval';
+import { acpAppTool, APP_UI_TOOLS, appEndpoint, CODE_MODE_HINT, CODE_MODE_RULE, codeModeRefuses, cursorAppPermissions, normalizeAcpTool } from './app-tool-approval';
 // Code Mode on ACP engines (Cursor, Antigravity, OpenCode; ADR 0331): native tools cannot be hidden, so the first turn's
 // context asks to prefer run_code (CODE_MODE_HINT) and the app refuses their permission requests (codeModeRefuses)
 import os from 'node:os';
@@ -1475,13 +1475,20 @@ export class AcpSession implements HarnessSession {
       const tc = o(p.toolCall);
       const options: AcpOption[] = arr(p.options).map(x => ({ optionId: s(o(x).optionId), name: s(o(x).name), kind: s(o(x).kind) })).filter(x => x.optionId);
       const known = this.tools.get(s(tc.toolCallId)); // the tool_call that came first carries the input (command, path)
-      const kindName = KIND_NAME[s(tc.kind)] ?? known?.name ?? 'Tool';
+      const baseKind = KIND_NAME[s(tc.kind)] ?? known?.name ?? 'Tool';
+      const rawName = stripAnsi(s(tc.name)).trim();
+      const rawTitle = stripAnsi(s(tc.title)).trim();
+      const wholeRaw = acpWhole(tc, this.wholeInputs.get(s(tc.toolCallId)));
+      const effectiveRaw = o(tc.rawInput && Object.keys(o(tc.rawInput)).length ? tc.rawInput : wholeRaw ?? known?.input ?? tc.rawInput ?? tc);
+      const norm = normalizeAcpTool(this.engine, baseKind, rawName, rawTitle, effectiveRaw);
+      const kindName = norm ? norm.tool : baseKind;
       // the app's own tools (agent_*, its MCP) on its own loopback endpoints are already granted to the chat, as Claude's
       // --allowedTools and Cursor's Mcp(...) rules do: answered once, no panel. OpenCode names an MCP tool <server>_<tool>
-      // in the title; Antigravity sends the tool's name apart (name: mcp_<server>_<tool>, title "Run mcp_…", ADR 0332)
-      const tool = stripAnsi(s(tc.name) || s(tc.title)).trim();
+      // in the title; Antigravity sends the tool's name apart (name: mcp_<server>_<tool>, title "Run mcp_…", ADR 0332) or
+      // wraps lazy MCP calls in call_mcp_tool ({ ServerName, ToolName, Arguments }, often with kind "execute")
+      const tool = norm ? norm.appTool : (rawName || rawTitle);
       const once = options.find(x => x.kind === 'allow_once');
-      if (kindName === 'Tool' && once && acpAppTool(tool, this.opts.mcpUrl, this.opts.appMcpUrl, !!this.opts.readOnly, !!this.opts.codeMode)) {
+      if ((norm?.isMcp || kindName === 'Tool') && tool && once && acpAppTool(tool, this.opts.mcpUrl, this.opts.appMcpUrl, !!this.opts.readOnly, !!this.opts.codeMode)) {
         log.info('chats', 'acp app tool allowed', { chat: this.opts.chatId, data: { engine: this.engine, tool } });
         return this.respond(id, { outcome: { outcome: 'selected', optionId: once.optionId } });
       }
@@ -1491,9 +1498,10 @@ export class AcpSession implements HarnessSession {
         log.info('chats', 'acp native tool refused in code mode', { chat: this.opts.chatId, data: { engine: this.engine, tool: kindName } });
         return this.respond(id, { outcome: { outcome: 'selected', optionId: reject.optionId } });
       }
-      const asInput = this.engine === 'antigravity' && kindName === 'Shell' ? antigravityShellInput : o;
-      const view = permissionView(tc, known, kindName, asInput);
-      const whole = acpWhole(tc, this.wholeInputs.get(s(tc.toolCallId)));
+      const asInput = norm?.unwrapInput
+        ? (v: unknown): Obj => norm.unwrapInput!(o(v))
+        : this.engine === 'antigravity' && kindName === 'Shell' ? antigravityShellInput : o;
+      const view = permissionView(norm?.title ? { ...tc, title: norm.title } : tc, known, kindName, asInput);
       this.asks.set(rid, { rpcId: id, method, options });
       this.pending({
         id: rid, type: 'permission', tool: kindName, title: view.title, detail: view.detail,
@@ -1501,10 +1509,10 @@ export class AcpSession implements HarnessSession {
         // An earlier tool update may have no rawInput (stored as {}): its empty input must not hide
         // the permission's locations from the path/role gates. Keep all locations even with raw input.
         // an empty rawInput (OpenCode's shape) falls back to the earlier tool call's input: the rules must read the arguments
-        input: trimInput({ ...asInput(tc.rawInput && Object.keys(o(tc.rawInput)).length ? tc.rawInput : known?.input ?? tc.rawInput ?? tc), ...(tc.locations !== undefined ? { locations: tc.locations } : {}) }), at, noAlways: true,
+        input: trimInput({ ...asInput(effectiveRaw), ...(tc.locations !== undefined ? { locations: tc.locations } : {}) }), at, noAlways: true,
         // the whole input beside the copy shortened for the screen: the request's own, or the earlier tool call's kept
         // whole (OpenCode's request comes with an empty rawInput). The app's own answer reads what will run (ADR 0294)
-      }, whole && asInput(whole));
+      }, wholeRaw && { ...asInput(wholeRaw), ...(tc.locations !== undefined ? { locations: tc.locations } : {}) });
       return;
     }
     if (method === 'cursor/ask_question') {
@@ -1753,17 +1761,23 @@ export class AcpSession implements HarnessSession {
     const prev = this.tools.get(id);
     const kind = s(u.kind) || (prev ? '' : 'other');
     if (kind && !KIND_NAME[kind]) this.drift('tool kind', kind, u);
-    const name = kind ? KIND_NAME[kind] ?? 'Tool' : prev?.name ?? 'Tool';
-    const title = s(u.title) ? stripAnsi(s(u.title)).replace(/`/g, '') : '';
+    const baseName = kind ? KIND_NAME[kind] ?? 'Tool' : prev?.name ?? 'Tool';
+    const rawName = stripAnsi(s(u.name)).trim();
+    const rawTitle = s(u.title) ? stripAnsi(s(u.title)).replace(/`/g, '') : '';
+    const rawInput = u.rawInput !== undefined && Object.keys(o(u.rawInput)).length ? o(u.rawInput) : o(this.wholeInputs.get(id));
+    const norm = normalizeAcpTool(this.engine, baseName, rawName, rawTitle, rawInput);
+    const name = norm ? norm.tool : baseName;
+    const title = norm?.title ?? rawTitle;
+    const shownInput = u.rawInput !== undefined ? (norm?.unwrapInput ? norm.unwrapInput(o(u.rawInput)) : u.rawInput) : undefined;
     const status = s(u.status);
     const diffs = arr(u.content).map(x => o(x)).filter(c => c.type === 'diff' && s(c.path)).map(c => ({ path: shortPath(s(c.path), this.opts.cwd), ...lineDiff(s(c.oldText), s(c.newText)) }));
     const text = [contentText(u.content), typeof u.rawOutput === 'string' ? u.rawOutput : s(o(u.rawOutput).output) || s(o(u.rawOutput).stdout)].filter(Boolean).join('\n');
-    const base: ToolItem = prev ?? { kind: 'tool', id: `t-${id}`, at: Date.now(), name, summary: name, input: trimInput(u.rawInput ?? {}), status: 'running' };
+    const base: ToolItem = prev ?? { kind: 'tool', id: `t-${id}`, at: Date.now(), name, summary: name, input: trimInput(shownInput ?? {}), status: 'running' };
     const item: ToolItem = {
       ...base,
       name,
-      summary: title ? cut(title.toLowerCase().startsWith(name.toLowerCase()) ? title : `${name}: ${title}`, 100) : base.summary,
-      ...(u.rawInput !== undefined ? { input: trimInput(u.rawInput) } : {}),
+      summary: title ? cut(norm?.isMcp || title.toLowerCase().startsWith(name.toLowerCase()) ? title : `${name}: ${title}`, 100) : base.summary,
+      ...(shownInput !== undefined ? { input: trimInput(shownInput) } : {}),
       status: status === 'completed' ? 'ok' : status === 'failed' ? 'error' : status ? 'running' : base.status,
       ...(text ? { output: cut(text, 4000) } : {}),
       ...(diffs.length ? { diff: diffs } : {}),

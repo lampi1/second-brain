@@ -83,6 +83,18 @@ uses for OpenCode and the catalog engines (`src/main/chats/acp.ts`). It differs 
   `waitBackground: true`, an `end_turn` with a tracked task still running and nothing queued sends one app follow-up
   per task (`bgWaitPrompt`, line «sys.bgWaitContinued»): the chat waits for its command instead of going idle on
   «Attendo…» and reporting too early.
+- **Lazy MCP meta-tools (`normalizeAcpTool`, amended 2026-12-11):** `agy 1.5.29` routes lazy MCP calls through
+  `call_mcp_tool` (`{ ServerName, ToolName, Arguments }`, with `title: "MCP Tool <ToolName>"`) and sends
+  `session/request_permission` and `tool_call` with `kind: "execute"` (mapped by `KIND_NAME` to `'Shell'`) and no
+  `CommandLine`. Before normalization, `acpAppTool` (which required `kindName === 'Tool'`) was skipped, Code Mode
+  refused it as a native `Shell`, and `autoPermit` failed closed on every call with `"a command with no line, under a
+  brain rule"`. `normalizeAcpTool` (`src/main/chats/app-tool-approval.ts`) now normalizes Antigravity's `call_mcp_tool`,
+  `list_resources` and `read_resource` (and direct `mcp_*` calls) to `mcp__<ServerName>__<ToolName>` with unwrapped
+  `Arguments` (only when no `CommandLine`/`command` is present and `ServerName` is safe and free of `__`), plus
+  non-shell `execute` built-ins (`update_steps` → `TodoWrite`, `search_web` → `WebSearch`, read/kill `manage_task` →
+  `TaskOutput`/`TaskStop`, leaving `send_input` and genuine empty shell commands fail-closed). App-owned tools pass
+  `acpAppTool` under its `uiOnly` and `codeMode` bounds; browser and external MCP tools flow through `autoPermit` and
+  `permissions.json` (`prod-db-write-mcp`, `mail-teams-send`, `namesRules`) and `maskTypedRequest`/`maskTypedItem`.
 - An ACP engine's models are known only after its first `session/new`: a chat created with a model before that is
   refused, as for the other catalog engines. Amended 2026-11-22 (owner: «fix it directly»): that left Antigravity with
   no first chat, because the Orchestrator can open one only with a listed model. Antigravity's list now comes from
