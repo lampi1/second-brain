@@ -1,6 +1,6 @@
 # ADR 0377 · The Orchestrator renames, merges and closes its topics
 
-Date: 2026-11-29 · Status: accepted (owner, 2026-11-29: the app's Orchestrator answered «Gli argomenti dell'Orchestrator,
+Date: 2026-11-29 · Status: superseded by ADR 0383 (the topics are retired, `app_topics` with them); accepted (owner, 2026-11-29: the app's Orchestrator answered «Gli argomenti dell'Orchestrator,
 i 23 bottoni in alto, non li posso toccare: l'app non mi dà nessuno strumento per rinominarli o unirli», and he asked
 «Come è possibile sta cosa? Sistema») · Amends: ADR 0369 (topics), ADR 0375 (topics named by the light model)
 

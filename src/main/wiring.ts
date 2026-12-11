@@ -67,8 +67,6 @@ import { EngineSweeper } from './chats/sweep';
 import { jobGuard } from './chats/jobguard';
 import { readLeasedPids, setLeaseReader } from './chats/leased-procs';
 import { ChatManager, workBehind } from './chats/manager';
-import { OrchestratorTopicService } from './agents/orchestrator-topic-service';
-import { OrchestratorTopicStore } from './agents/orchestrator-topic-store';
 import { brainEssentials } from './agents/orchestrator-brief';
 import type { BrainService, ChatService } from './services';
 import { SkillsService } from './skills/service';
@@ -366,11 +364,8 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
   const runsRef: { current: CommandRunner | null } = { current: null };
   // list prices for the runs whose engine reported tokens and no cost (ADR 0284): the standings and the estimates
   const priceOf = tokenPriceOf(() => brain.modelRegistry());
-  // the Orchestrator's topics (ADR 0369): the app gives each message its topic; the lightest model is attached once the
-  // one-shot service exists (below)
-  const orchestratorTopics = new OrchestratorTopicService({ store: new OrchestratorTopicStore(path.join(ctx.userData, 'orchestrator-topics.json')), emit: t => ctx.emitter.emit('orchestrator:topicsChanged', t) });
+  // the Orchestrator's topics are retired (ADR 0383): <userData>/orchestrator-topics.json is neither read nor deleted
   const manager: ChatManager = new ChatManager({
-    topics: orchestratorTopics,
     orchestratorEssentials: () => brainEssentials(brain.info().brainRoot),
     runs: chatId => runsRef.current?.list(chatId) ?? [],
     writeDelayMs: 250, // chats.json and agent-runs.json: one asynchronous write per burst (the main-process freezes, 2026-10-27)
@@ -865,7 +860,7 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
       if (!p) throw new Error(`ruolo sconosciuto: ${c.agentId ?? ''}`);
       agentPacks.learning.save(changedDraft(p, c.key, c.value), p.id, roleReason(c.reason));
     } });
-  const appDeps: Parameters<typeof attachAppTools>[1] = { workflows, away: { on: awayOn, log: e => awayLog.add(e) }, recordings, news: { state: () => news.state(), editEdition: e => news.editEdition(e), editSources: e => news.editSources(e), testSource: u => news.testSource(u), refresh: id => news.refresh(id), mark: m => news.mark(m) }, runFeedback, priceOf, contextSince: id => manager.contextSince(id), resolveRole: (req, o) => resolveStart(req, o), creditOf: (engine, model) => credits.verdict(engine, model), creditFresh: () => credits.freshAll(), agentLearning: agentPacks.learning, chats, browser, brain, agents: () => agents.list(), window: ctx.window, version: app.getVersion(), runs: chatId => runner.list(chatId), commandAsks: () => asks.pending(), emitUi: cmd => ctx.emitter.emit('ui:command', cmd), tasks: () => tasks.get(), topics: { list: () => orchestratorTopics.list(manager.orchestratorId()).topics, messages: l => orchestratorTopics.messages(l), rename: (from, to) => orchestratorTopics.rename(manager.orchestratorId(), from, to), setOpen: (l, open) => orchestratorTopics.setOpen(manager.orchestratorId(), l, open) }, activities: { state: () => activities.state(), save: a => activities.save(a), enable: a => activities.enable(a), remove: a => activities.remove(a), run: a => activities.run(a), history: a => activities.history(a.id), pause: a => activities.pause(a) }, agentStats, skillTools, brainScripts: { scripts: brainScripts, changelog: brainChangelog }, plans,
+  const appDeps: Parameters<typeof attachAppTools>[1] = { workflows, away: { on: awayOn, log: e => awayLog.add(e) }, recordings, news: { state: () => news.state(), editEdition: e => news.editEdition(e), editSources: e => news.editSources(e), testSource: u => news.testSource(u), refresh: id => news.refresh(id), mark: m => news.mark(m) }, runFeedback, priceOf, contextSince: id => manager.contextSince(id), resolveRole: (req, o) => resolveStart(req, o), creditOf: (engine, model) => credits.verdict(engine, model), creditFresh: () => credits.freshAll(), agentLearning: agentPacks.learning, chats, browser, brain, agents: () => agents.list(), window: ctx.window, version: app.getVersion(), runs: chatId => runner.list(chatId), commandAsks: () => asks.pending(), emitUi: cmd => ctx.emitter.emit('ui:command', cmd), tasks: () => tasks.get(), activities: { state: () => activities.state(), save: a => activities.save(a), enable: a => activities.enable(a), remove: a => activities.remove(a), run: a => activities.run(a), history: a => activities.history(a.id), pause: a => activities.pause(a) }, agentStats, skillTools, brainScripts: { scripts: brainScripts, changelog: brainChangelog }, plans,
     // app_config (ADR 0149): each area through the module the app's own page uses
     config: {
       held: pendingConfig,
@@ -937,15 +932,6 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
     settings: () => brain.settings(), registry: () => brain.modelRegistry(),
     hasKey: id => engines.hasKey(id), addApiSpend: (id, usd) => engines.addSpend(id, usd), fallback: () => brain.settings().jobs?.fallback ?? 'auto',
     headless, text: engines.text, runs: manager.runs });
-  // the topic of a message the rules are not sure of (ADR 0369): one light one-shot, never in a test run
-  if (!process.env.SB_TEST) orchestratorTopics.setClassifier(async (system, prompt) => {
-    const r = await oneShot.runOnce({ agentId: 'artisan', purpose: 'topic', light: true, system, prompt, maxOutputTokens: 40, timeoutMs: 60_000 });
-    return r.ok ? r.text : null;
-  });
-  // a topic's clear name (ADR 0375): the Orchestrator's items follow; the topics named from their first words before it
-  // get theirs once, a little after the start (never in a test run: the classifier is unset there)
-  orchestratorTopics.setRenamed((from, to) => { manager.renameTopicItems(from, to); });
-  if (!process.env.SB_TEST) setTimeout(() => { void orchestratorTopics.nameOld(manager.orchestratorId()); }, 45_000).unref?.();
   // the little people's lines of the day (ADR 0305): three light one-shots a day per language on the Artisan's engine
   // (twice when the first try was not whole), when the setting is on; never in a test run
   const quips = new DailyQuipsService({ file: path.join(ctx.userData, 'quips-daily.json'), runOnce: r => oneShot.runOnce(r), on: () => !process.env.SB_TEST && brain.settings().quipsDaily !== false });
@@ -1057,7 +1043,7 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
     setup: new SetupService(ctx.userData, chats.list().length > 0 || !!brain.settings().brainRoot),
     // computed once in the background at start (spawning the CLIs takes seconds); cli:status gives a fresh one
     cli: () => cliCache ? { ...cliCache, ...engineReadiness() } : Object.keys(engineReadiness()).length ? engineReadiness() : null,
-    shutdown: async () => { stopSourceCheck(); stopPrune?.(); news.dispose(); activities.stop(); plans.stop(); mcpServers.stop(); brainModel.stop(); clearInterval(autoCloseTimer); if (worktreeFirst) clearTimeout(worktreeFirst); if (worktreeTimer) clearInterval(worktreeTimer); if (lifecycleTimer) clearInterval(lifecycleTimer); if (verdictTimer) clearInterval(verdictTimer); if (workDriverTimer) clearInterval(workDriverTimer); if (remoteTimer) clearInterval(remoteTimer); hybrid.stop(); userCorrections.flush(); orchestratorTopics.flush(); engines.stop(); modelLists.stop(); sweeper.stop(); stopHealth(); artifacts.stop(); sync?.stop(); mail.stop(); asks.stop(); wake.stop(); results.stop(); runner.shutdown(); tasks.shutdown(); await Promise.allSettled([chats.shutdown(), browser.shutdown(), brain.shutdown()]); },
+    shutdown: async () => { stopSourceCheck(); stopPrune?.(); news.dispose(); activities.stop(); plans.stop(); mcpServers.stop(); brainModel.stop(); clearInterval(autoCloseTimer); if (worktreeFirst) clearTimeout(worktreeFirst); if (worktreeTimer) clearInterval(worktreeTimer); if (lifecycleTimer) clearInterval(lifecycleTimer); if (verdictTimer) clearInterval(verdictTimer); if (workDriverTimer) clearInterval(workDriverTimer); if (remoteTimer) clearInterval(remoteTimer); hybrid.stop(); userCorrections.flush(); engines.stop(); modelLists.stop(); sweeper.stop(); stopHealth(); artifacts.stop(); sync?.stop(); mail.stop(); asks.stop(); wake.stop(); results.stop(); runner.shutdown(); tasks.shutdown(); await Promise.allSettled([chats.shutdown(), browser.shutdown(), brain.shutdown()]); },
     killNow: () => { manager.killAll(); runner.shutdown(); },
   };
 }

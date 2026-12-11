@@ -55,8 +55,7 @@ import { correctedThoughts, parseCorrection } from '../lib/correction';
 import { agents } from '../store/agents';
 import { guideChatId, visibleGuideItems } from '../../modules/ai-first/presentation';
 import { replyToMessage } from './ChatInput';
-import { TopicChip } from './TopicChip';
-import { matchesSearch } from '@shared/orchestrator-topics';
+import { matchesSearch, withoutLegacyTag } from '@shared/orchestrator-text';
 
 type Tool = Extract<ChatItem, { kind: 'tool' }>;
 
@@ -90,17 +89,6 @@ type Group = { kind: 'md'; parts: { key: string; html: string }[] } | { kind: 'c
 const MdHtmlBlock = memo(function MdHtmlBlock({ html }: { html: string }) {
   return <div className="md-b" dangerouslySetInnerHTML={{ __html: html }} />;
 });
-
-/** Extracts an optional leading `[Topic]` prefix from a multi-topic message (`[second-brain] ...`). */
-export function topicOfText(text: string): { topic: string; body: string } | null {
-  const m = text.match(/^\s*\[([^\][\n]{2,36})\](?![(\[:])[ \t]+([\s\S]+)$/);
-  if (!m) return null;
-  const tag = m[1]!.trim();
-  const body = m[2]!;
-  // ignore system/app tags like [evento app ...] or [Messaggio ...]
-  if (!tag || !body.trim() || /^(evento|messaggio|system|nota)\b/i.test(tag)) return null;
-  return { topic: tag, body };
-}
 
 /** An assistant message: markdown and its fenced code blocks with their toolbar (CodeBlock.tsx), in order. While it
  *  streams, only its last block is re-parsed each frame (splitBlocks: the finished blocks hit the caches and their DOM is
@@ -334,9 +322,6 @@ function ReplyButton({ text }: { text: string }) {
 }
 
 export const Item = memo(function Item({ item, beforeAsk, refs, marks, reaction }: { item: ChatItem; beforeAsk?: boolean; refs?: readonly string[]; marks?: readonly string[]; reaction?: string }) {
-  // the chat whose messages a topic chip may move (ADR 0369): only a live one, never a read-only view
-  const ctxChat = useContext(ChatIdCtx), readOnlyView = useContext(ReadOnlyCtx);
-  const topicChat = readOnlyView ? null : ctxChat;
   switch (item.kind) {
     case 'user': {
       const f = foreignOf(item);
@@ -351,9 +336,8 @@ export const Item = memo(function Item({ item, beforeAsk, refs, marks, reaction 
       const own = item.from ? { text: withoutLabel(item.text), notes: [] } : splitNotes(nc?.text ?? est.text);
       const text = own.text;
       const fix = item.from ? null : parseCorrection(text);
-      const tagged = !fix ? topicOfText(text) : null;
-      const bodyText = tagged ? tagged.body : text;
-      const chipChat = item.topic && !item.from ? topicChat : null;
+      // an old `[Topic]` prefix (the Orchestrator's topics, retired by ADR 0383) is not drawn
+      const bodyText = !fix ? withoutLegacyTag(text) : text;
       return (
       <div className={`msg-user ${item.id.startsWith('local:') ? 'optimistic' : ''}`} data-testid={`item-${item.id}`} data-mode={nc?.mode ?? undefined}>
         {item.thumbs?.length ? <ImageStrip images={item.thumbs.map(thumb => ({ thumb }))} testid={`item-${item.id}-images`} /> : item.images ? <span className="msg-images-count">{t('chat.items.userImages', { n: item.images })}</span> : null}
@@ -361,7 +345,6 @@ export const Item = memo(function Item({ item, beforeAsk, refs, marks, reaction 
         {/* sent from the paired phone (phone bridge): 📱, 🎙️ 📱 for a voice note */}
         {item.via === 'phone' && <div className="msg-phone" data-testid={`item-${item.id}-phone`} data-voice={item.voice ? '' : undefined}>{item.voice ? '🎙️ 📱' : '📱'} {t(item.voice ? 'chat.items.fromPhoneVoice' : 'chat.items.fromPhone')}</div>}
         {nc?.mode && <div className="msg-newchat" data-testid={`item-${item.id}-mode`} data-tip={t(`chat.items.modeTip.${nc.mode}`)}>{nc.mode === 'plan' ? <IconBranch size={11} /> : nc.mode === 'fast' ? <IconBolt size={11} /> : <IconPlus size={11} />}{t(`chat.mode.${nc.mode}`)}</div>}
-        {(item.topic || tagged) && <TopicChip chatId={chipChat} itemId={item.id} topic={item.topic ?? tagged!.topic} testid={`item-${item.id}-topic`} />}
         {fix ? <CorrectionBubble quote={fix.quote} fix={fix.fix} /> : bodyText && <div className="bubble">{bodyText}</div>}
         {!fix && bodyText && <ReplyButton text={text} />}
         {reaction && <div className="msg-react" data-testid={`item-${item.id}-reaction`} data-reaction="">{reaction}</div>}
@@ -372,11 +355,9 @@ export const Item = memo(function Item({ item, beforeAsk, refs, marks, reaction 
     // a reply of one or two emoji only that chatView did not stick to the user's message: a big emoji, no bubble
     case 'assistant': {
       if (!item.streaming && isReaction(item.text)) return <div className="msg-reaction" data-testid={`item-${item.id}`} data-reaction="">{item.text.trim()}</div>;
-      const tagged = topicOfText(item.text);
       return (
         <div className="msg-assistant" data-testid={`item-${item.id}`}>
-          {(item.topic || tagged) && <TopicChip chatId={item.topic ? topicChat : null} itemId={item.id} topic={item.topic ?? tagged!.topic} testid={`item-${item.id}-topic`} />}
-          <Message id={item.id} text={tagged ? tagged.body : item.text} streaming={item.streaming} />
+          <Message id={item.id} text={withoutLegacyTag(item.text)} streaming={item.streaming} />
           {!item.streaming && <ReplyButton text={item.text} />}
           {refs?.length ? <NamedChatRefs ids={refs} /> : null}
         </div>
@@ -466,18 +447,13 @@ export function turnActivity(items: readonly ChatItem[] | undefined): 'scrive' |
   return 'pensa';
 }
 
-/** The search of the Orchestrator's view: text and topic (the app's, else an old [Topic] prefix; ADR 0369). */
-export function itemMatches(item: ChatItem, q: string, topic: string): boolean {
-  return matchesSearch(item, q, topic);
-}
-
-type ItemListProps={items:readonly ChatItem[];empty?:string;footer?:ReactNode;chatId?:string|null;readOnly?:boolean;searchQuery?:string;topicFilter?:string};
+type ItemListProps={items:readonly ChatItem[];empty?:string;footer?:ReactNode;chatId?:string|null;readOnly?:boolean;searchQuery?:string};
 export function ItemList(props:ItemListProps){
   const guideId=agents.use(s=>guideChatId(s.setup));
   const items=useMemo(()=>visibleGuideItems(props.items,props.chatId??null,guideId),[props.items,props.chatId,guideId]);
   return <ItemListFor key={props.chatId??'unowned'} {...props} items={items}/>;
 }
-function ItemListFor({ items, empty, footer, chatId = null, readOnly = false, searchQuery = '', topicFilter = '' }: ItemListProps) {
+function ItemListFor({ items, empty, footer, chatId = null, readOnly = false, searchQuery = '' }: ItemListProps) {
   const ref = useRef<HTMLDivElement>(null);
   const peek = useLinkPeek(chatId);
   const content=useRef<HTMLDivElement>(null);
@@ -491,12 +467,12 @@ function ItemListFor({ items, empty, footer, chatId = null, readOnly = false, se
     keepPlace.current = null;
     if (el && d !== null) el.scrollTop = el.scrollHeight - d;
   }, [limit]);
-  const q = searchQuery.trim().toLowerCase(), topic = topicFilter.trim();
-  const filtering = !!q || !!topic;
+  const q = searchQuery.trim().toLowerCase();
+  const filtering = !!q;
   // a cold continuation (ADR 0031): what came before the last divider is the previous session, folded
   const cut = useMemo(() => { for (let i = items.length - 1; i >= 0; i--) { const x = items[i]; if (x?.kind === 'system' && x.continued) return i; } return -1; }, [items]);
   const session = useMemo(() => (cut > 0 && !pastOpen && !filtering ? items.slice(cut) : items), [items, cut, pastOpen, filtering]);
-  const matched = useMemo(() => (filtering ? session.filter(x => itemMatches(x, q, topic)) : session), [session, filtering, q, topic]);
+  const matched = useMemo(() => (filtering ? session.filter(x => matchesSearch(x, q)) : session), [session, filtering, q]);
   // the window slides with new rows only while the user follows the bottom: reading higher up (or after «Mostra
   // precedenti») it stays pinned to its first row, so nothing unmounts under the reader
   const pin = useRef<string | null>(null);

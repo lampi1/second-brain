@@ -1,6 +1,5 @@
 // The shapes behind ChatManager (manager.ts): its options, the per-chat record (Rec) and the small records its layers
 // pass around. Split out of manager.ts (ADR 0200); only the chat manager's files import Rec.
-import type { OrchestratorTopicService } from '../agents/orchestrator-topic-service';
 import type { RolloverPolicy } from './orchestrator-rollover';
 import type { OptionMap } from '../../shared/yes-no';
 import type { ChatCommand, ChatItem, ChatSummary, CursorReasoning, Effort, HandoffInfo, Harness, Lang, NewChat, PendingRequest, PermissionMode, RunInfo, SeenModel } from '../../shared/contract';
@@ -185,10 +184,7 @@ export interface ChatManagerOptions {
   /** Code Mode (ADR 0331): whether this role's card has it on (read at each engine start); roleId undefined = a chat
    *  with no role (off); absent = off */
   codeMode?: (roleId: string | undefined) => boolean;
-  /** the Orchestrator's topics (ADR 0369): each of the user's messages gets one, the chats' news and results theirs,
-   *  and an ACP Orchestrator rolls into a fresh session seeded with the per-topic brief. Absent = no topics, no rollover */
-  topics?: OrchestratorTopicService;
-  /** the essentials of the user's me.md and now.md for the per-topic brief (agents/orchestrator-brief.ts brainEssentials) */
+  /** the essentials of the user's me.md and now.md for the Orchestrator's brief (agents/orchestrator-brief.ts brainEssentials) */
   orchestratorEssentials?: () => string;
   /** the rollover thresholds of an engine kind (tests); absent = ROLLOVER_POLICY (chats/orchestrator-rollover.ts) */
   rolloverPolicy?: (kind: string) => RolloverPolicy | null;
@@ -277,12 +273,6 @@ export interface Rec {
   queuedTurns?: boolean[];
   /** the Orchestrator: a message from the paired phone started or joined its current turn (the reply goes back to it) */
   turnFromPhone?: boolean;
-  /** the Orchestrator (ADR 0369): the topic of its current or last turn (the user's message, a chat's news); its replies
-   *  take it. Never persisted: after a restart the transcript's marks give each message its topic again */
-  turnTopic?: string;
-  /** the Orchestrator (ADR 0369): the lightest model moved the user's message before its item was added (the rollover
-   *  and the engine's start come in between): the item takes this topic when it appears */
-  topicMove?: { itemId: string; topic: string };
   /** the Orchestrator's session as the rollover rule reads it (orchestrator-rollover.ts): the user's messages into it,
    *  and the context it reported after its first turn (its baseline); fresh = started by a rollover. Never persisted:
    *  after a restart the session's size is all the app knows */
@@ -496,10 +486,10 @@ export interface ColdStep {
   h: HandoffInfo; old: string | null; at: number; idleMin: number; notePath: string;
   prev: { forkFrom: Rec['forkFrom']; costTotalUsd: Rec['costTotalUsd']; contextTokens: number | undefined; contextMaxTokens: number | undefined; coldNoteAt: number | undefined; after: Rec['after']; ctxSince: Rec['ctxSince'] };
 }
-/** An Orchestrator's rollover into a fresh session (ADR 0369, manager-topics.ts): why, the session it left, the brief's
+/** An Orchestrator's rollover into a fresh session (ADR 0369, manager-rollover.ts): why, the session it left, the brief's
  *  note, and what to put back when the new engine does not start. */
 export interface RolloverStep {
-  reason: 'budget' | 'topic'; old: string | null; at: number; contextTokens: number; notePath: string;
+  reason: 'budget'; old: string | null; at: number; contextTokens: number; notePath: string;
   prev: { sessionId: string | null; contextTokens: number | undefined; contextMaxTokens: number | undefined; costTotalUsd: Rec['costTotalUsd']; ctxSince: Rec['ctxSince']; after: Rec['after']; rolePrimed: Rec['rolePrimed']; rollTurns: RollTurns | undefined };
   /** the chat's hand-off note file before the brief overwrote it (handoffs/<id>.md, as it was on disk, even one the app
    *  cannot parse), put back by the undo; null = there was none */

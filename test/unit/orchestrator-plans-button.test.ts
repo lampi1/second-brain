@@ -46,10 +46,11 @@ describe('the plans button on the Orchestrator', () => {
     const head = html.slice(0, menu);
     expect(head).toContain('data-testid="orchestrator-plans"');
   });
-  it("has no «Stai aspettando» row: the topic tabs say each topic's state (ADR 0375)", () => {
+  it('has no «Stai aspettando» row (ADR 0375) and no topic bar, menu or tab (topics retired, ADR 0383)', () => {
     const html = render({ w1: { id: 'w1', title: 'Controllo DB di test', state: 'running', pending: 0, userWait: { since: 1 } } });
     expect(html).not.toContain('data-testid="orchestrator-waiting"');
     expect(html).not.toContain('Stai aspettando');
+    expect(html).not.toMatch(/topic|argoment/i);
   });
   it('opens the maps on click, like the top bar\'s button', () => {
     const el = PlansButton({ testid: 'orchestrator-plans' }) as unknown as { props: { onClick: () => void; testid: string; shortcut: string } };

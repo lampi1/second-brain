@@ -1,6 +1,6 @@
 // The Orchestrator column's restyled parts (ADR 0367), rendered: a result is one thin row (head, title, one-line
 // outcome, ›) folded by default; «Finito quello che aspettavi» for a waited result; the credentials card shows the mask
-// and no value before main answers (the «Stai aspettando» row is gone, ADR 0375: the topic tabs say it); the command card is one line
+// and no value before main answers (the «Stai aspettando» row is gone, ADR 0375); the command card is one line
 // of head, one mono line with Copia, one sentence and Esegui / No; a yes/no card has Sì / No / «Cosa cambia?»; the
 // user's bubble keeps his words and never draws the estimate (ADR 0375).
 import { readFileSync } from 'node:fs';

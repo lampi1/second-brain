@@ -337,19 +337,19 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0366](0366-grindhouse-strips-and-a-quieter-shell.md) The Grindhouse becomes strips grouped by Strategist; a quieter, dark-only shell — accepted, partly superseded by 0375
 - [0367](0367-orchestrator-column-thin-rows-and-credential-card.md) The Orchestrator column: thin rows, short cards, «Stai aspettando», the estimate as metadata, and a credentials card the model never reads — accepted, partly superseded by 0375, 0376; amended by 0376
 - [0368](0368-main-process-speed-journal-checkpoint-stop.md) The journal reads only open requests, a clean tree's checkpoint is HEAD, a stop ends within a second — accepted
-- [0369](0369-the-app-gives-each-message-its-topic.md) The app gives each Orchestrator message its topic, and a fresh context starts from that topic — accepted; amended by 0375, 0377
+- [0369](0369-the-app-gives-each-message-its-topic.md) The app gives each Orchestrator message its topic, and a fresh context starts from that topic — accepted, partly superseded by 0383; amended by 0375, 0377
 - [0370](0370-small-brain-edits-and-broken-connectors.md) The Orchestrator applies small brain edits itself; a connector that keeps failing is held back with one notice — accepted
 - [0371](0371-agent-communication-after-the-26-nov-update.md) Agent communication after the 26 Nov update: his words count, tools right the first time, short messages, told when done — accepted
 - [0372](0372-a-plan-passes-from-one-strategist-to-another.md) A plan passes from one Strategist to another, and widens on the way — accepted
 - [0373](0373-mcp-oauth-client-secret.md) A remote connector's OAuth client can carry a secret and a pinned scope — accepted
 - [0374](0374-scheduled-activities.md) Scheduled activities: the app watches DevOps, Outlook, Teams and Gmail on a timer, at zero tokens until something matters — accepted
-- [0375](0375-clean-orchestrator-strips-and-agent-chat.md) A cleaner Orchestrator, strips on one grid, and an agent's chat shown whole with back and forward — accepted
+- [0375](0375-clean-orchestrator-strips-and-agent-chat.md) A cleaner Orchestrator, strips on one grid, and an agent's chat shown whole with back and forward — accepted, partly superseded by 0383
 - [0376](0376-questions-open-chat-details-and-phone.md) A question opens its chat, shows its details, and reaches the phone by itself — accepted
-- [0377](0377-the-orchestrator-manages-its-topics.md) The Orchestrator renames, merges and closes its topics — accepted
 - [0378](0378-no-job-profile-for-the-user.md) The app never asks what the user's job is: no work profile, no role in me.md — accepted
 - [0379](0379-andamento-cleanup.md) Andamento keeps only Manutenzione and Qualità; the maintenance makes skills only — accepted
 - [0380](0380-no-agent-levels.md) No agent levels and no nightly review; plain agent cards — accepted
 - [0381](0381-review-model-family-and-delegate-routing.md) Cross-family review enforcement and per-task routing on `agent_delegate` — accepted
+- [0383](0383-retire-orchestrator-topics.md) The Orchestrator's topics are retired; its context rollover stays, with a general brief — accepted
 - [0386](0386-daily-opening-card.md) Daily opening card from a brain-configured file — accepted
 - [0389](0389-acp-ends-without-an-engine-fault.md) An ACP engine's end that is no engine fault (a close during its start, a Windows outside end) is not logged as an error — accepted
 - [0390](0390-a-named-yes-outlives-app-news.md) The user's «Sì» to a named action is not voided by app news or agents' mail, only by his own words — accepted
@@ -396,3 +396,4 @@ Kept for the history only: the record named on each line holds the current decis
 - [0342](0342-a-work-map-per-job.md) A work map per job — superseded by 0363
 - [0343](0343-the-plan-is-its-map.md) The plan is its map, the maps are a list — superseded by 0363
 - [0353](0353-every-helper-at-the-bench-workers-first.md) Every helper at the bench, the ones at work first, and a limit that says what it means — superseded by 0366
+- [0377](0377-the-orchestrator-manages-its-topics.md) The Orchestrator renames, merges and closes its topics — superseded by 0383

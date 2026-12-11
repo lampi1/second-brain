@@ -1,6 +1,6 @@
 # ADR 0375 · A cleaner Orchestrator, strips on one grid, and an agent's chat shown whole with back and forward
 
-Date: 2026-11-29 · Status: accepted (owner, 2026-11-29, mockups `pulizia-orchestrator-strisce/` in the project files:
+Date: 2026-11-29 · Status: partly superseded by ADR 0383 (points 2 and 3: topic names and topic tabs); accepted (owner, 2026-11-29, mockups `pulizia-orchestrator-strisce/` in the project files:
 «bellissimi i mockup procedi mi piace la 2b e 3a»; «anche gli argomenti in cima devono essere scrollabili»; «la parte
 stai aspettando non serve … lo stato lo vedo al colpo d'occhio sulla tab dell'argomento, quelli verdi finiti viola in
 corso») · Partly supersedes: ADR 0367 (the estimate chip under the user's bubble, the «Stai aspettando» row), ADR 0366

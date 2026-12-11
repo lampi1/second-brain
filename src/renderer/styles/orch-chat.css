@@ -88,12 +88,6 @@
 .oask.oask-card-row .oc-card { border: 0; background: transparent; padding: 0; }
 .oask.oask-card-row:hover { background: transparent; }
 
-/* ---- topic tabs (TopicBar.tsx, ADR 0375): the state of each topic's work on its tab ---- */
-.orch-topic-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
-.orch-topic-done { flex: none; color: var(--green); font-size: 11px; line-height: 1; }
-@media (prefers-reduced-motion: no-preference) { .orch-topic-dot { animation: oc-pulse 1.6s ease-in-out infinite; } }
-@keyframes oc-pulse { 50% { opacity: .45; } }
-
 /* ---- app_screenshot: the credential card's values are hidden while the window is captured (main/appctl/ui-shot-mask.ts) ---- */
 :root[data-shot-mask] .oc-cred-val { visibility: hidden !important; }
 

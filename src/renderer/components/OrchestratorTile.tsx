@@ -3,8 +3,8 @@
 // the default focus; every chat's open questions, permissions, commands and plans show at its bottom as one row each,
 // opened in place (OrchestratorAsks, ADR 0269: no window over the page); its own messages' shell blocks have
 // "Esegui" too (the run and "Manda l'esito alla chat" belong to the Orchestrator). Completed results appear as compact
-// source-chat links in the transcript, one thin row each (ResultRow.tsx); the topic tabs (TopicBar.tsx, ADR 0375) say
-// each topic's state, so no «Stai aspettando» row. Its ⋯ menu is the chat menu (ChatMenu) plus "Ricomincia da
+// source-chat links in the transcript, one thin row each (ResultRow.tsx); no topic tabs (retired by ADR 0383), its
+// search (Ctrl+F) filters the transcript by text. Its ⋯ menu is the chat menu (ChatMenu) plus "Ricomincia da
 // capo", "Cambia motore" (both open the Nuovo Orchestrator confirm) and "Pulisci"; the eraser on its head is "Pulisci" in
 // one click, without the confirm (clearOrchestratorNow, the quick /clear). With no Orchestrator yet it offers to create
 // one. In its head, one line with its model, the chats it started today by state and the cost apart, its own and theirs (#153,
@@ -21,8 +21,8 @@ import { setFocused, ui } from '../store/ui';
 import { t } from '../i18n';
 import { pairHover, usePair } from '../lib/pairs';
 import { awaitingCard, clearOrchestratorNow, go } from '../actions';
-import { ItemList, itemMatches, turnActivity, Typing } from './ChatItems';
-import { useOrchestratorTopics } from '../lib/orchestrator-topics';
+import { ItemList, turnActivity, Typing } from './ChatItems';
+import { matchesSearch } from '@shared/orchestrator-text';
 import { SpriteCtx } from './AgentSprite';
 import { useOwnPicture } from '../lib/agent-images';
 import { ChatInput, type ChatInputHandle } from './ChatInput';
@@ -32,7 +32,6 @@ import { ORCHESTRATOR_ROLE_ID } from '@shared/roles';
 import { AgentIdentity } from './AgentIdentity';
 import {AgentAvatar}from'./AgentAvatar';
 import { ChildStrips } from './ChildStrips';
-import { TopicBar } from './TopicBar';
 import { PlansButton } from './PlansButton';
 import { MorningLine } from './MorningBlock';
 import { DailyOpeningCard } from './DailyOpeningCard';
@@ -104,14 +103,11 @@ export const OrchestratorTile = memo(function OrchestratorTile({ chatId: id }: {
   const [remoteOpen, setRemoteOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [topicFilter, setTopicFilter] = useState('');
-  // the topics the app gave the messages (ADR 0369), with the old [Topic] prefixes: the same labels for the pills
-  const topics = useOrchestratorTopics(chat?.id ?? null, items).labels;
   const searchMatchCount = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase(), tp = topicFilter.trim();
-    if (!q && !tp) return null;
-    return (items ?? []).filter(it => itemMatches(it, q, tp)).length;
-  }, [items, searchQuery, topicFilter]);
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return null;
+    return (items ?? []).filter(it => matchesSearch(it, q)).length;
+  }, [items, searchQuery]);
   const openSearch = () => { setSearchOpen(true); requestAnimationFrame(() => searchInput.current?.focus()); };
   const closeSearch = () => { setSearchOpen(false); setSearchQuery(''); };
   // the Orchestrator's input has the default focus (once the chat exists)
@@ -172,22 +168,19 @@ export const OrchestratorTile = memo(function OrchestratorTile({ chatId: id }: {
         <div className="orch-meta"><ModelChip chat={chat} profileId={ORCHESTRATOR_ROLE_ID} testid="orchestrator-model" />{chat.title.trim() !== (chat.agent?.name || 'Orchestrator') && chat.title.trim() !== 'Orchestrator' && <span className="chat-topic">{chat.title}</span>}<TallyLine chat={chat} /><AgentIdentity chat={chat}/></div>
         <AwayLine />
         {!remoteHidden && <RemoteLine chat={chat} forceOpen={remoteOpen} dismiss={() => { setRemoteHidden(true); setRemoteOpen(false); }} />}
-        {(searchOpen || topics.length > 1) && (
+        {searchOpen && (
           <div className="orch-subbar">
-            {searchOpen && (
-              <div className="orch-search-bar" data-testid="orchestrator-search-bar">
-                <IconSearch size={13} />
-                <input ref={searchInput} type="search" value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
-                  onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); closeSearch(); } }}
-                  placeholder={t('chat.orch.searchPlaceholder')} aria-label={t('chat.orch.searchAria')} data-testid="orchestrator-search-input" />
-                {searchQuery.trim() && searchMatchCount !== null && (
-                  <span className="orch-search-count" data-testid="orchestrator-search-count">{t('chat.orch.searchCount', { n: searchMatchCount })}</span>
-                )}
-                {searchQuery && <button type="button" className="orch-search-clear" onClick={() => setSearchQuery('')} aria-label={t('chat.orch.searchClear')}><IconX size={11} /></button>}
-                <button type="button" className="orch-search-clear" onClick={closeSearch} aria-label={t('chat.orch.searchClose')}><IconX size={12} /></button>
-              </div>
-            )}
-            <TopicBar chatId={chat.id} items={items} picked={topicFilter} pick={setTopicFilter} />
+            <div className="orch-search-bar" data-testid="orchestrator-search-bar">
+              <IconSearch size={13} />
+              <input ref={searchInput} type="search" value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); closeSearch(); } }}
+                placeholder={t('chat.orch.searchPlaceholder')} aria-label={t('chat.orch.searchAria')} data-testid="orchestrator-search-input" />
+              {searchQuery.trim() && searchMatchCount !== null && (
+                <span className="orch-search-count" data-testid="orchestrator-search-count">{t('chat.orch.searchCount', { n: searchMatchCount })}</span>
+              )}
+              {searchQuery && <button type="button" className="orch-search-clear" onClick={() => setSearchQuery('')} aria-label={t('chat.orch.searchClear')}><IconX size={11} /></button>}
+              <button type="button" className="orch-search-clear" onClick={closeSearch} aria-label={t('chat.orch.searchClose')}><IconX size={12} /></button>
+            </div>
           </div>
         )}
         <div className="th-sub sr-only" data-testid="orchestrator-sub">
@@ -202,7 +195,7 @@ export const OrchestratorTile = memo(function OrchestratorTile({ chatId: id }: {
       <DailyOpeningCard />
       {/* a plan to approve is its row below (the same steps twice took the room of the open card and the input) */}
       {planCards(plans, reqs).filter(({ chat: c }) => c.plan?.phase !== 'proposed').map(({ chat: c, question }) => <StrategyPanel key={c.id} chat={c} question={question} />)}
-      <ItemList chatId={chat.id} items={items ?? []} searchQuery={searchQuery} topicFilter={topicFilter} empty={t('dialogs.orchestrator.emptyPrompt')} footer={showsWork(chat) ? <SpriteCtx.Provider value={ownPicture ? null : 'orchestrator'}><Typing what={turnActivity(items)} testid="typing-orchestrator" items={items} /></SpriteCtx.Provider> : null} />
+      <ItemList chatId={chat.id} items={items ?? []} searchQuery={searchQuery} empty={t('dialogs.orchestrator.emptyPrompt')} footer={showsWork(chat) ? <SpriteCtx.Provider value={ownPicture ? null : 'orchestrator'}><Typing what={turnActivity(items)} testid="typing-orchestrator" items={items} /></SpriteCtx.Provider> : null} />
       {/* every chat's questions, permissions, commands and plans: one row each, opened in place (ADR 0269) */}
       <OrchestratorAsks />
       {/* in the place of the old "Novità" feed (#88): what the app holds back for this Orchestrator */}

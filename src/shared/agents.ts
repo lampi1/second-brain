@@ -11,8 +11,8 @@ import type { RoleJudges } from './ppi';
 
 /** One-shot purposes: the service and persisted run reader share this list so new jobs survive a restart. */
 /** 'pulse' and 'headline' were the Battito's jobs (removed, ADR 0201), 'review' the nightly batch review (removed, ADR
- *  0380): kept so the runs they left still load; topic = the Orchestrator's topic of a message the rules were not sure of
- *  (ADR 0369), a light run that is no role's work */
+ *  0380), 'topic' the naming of an Orchestrator topic by the light model (ADR 0369, 0375; removed, ADR 0383): kept so
+ *  the runs they left still load; nothing starts them any more */
 export const ONE_SHOT_PURPOSES = ['pulse', 'headline', 'upgrade', 'phrases', 'guide', 'review', 'topic'] as const;
 export type OneShotPurpose = (typeof ONE_SHOT_PURPOSES)[number];
 
