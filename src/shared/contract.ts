@@ -30,6 +30,7 @@ import type { RecState } from './recordings';
 import type { VoiceHeard, VoiceSpeech, VoiceState } from './voice';
 import type { WorkThread } from './workflows';
 export type { MorningBrief, MorningChange, MorningIdea, MorningNext, MorningOp, MorningOutcome, MorningPr, MorningRun, MorningStalled, MorningState } from './morning';
+export type { DailyOpeningCard, DailyOpeningConfig, DailyOpeningError, DailyOpeningItem, DailyOpeningOp, DailyOpeningState, DailyOpeningUrgency } from './daily-opening';
 export * from './contract/engines';
 export * from './contract/chats';
 export * from './contract/browser';
@@ -161,7 +162,7 @@ export const INVOKE_CHANNELS = [
   'maintenance:run', 'maintenance:status', 'maintenance:stop', 'maintenance:overview',
   'agents:list', 'agents:undo', 'agents:save', 'agents:reset', 'agents:history', 'agents:levelRoute', 'agents:creditRetry', 'agents:metrics', 'agents:estimates', 'run:outcome', 'run:touch', 'agents:restoreVersion', 'avatars:get', 'avatars:set', 'avatars:reset', 'setup:get', 'setup:save', 'profile:get', 'profile:save',
   'app:info', 'app:usage', 'app:load', 'app:usageRefresh', 'cli:status', 'cli:login', 'app:pickBrain', 'app:pickRepo', 'app:pickFolder', 'app:showInFolder', 'app:fullScreen', 'app:copyFile', 'app:readFile', 'app:readFileDiff', 'app:askImage', 'chat:list', 'chat:items', 'chat:pending', 'chat:create', 'chat:createRouted', 'chat:send', 'chat:answer', 'chat:plan', 'chat:stop',
-  'brain:share', 'brainmodel:state', 'brainmodel:maintain', 'brainmodel:rollback', 'queries:list', 'queries:get', 'queries:delete', 'brainmodel:noise', 'brainmodel:link', 'morning:brief', 'agents:trialDecide', 'agents:lifecycleDecide',
+  'brain:share', 'brain:dailyOpening', 'brainmodel:state', 'brainmodel:maintain', 'brainmodel:rollback', 'queries:list', 'queries:get', 'queries:delete', 'brainmodel:noise', 'brainmodel:link', 'morning:brief', 'agents:trialDecide', 'agents:lifecycleDecide',
   'chat:stopAll', 'chat:close', 'chat:archive', 'chat:reopen', 'chat:admitNow', 'chat:prewarm', 'chat:set', 'chat:remoteControl', 'chat:handoff', 'chat:handoffRead', 'chat:continue', 'chat:undoTurn', 'browser:list', 'browser:open', 'browser:navigate', 'browser:go',
   'browser:close', 'views:layout', 'feed:list', 'settings:get', 'settings:set', 'settings:schema', 'settings:history',
   'settings:undo', 'settings:propose', 'settings:pending', 'settings:confirm', 'estimate:record', 'brain:api',

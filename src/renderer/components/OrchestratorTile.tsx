@@ -35,6 +35,7 @@ import { ChildStrips } from './ChildStrips';
 import { TopicBar } from './TopicBar';
 import { PlansButton } from './PlansButton';
 import { MorningLine } from './MorningBlock';
+import { DailyOpeningCard } from './DailyOpeningCard';
 import { useFlash } from './ChatTile';
 import { StrategyPanel } from './StrategyPanel';
 import { planCards } from '../lib/plan-ask';
@@ -127,6 +128,7 @@ export const OrchestratorTile = memo(function OrchestratorTile({ chatId: id }: {
     return (
       <section className="tile orchestrator-tile empty" role="region" aria-label={t('dialogs.orchestrator.name')} data-testid="tile-orchestrator">
         <header className="tile-head"><div className="th-row"><HarnessMark harness="claude" orchestrator /><h3 className="th-title orchestrator-name">{t('dialogs.orchestrator.name')}</h3></div></header>
+        <DailyOpeningCard />
         <div className="empty-state">
           {ready ? (
             <>
@@ -197,6 +199,7 @@ export const OrchestratorTile = memo(function OrchestratorTile({ chatId: id }: {
       <ChildStrips chatId={chat.id} />
       {/* "Mentre eri via" in one line while strips (or another page) take the Grindhouse's place (ADR 0102) */}
       <MorningLine />
+      <DailyOpeningCard />
       {/* a plan to approve is its row below (the same steps twice took the room of the open card and the input) */}
       {planCards(plans, reqs).filter(({ chat: c }) => c.plan?.phase !== 'proposed').map(({ chat: c, question }) => <StrategyPanel key={c.id} chat={c} question={question} />)}
       <ItemList chatId={chat.id} items={items ?? []} searchQuery={searchQuery} topicFilter={topicFilter} empty={t('dialogs.orchestrator.emptyPrompt')} footer={showsWork(chat) ? <SpriteCtx.Provider value={ownPicture ? null : 'orchestrator'}><Typing what={turnActivity(items)} testid="typing-orchestrator" items={items} /></SpriteCtx.Provider> : null} />

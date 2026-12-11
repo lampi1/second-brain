@@ -1655,6 +1655,37 @@ export const CONCEPTS: readonly ConceptCard[] = [
     ],
     sources: ['src/renderer/components/brain-model/LinksPage.tsx', 'src/renderer/lib/brain-model-view.ts', 'src/renderer/dashboard/BrainNotesMap.tsx', 'src/renderer/brain/map/BrainMap.tsx', 'src/renderer/brain/map/engine.ts', 'src/renderer/brain/lib/live.ts'],
   },
+  {
+    id: 'daily-opening',
+    title: b('Scheda apertura giornaliera (scadenze)', 'Daily opening card (due items)'),
+    summary: b('Una volta al giorno, all’apertura dell’app o dell’Orchestrator, mostra in alto le voci in scadenza da un file del tuo brain, senza chiamare nessun modello.',
+      'Once a day, when you open the app or the Orchestrator, it shows due items from a file in your brain at the top of the column, with no model call.'),
+    points: [
+      // src/main/daily-opening/service.ts readBrainConfig
+      b('Si attiva indicando il percorso relativo del file e la finestra in giorni dentro brain.json alla voce dailyOpening.',
+        'You turn it on by setting the file’s relative path and the lookahead window in days under dailyOpening in brain.json.'),
+      // src/shared/daily-opening.ts parseDailyOpeningLines
+      b('Legge solo righe con data ISO (come - AAAA-MM-GG …) scadute, di oggi o entro i giorni scelti; salta le righe senza data, i blocchi di codice e le caselle già spuntate.',
+        'It reads only ISO-dated lines (such as - YYYY-MM-DD …) that are overdue, due today, or within the chosen days; it skips undated lines, code blocks and checked boxes.'),
+      // src/main/daily-opening/service.ts handle (no watcher, no model)
+      b('È una semplice lettura locale del file su richiesta: nessun osservatore in background e nessun consumo di token.',
+        'It is a plain local file read on demand: no background watcher and zero token spend.'),
+      // src/renderer/components/DailyOpeningCard.tsx
+      b('Un clic su una voce apre il file del brain nel visore alla riga esatta; con «Ok» o Esc la scheda resta nascosta fino al giorno dopo.',
+        'Clicking an item opens the brain file in the viewer at its exact line; with "Ok" or Esc the card stays hidden until the next day.'),
+    ],
+    analogy: b('Come un biglietto sul monitor alla prima apertura del mattino: ti ricorda solo ciò che scade adesso e poi si toglie fino a domani.',
+      'Like a sticky note on your monitor at the first morning open: it reminds you only of what is due now and steps aside until tomorrow.'),
+    tech: [
+      tech(DATA, 'brain.json dailyOpening { file, days? } (days 0–365, predefinito 7); canale IPC brain:dailyOpening (open | get | dismiss).',
+        'brain.json dailyOpening { file, days? } (days 0–365, default 7); IPC channel brain:dailyOpening (open | get | dismiss).'),
+      tech(FILES, 'Il file configurato viene confinato dentro la cartella del brain (niente link simbolici o risalite, max 2 MB); lo stato giornaliero di chiusura vive in userData/daily-opening.json.',
+        'The configured file is confined inside the brain folder (no symlinks or traversal, max 2 MB); the daily dismissal state lives in userData/daily-opening.json.'),
+      tech(LIMITS, 'Al massimo 12 righe mostrate nella scheda (con conteggio delle altre voci); disattivata nelle suite di test salvo SB_DAILY_OPENING=1.',
+        'At most 12 rows shown on the card (with a count of remaining items); disabled in test suites unless SB_DAILY_OPENING=1.'),
+    ],
+    sources: ['src/shared/daily-opening.ts', 'src/main/daily-opening/service.ts', 'src/renderer/store/daily-opening.ts', 'src/renderer/components/DailyOpeningCard.tsx', 'docs/adr/0386-daily-opening-card.md'],
+  },
 ];
 
 export const textOf = (t: Bi, lang: GuideLang): string => t[lang === 'it' ? 'it' : 'en'];

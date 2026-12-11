@@ -350,6 +350,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0379](0379-andamento-cleanup.md) Andamento keeps only Manutenzione and Qualità; the maintenance makes skills only — accepted
 - [0380](0380-no-agent-levels.md) No agent levels and no nightly review; plain agent cards — accepted
 - [0381](0381-review-model-family-and-delegate-routing.md) Cross-family review enforcement and per-task routing on `agent_delegate` — accepted
+- [0386](0386-daily-opening-card.md) Daily opening card from a brain-configured file — accepted
 - [0389](0389-acp-ends-without-an-engine-fault.md) An ACP engine's end that is no engine fault (a close during its start, a Windows outside end) is not logged as an error — accepted
 - [0390](0390-a-named-yes-outlives-app-news.md) The user's «Sì» to a named action is not voided by app news or agents' mail, only by his own words — accepted
 

@@ -13,6 +13,7 @@ import type { AutoCloseService } from './chats/auto-close';
 import type { WorktreePool } from './agents/worktree-pool';
 import type { LifecycleApi } from './agents/lifecycle-api';
 import type { MorningService } from './morning/service';
+import type { DailyOpeningService } from './daily-opening/service';
 import type { MemoryService } from './rules/memory-service';
 import type { EnginesApi } from './engines/service';
 import type { ModelLists } from './engines/model-lists';
@@ -74,6 +75,8 @@ export interface Wired {
   research?: ResearchService;
   /** the morning block ("Mentre eri via", ADR 0102); absent = the channel answers "nothing to show" */
   morning?: MorningService;
+  /** the daily opening card (ADR 0386, #503); absent = unconfigured */
+  dailyOpening?: DailyOpeningService;
   setup: SetupService;
   chats: ChatService; browser: BrowserService; brain: BrainService; tasks: TasksApi;
   /** the call recordings on disk (ADR 0154, recordings/store.ts): main/index.ts records and transcribes, app_recordings reads */

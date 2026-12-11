@@ -64,6 +64,8 @@ export function brainHandlers({ s, emitter, research, requireReviewRoot, search,
     'brainmodel:link': a => { if (typeof a?.skill !== 'string' || typeof a?.agentId !== 'string' || typeof a?.on !== 'boolean') throw new Error('Invalid skill link'); return s.brainModel.link(a.skill, a.agentId, a.on); },
     // the morning block (ADR 0102): the renderer's presence, Ctrl+J's fallback, the user's Esc / Ok
     'morning:brief': a => s.morning ? s.morning.handle(a) : { history: false, show: false, brief: null },
+    // daily opening card (ADR 0386, #503): once-per-day due items from brain.json
+    'brain:dailyOpening': a => s.dailyOpening ? s.dailyOpening.handle(a) : { configured: false, show: false, card: null },
     'brain:api': a => s.brain.api(a?.path),
     'learn:act': a => s.brain.learnAct(a),
     'skills:list': () => s.skills.list(),

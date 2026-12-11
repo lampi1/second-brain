@@ -8,6 +8,7 @@ import type { BrainModelState, MaintenanceJobId, MemoryDocs } from '../brain-mod
 import type { LearningEvidence, LearningReviewState, MemoryReviewRecord, ReplayComparison, ReplayRecord, SkillCandidateView } from '../learning-review';
 import type { MaintenanceOverview, MaintenanceStatus } from '../maintenance-research';
 import type { MorningOp, MorningState } from '../morning';
+import type { DailyOpeningOp, DailyOpeningState } from '../daily-opening';
 import type { ProposalDecide, ProposalDecideResult, ProposalsState } from '../proposals';
 import type { Effort } from './chats';
 import type { Harness } from './engines';
@@ -186,6 +187,8 @@ export interface BrainInvokeMap {
   /** the morning block (ADR 0102, main/morning/): presence = the user is here (the block opens on the first presence of
    *  the day or after 4 h away), get = the brief now (Ctrl+J's fallback), dismiss = Esc / Ok (not again that day) */
   'morning:brief': [{ op: MorningOp } | undefined, MorningState];
+  /** daily opening card (ADR 0386, issue #503, main/daily-opening/): plain file read from brain.json dailyOpening */
+  'brain:dailyOpening': [{ op?: DailyOpeningOp } | undefined, DailyOpeningState];
   'brain:api': [{ path: string }, BrainApiResult];
   /** the brain's self-improvement loop: a click of the Miglioramento page (brain/learn.ts) */
   'learn:act': [LearnAction, LearnResult];

@@ -33,6 +33,7 @@ import { readLocal, writeLocal } from './agents/local-store';
 import { mountLifecycleApi } from './agents/lifecycle-api';
 import { maintenanceEvent, proposalEvent } from './brain/announce';
 import { MorningService } from './morning/service';
+import { DailyOpeningService } from './daily-opening/service';
 import { createAgentLoop } from './agents/loop';
 import { delegationTools } from './agents/delegation';
 import { limitSignal } from './agents/credits';
@@ -1038,11 +1039,13 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
     approvals: () => agents.list().profiles.filter(p => p.scope === 'role' && p.trial).length + lifecycleApi.read({}).proposals.filter(p => p.kind === 'tier').length,
     tasks: () => tasks.get(), refreshTasks: () => refreshTasksIfOld(), changes: () => brainModel.changes(), api: p => brain.api(p),
     stallMin: () => checkedDelegation(brain.settings().delegation).stallMin, lastEventAt: id => manager.lastEventAt(id) });
+  // daily opening card (ADR 0386, #503): plain read of a brain-configured file once per day
+  const dailyOpening = new DailyOpeningService({ file: path.join(ctx.userData, 'daily-opening.json'), brainRoot: () => brain.info().brainRoot });
 
   return {
     creditRetry: pool => credits.retry(pool),
     workflows, brainModel, research, memoryReview, learningReview, queries: brainQueries,
-    morning,
+    morning, dailyOpening,
     mcpServers,
     phonePort: createPhonePort(manager, ctx.emitter, awayCommands),
     worktreePool,

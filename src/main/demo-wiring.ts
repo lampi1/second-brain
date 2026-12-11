@@ -72,6 +72,8 @@ import { AutoCloseService, autoCloseNow } from './chats/auto-close';
 import { AgentLifecycle } from './agents/lifecycle';
 import { createLifecycleApi, mountLifecycleApi } from './agents/lifecycle-api';
 import { MorningService } from './morning/service';
+import { DailyOpeningService } from './daily-opening/service';
+import { localDay } from './jobs/scheduler';
 import { NewsService } from './news/service';
 import { demoNewsAi, demoNewsFetch, seedDemoNews } from './news/demo';
 import { demoWorktreePool } from './demo-worktrees';
@@ -355,6 +357,41 @@ export async function createDemoServices(ctx: Ctx): Promise<Wired> {
     tasks: () => tasks.get(), changes: () => brainModel.changes(), api: p => brain.api(p),
     stallMin: () => brain.settings().delegation?.stallMin ?? 10 });
 
+  // daily opening card (ADR 0386, #503): uses SB_BRAIN when it holds brain.json (tests), else a synthetic folder
+  const demoDailyDir = path.join(ctx.userData, 'demo-daily-opening');
+  const sbBrain = process.env.SB_BRAIN;
+  if (!sbBrain || !fs.existsSync(path.join(sbBrain, 'brain.json'))) {
+    const dayOffset = (d: number) => localDay(now() + d * 86_400_000);
+    const en = lang() === 'en';
+    fs.mkdirSync(demoDailyDir, { recursive: true });
+    fs.writeFileSync(path.join(demoDailyDir, 'brain.json'), `${JSON.stringify({ machinery: 'product-v1', dailyOpening: { file: 'scadenze.md', days: 7 } }, null, 2)}\n`);
+    const lines = en
+      ? [
+          '# Due items',
+          '',
+          `- ${dayOffset(-2)} · bill · Power bill: verify auto-debit`,
+          `- ${dayOffset(0)} · home · Condominium meeting, 18:30`,
+          `- ${dayOffset(3)} · taxes · City waste balance due (97.00 EUR)`,
+          `- ${dayOffset(25)} · vehicle · Annual inspection next month`,
+          `- [x] ${dayOffset(0)} · bill · Water bill already paid`,
+        ]
+      : [
+          '# Scadenze personali',
+          '',
+          `- ${dayOffset(-2)} · bolletta · Plenitude luce: verifica addebito`,
+          `- ${dayOffset(0)} · casa · Assemblea condominio ore 18:30`,
+          `- ${dayOffset(3)} · bolletta · TARI saldo 97,00 € con F24`,
+          `- ${dayOffset(25)} · camper · Controllo annuale cellula`,
+          `- [x] ${dayOffset(0)} · bolletta · Acqua già pagata`,
+        ];
+    fs.writeFileSync(path.join(demoDailyDir, 'scadenze.md'), `${lines.join('\n')}\n`);
+  }
+  const dailyOpening = new DailyOpeningService({
+    file: path.join(ctx.userData, 'daily-opening.json'),
+    brainRoot: () => (sbBrain && fs.existsSync(path.join(sbBrain, 'brain.json')) ? sbBrain : demoDailyDir),
+    now,
+  });
+
   // Impara «News» (ADR 0265): the real pipeline over a few real stories served offline (news/demo.ts), a fake AI pass
   const news = new NewsService({ dir: path.join(ctx.userData, 'news'), fetch: demoNewsFetch(now), ai: demoNewsAi(uiLang), noAi: () => null, lang: uiLang, now,
     changed: state => ctx.emitter.emit('news:changed', state) });
@@ -362,7 +399,7 @@ export async function createDemoServices(ctx: Ctx): Promise<Wired> {
   if (!news.state().items.length) void news.refresh();
 
   return {
-    morning, news, plans,
+    morning, dailyOpening, news, plans,
     chats, browser, recordings, learn, brain, mcp, mcpServers, runner, asks, wake, heldNews, tasks, skills, skillLibrary, skillLessons, source, engines, later: createLater(ctx),
     agents, runFeedback, agentLifecycle, agentPacks, brainModel, research, queries, memoryReview, learningReview,
     setup: new SetupService(ctx.userData, true, now),
