@@ -6,13 +6,14 @@
 // the keyboard by itself. Ctrl+J, the top bar's counter, a strip's «aspetta te» and the Orchestrator's recap
 // (app_unblock) open the row they name here (store/ui.ts callQuestions → qwin.first / call). «Ci penso dopo» moves a
 // row into one folded line «N da rispondere dopo» (lib/later.ts). A chat's own tile never shows its requests: one line says they went to the Orchestrator
-// (InWindowLine). A command the chat left before its question comes first (ADR 0259). A closed command or yes/no
-// question is a short card with its buttons instead of a row (OrchAskCard.tsx, ADR 0367). Mounted by OrchestratorTile.tsx.
+// (InWindowLine). A command the chat left before its question comes first (ADR 0259). A closed command, yes/no question
+// or short choice (2-4 options, ADR 0382) is a short card with its buttons and the question's visuals instead of a row
+// (OrchAskCard.tsx, ADR 0367). Mounted by OrchestratorTile.tsx.
 import { WriteViaOrchestrator } from '../lib/write-via-orchestrator';
 import { answeredInField } from '../lib/field-answer';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Harness, PendingRequest } from '@shared/contract';
-import { isYesNo, yesNoOf } from '@shared/yes-no';
+import { quickChoice, type QuickChoice } from '../lib/quick-choice';
 import { openAskingChat, openPlanOf, reqKey } from '../actions';
 import { qwinStats } from '../lib/questions';
 import { commandsOfTurn, orchestratorIdOf } from '../lib/orchestrator-route';
@@ -34,6 +35,7 @@ import { useWorkflows } from '../store/workflows';
 import { WorkApproval } from './WorkApproval';
 import { CommandCard, QuestionCard } from './OrchAskCard';
 import { QuestionDetails } from './QuestionDetails';
+import { QuestionVisuals } from './QuestionVisuals';
 import { AskItemsProvider, useFrozenItems } from '../lib/askItems';
 
 /** A command a chat left right before the question it stopped on comes first (ADR 0259): run it, and its result
@@ -130,13 +132,9 @@ export function OrchestratorAsks() {
   );
 }
 
-/** the yes / no options of a one-step yes/no question, for the row's own buttons */
-function quickYesNo(ask: Ask): { question: string; yes: string; no: string } | null {
-  if (isDurable(ask) || ask.type !== 'question' || ask.questions?.length !== 1) return null;
-  const q = ask.questions[0]!;
-  if (q.multiSelect || !isYesNo(q)) return null;
-  const yes = q.options.find(o => yesNoOf(o.label) === 'yes'), no = q.options.find(o => yesNoOf(o.label) === 'no');
-  return yes && no ? { question: q.question, yes: yes.label, no: no.label } : null;
+/** the row's own buttons of a one-step question: Sì / No, or the 2-4 options of a short choice (lib/quick-choice.ts) */
+function quickOf(ask: Ask): QuickChoice | null {
+  return isDurable(ask) || ask.type !== 'question' ? null : quickChoice(ask.questions);
 }
 
 function AskRow({ ask, open, later, onToggle, onClose }: { ask: Ask; open: boolean; later: boolean; onToggle: () => void; onClose: () => void }) {
@@ -149,7 +147,7 @@ function AskRow({ ask, open, later, onToggle, onClose }: { ask: Ask; open: boole
   const canExplain = useApp(s => { const oid = orchestratorIdOf(s); return oid !== null && (isDurable(ask) || ask.chatId !== oid); });
   const now = useNow(30_000);
   const k = reqKey(ask);
-  const yn = quickYesNo(ask);
+  const yn = quickOf(ask);
   const [sent, setSent] = useState(false);
   const job = useApp(s => s.chats[ask.chatId]?.title ?? '');
   const title = isDurable(ask) ? ask.title : ask.type === 'plan' ? `${t('tree.plan.ask.kicker')}${job ? `: ${job}` : ''}`
@@ -177,8 +175,9 @@ function AskRow({ ask, open, later, onToggle, onClose }: { ask: Ask; open: boole
   if (!open && (isCmd || yn)) return (
     <div className={`oask oask-card-row k-${kind} ${later ? 'later' : ''}`} data-ask-row={k} data-ask-kind={kind} data-testid="orchestrator-ask">
       {isCmd ? <CommandCard req={ask} who={name} onOpen={onToggle} />
-        : <QuestionCard who={name} topic={isOrchestrator ? '' : job} question={yn!.question} sent={sent} onYes={() => quick(yn!.yes)} onNo={() => quick(yn!.no)} onExplain={canExplain ? onExplain : undefined} onOpen={onToggle}
-          onChat={isOrchestrator ? undefined : () => openAskingChat(ask.chatId)} details={isDurable(ask) || ask.type === 'plan' ? undefined : () => <QuestionDetails req={ask} />} />}
+        : <QuestionCard who={name} topic={isOrchestrator ? '' : job} choice={yn!} sent={sent} onPick={quick} onExplain={canExplain ? onExplain : undefined} onOpen={onToggle}
+          onChat={isOrchestrator ? undefined : () => openAskingChat(ask.chatId)} details={isDurable(ask) || ask.type === 'plan' ? undefined : () => <QuestionDetails req={ask} />}
+          visuals={isDurable(ask) || ask.type === 'plan' ? undefined : <QuestionVisuals req={ask} size="s" testBase="orchestrator-ask-visuals" />} />}
     </div>
   );
   return (
@@ -194,10 +193,6 @@ function AskRow({ ask, open, later, onToggle, onClose }: { ask: Ask; open: boole
         </>}
         {/* a plan is approved on its map (ADR 0343) */}
         {!isDurable(ask) && ask.type === 'plan' && !open && <button type="button" className="oask-yn y" onClick={() => void openPlanOf(ask.chatId)} data-testid="orchestrator-ask-map">{t('plans.do.open')}</button>}
-        {yn && !open && <>
-          <button type="button" className="oask-yn y" disabled={sent} onClick={() => quick(yn.yes)} data-testid="orchestrator-ask-yes">{t('chat.questions.yes')}</button>
-          <button type="button" className="oask-yn n" disabled={sent} onClick={() => quick(yn.no)} data-testid="orchestrator-ask-no">{t('chat.questions.no')}</button>
-        </>}
         {!open && canExplain && (
           <button type="button" className="oask-chev oask-explain-icon" onClick={onExplain} aria-label={t('chat.questions.explainFirst')} data-tip={t('chat.questions.explainFirstTip')} data-testid="orchestrator-ask-explain"><IconQuestion size={13} /></button>
         )}
@@ -205,6 +200,7 @@ function AskRow({ ask, open, later, onToggle, onClose }: { ask: Ask; open: boole
         {/* ✕ = «Ci penso dopo» (the owner, 2026-11-12): the row folds into «N da rispondere dopo» */}
         {!later && <button type="button" className="oask-chev oask-x" onClick={onLater} aria-label={t('chat.questions.later')} data-tip={t('chat.questions.laterTip')} data-testid="orchestrator-ask-later"><IconX size={13} /></button>}
       </div>
+      {!open && !isDurable(ask) && ask.type === 'question' && <QuestionVisuals req={ask} size="s" testBase="orchestrator-ask-visuals" />}
       {open && <AskCard ask={ask} name={name} harness={harness} onLater={onLater} onExplain={canExplain ? onExplain : undefined} />}
     </div>
   );

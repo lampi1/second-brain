@@ -80,8 +80,8 @@
 .oc-qk { margin-top: 6px; color: var(--text-3); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
 .oc-qk:first-child { margin-top: 0; }
 .oc-qopt { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 6px; }
+.oc-qopt.oc-qopt-w { grid-template-columns: minmax(0, auto) minmax(0, 1fr); }
 .oc-qopt b { color: var(--text); }
-.oc-qlast { font-style: italic; }
 .oc-qnone { color: var(--text-3); }
 /* in the waiting list the card is the row: the list draws the frame and the colour rule */
 .oask.oask-card-row { padding: 8px 10px 8px 14px; }

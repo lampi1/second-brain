@@ -8,6 +8,7 @@ vi.mock('../../src/renderer/actions', () => ({ claimFocus: () => false, focusCha
 vi.mock('../../src/renderer/lib/engines', () => ({ engineOf: () => null }));
 vi.mock('../../src/renderer/lib/clock', () => ({ useNow: () => 100 }));
 vi.mock('../../src/renderer/components/AskContext', () => ({ AskContext: () => null }));
+vi.mock('../../src/renderer/components/AskImages', () => ({ AskImages: () => null }));
 vi.mock('../../src/renderer/components/DecisionCard', () => ({ BriefEvidence: () => null, DecisionCard: () => { throw new Error('MCP fields must not use narrative decisions'); } }));
 vi.mock('../../src/renderer/components/CommandRequest', () => ({ CommandRequest: () => null }));
 vi.mock('../../src/renderer/components/GenUi', () => ({ AskArtifacts: () => null, openFile: vi.fn() }));

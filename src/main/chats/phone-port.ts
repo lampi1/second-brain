@@ -10,7 +10,7 @@ import { SYS_IT } from '../../shared/sys';
 import type { Answer, ChatItem, ChatSummary, EventChannel, EventMap, PendingRequest } from '../../shared/contract';
 import type { PhoneDecidable, PhoneDecideResult, PhonePort, PhoneOutcome } from '../../shared/contract/phone';
 import { reservedText } from '../../shared/away';
-import { isUserQuestion, isYesNo, yesNoOf } from '../../shared/yes-no';
+import { bareLabel, choiceShape, isUserQuestion, isYesNo, marked, yesNoOf } from '../../shared/yes-no';
 import { errText, log } from '../log';
 import { briefFor, commandLines, commandShownWhole, questionLines } from './ask-text';
 import type { TurnEndInfo } from './manager-types';
@@ -98,19 +98,22 @@ export function createPhonePort(chats: PhoneChats, events: PhoneEvents, commands
         ...(p.command.code.includes('\n') ? {} : { short: `Eseguo sul PC? ${p.command.code}` }), recommended: 'yes', simple: !!commands && commandShownWhole(p), reserved: false, orchestrator: true };
     }
     const simple = isUserQuestion(p) && qs.length === 1 && !!q && isYesNo(q);
+    const choice = !simple && isUserQuestion(p) && choiceShape(qs);
     // nothing is reserved any more (ADR 0275): the owner decides from the phone what he decides on the PC
     const reserved = false;
     const pick = simple ? q!.options.find(o => MARK.test(o.label)) : undefined;
     const recommended = pick ? yesNoOf(pick.label) ?? undefined : undefined;
     // a question with its brief: the same parts as the PC's card (ADR 0259 §4)
     let brief;
-    try { brief = simple ? briefFor(p, chats.items(p.chatId)) : undefined; } catch { brief = undefined; }
+    try { brief = (simple || choice) ? briefFor(p, chats.items(p.chatId)) : undefined; } catch { brief = undefined; }
     // the engines put the question in the title and the detail too: each line once, so it fits the phone (#370)
-    const lines = brief ? questionLines(q!.question, brief)
+    const lines = simple && brief ? questionLines(q!.question, brief)
+      : choice ? [q!.question, ...(brief?.why ? [brief.why] : []), ...q!.options.map(o => `${o.label}${o.description ? `: ${o.description}` : ''}`)]
       : [p.title, p.detail, ...qs.flatMap(q => [q.question, ...q.options.map(o => `${o.label}${o.description ? `: ${o.description}` : ''}`)])];
     const text = [...new Set(lines.flatMap(l => (l ?? '').split('\n')).map(l => l.trim()).filter(Boolean))].join('\n');
+    const options = choice ? q!.options.map(o => ({ label: o.label, text: bareLabel(o.label), ...(marked(o.label) ? { recommended: true } : {}) })) : undefined;
     return { chatId: c.id, ref: { kind: 'question', requestId: p.id }, role: role(c), neutralLabel: neutral(c),
-      text, ...(simple ? { short: q!.question } : {}), ...(recommended ? { recommended } : {}), simple, reserved, orchestrator: true };
+      text, ...(simple || choice ? { short: q!.question } : {}), ...(recommended ? { recommended } : {}), ...(options ? { options } : {}), simple, reserved, orchestrator: true };
   }
 
   function ofPlan(c: ChatSummary): PhoneDecidable | null {
@@ -203,6 +206,24 @@ export function createPhonePort(chats: PhoneChats, events: PhoneEvents, commands
     }
   }
 
+  async function answerChoiceFromPhone(chatId: string, requestId: string, choiceIndex: number): Promise<PhoneDecideResult> {
+    const k = qKey(chatId, requestId);
+    const c = chatOf(chatId), p = chats.pending().find(x => x.chatId === chatId && x.id === requestId);
+    if (!p) return resolved.has(k) ? 'already' : 'gone';
+    if (!c || closed(c)) return 'gone';
+    const d = ofRequest(p, c), q = p.questions?.[0];
+    const option = q?.options[choiceIndex];
+    if (!d.options?.length || d.reserved || !q || !option) return 'gone';
+    try {
+      await chats.answer(chatId, requestId, { kind: 'question', answers: { [q.question]: option.label } }, 'phone');
+      return 'ok';
+    } catch (e) {
+      if (!chats.pending().some(x => x.chatId === chatId && x.id === requestId)) return resolved.has(k) ? 'already' : 'gone';
+      log.warn('phone', 'choice answer from the phone failed', { chat: chatId, cause: errText(e), hint: 'the question stays open on the PC' });
+      return 'gone';
+    }
+  }
+
   /** Sì on a command: it runs on the PC (main's runner, the same checks as Esegui; production never: no second click
    *  from here); No puts it aside. Checked again on the request as it is now. */
   function commandFromPhone(chatId: string, requestId: string, yes: boolean): PhoneDecideResult {
@@ -258,6 +279,7 @@ export function createPhonePort(chats: PhoneChats, events: PhoneEvents, commands
     sendFromPhone,
     listDecidable,
     answerFromPhone,
+    answerChoiceFromPhone,
     decidePlanFromPhone,
     onDecidable(cb) { listeners.push(cb); return () => { const i = listeners.indexOf(cb); if (i >= 0) listeners.splice(i, 1); }; },
     onOrchestratorTurnEnd(cb) {

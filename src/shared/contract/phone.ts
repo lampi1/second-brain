@@ -94,6 +94,8 @@ export interface PhoneDecidable {
   recommended?: 'yes' | 'no';
   /** true only for a type:'question' request with one question and two options, or a Strategist plan */
   simple: boolean;
+  /** 2-4 short options of a single-choice question (ADR 0382): shown as buttons on the phone besides Sì/No */
+  options?: { label: string; text: string; recommended?: boolean }[];
   /** true when it matches RESERVED (src/shared/away.ts) or is a permission, command or workflow proposal */
   reserved: boolean;
   /** true when the chat is the Orchestrator */
@@ -113,6 +115,8 @@ export interface PhonePort {
   listDecidable(): PhoneDecidable[];
   /** answers a simple yes/no question, actor 'phone'; refuses non-simple or reserved ones with 'gone' */
   answerFromPhone(chatId: string, requestId: string, yes: boolean): Promise<PhoneDecideResult>;
+  /** answers a 2-4 option short choice by its index, actor 'phone' (ADR 0382) */
+  answerChoiceFromPhone?(chatId: string, requestId: string, choiceIndex: number): Promise<PhoneDecideResult>;
   /** decides a proposed Strategist plan by its `at`, actor 'phone' */
   decidePlanFromPhone(chatId: string, at: string, approve: boolean): Promise<PhoneDecideResult>;
   onDecidable(cb: (ev: { type: 'added' | 'resolved'; item: PhoneDecidable; by?: 'phone' | 'pc' }) => void): () => void;

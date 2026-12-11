@@ -89,7 +89,7 @@ export const TOOL_CATALOG: Readonly<Record<string, ToolInfo>> = {
   agent_integrate_child: t('chat', 'Stage one finished child\'s commits in a fresh detached worktree.'),
   agent_integrate_children: t('chat', 'Combine several finished children\'s commits in one staging worktree.'),
   agent_work_decisions: t('chat', 'The user\'s recorded decisions for your current assignment.'),
-  ask_user: t('chat', 'Ask the user one Sì/No question as a panel (engines whose question tool may not reach the model: OpenCode, Cursor).'),
+  ask_user: t('chat', 'Ask the user one Sì/No or 2-4 option question as a panel (engines whose question tool may not reach the model: OpenCode, Cursor).'),
   plan_propose: t('chat', 'Show the plan for approval with every doubt listed and closed (Strategist); revise re-proposes a saved plan to today’s standards.'),
   plan_update: t('chat', 'Move a step of your approved plan (now, done, blocked or todo), or add one found on the way.'),
   list_chats: t('chat', 'The user\'s chats you can write to with send_to_chat.'),

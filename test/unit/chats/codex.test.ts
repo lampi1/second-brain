@@ -5,7 +5,7 @@
 // engine's env, the read-only refusal, the test guard, and the helpers. No real Codex ever runs here (ADR 0060).
 // Removed on 2026-11-09: the tests that started a real process, git, a port or a fake CLI (docs/tests/load-sensitive-
 // removed.md); the lines above still name what they covered, and only the in-process tests below remain.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CodexSession, codexAuthHelp, codexEffort, codexKey, diffCounts, redactArgs, type CodexOptions } from '../../../src/main/chats/codex';
 import { recSink, tmp } from './helpers';
 const BASE = { engineId: 'codex', label: 'Codex', command: 'codex', args: ['app-server'], loginCommand: 'codex login' } satisfies Partial<CodexOptions>;
@@ -36,5 +36,32 @@ describe('CodexSession', () => {
     open.push(s);
     s.start();
     expect(sink.exited?.error).toContain('fake');
+  });
+
+  it('gates item/tool/requestUserInput: accepts short choices, refuses missing visuals, maps yesOption/noOption', async () => {
+    const sink = recSink();
+    const s = new CodexSession({ ...BASE, chatId: 'c_gate', cwd: tmp('cwd'), yesNo: true, briefReady: () => true, briefVisuals: () => false, briefOptions: () => ({ yes: 'Approve Plan', no: 'Request Changes' }) }, sink);
+    open.push(s);
+    const wire = s as unknown as { handleUserInput(id: number, rid: string, p: Record<string, unknown>, at: number): Promise<void>; write(obj: Record<string, unknown>): void };
+    const sent: Record<string, unknown>[] = [];
+    vi.spyOn(wire, 'write').mockImplementation(obj => { sent.push(obj); });
+
+    // visual approval without visuals is refused with -32602
+    await wire.handleUserInput(1, 'ask_1', { questions: [{ id: 'q1', question: 'Le slide vanno bene?', options: [{ label: 'Sì (consigliato)' }, { label: 'No' }] }] }, 10);
+    expect(sink.pendings).toHaveLength(0);
+    expect(JSON.stringify(sent.at(-1))).toContain('slides');
+
+    // short 3-option choice passes directly
+    await wire.handleUserInput(2, 'ask_2', { questions: [{ id: 'q2', question: 'Che layout uso?', options: [{ label: 'Due colonne (consigliato)' }, { label: 'Una colonna' }, { label: 'Schede' }] }] }, 20);
+    expect(sink.pendings).toHaveLength(1);
+    expect(sink.pendings[0]!.questions?.[0]?.options.map(o => o.label)).toEqual(['Due colonne (consigliato)', 'Una colonna', 'Schede']);
+
+    // mapped yesOption / noOption displays Sì / No and sends engine label back
+    await wire.handleUserInput(3, 'ask_3', { questions: [{ id: 'q3', question: 'Approvi il piano?', options: [{ label: 'Approve Plan' }, { label: 'Request Changes' }] }] }, 30);
+    expect(sink.pendings).toHaveLength(2);
+    const mapped = sink.pendings[1]!;
+    expect(mapped.questions?.[0]?.options.map(o => o.label)).toEqual(['Sì', 'No']);
+    expect(s.answer(mapped.id, { kind: 'question', answers: { 'Approvi il piano?': 'Sì' } })).toBe(true);
+    expect(JSON.stringify(sent.at(-1))).toContain('"answers":{"q3":{"answers":["Approve Plan"]}}');
   });
 });

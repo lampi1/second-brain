@@ -83,9 +83,10 @@ export class Artifacts {
     if (problems.length || !ui.ok) throw new ToolRefusal(`${problems.join('; ')}. Fix all fields and call show_ui again.${a.component === 'brief' ? ` Minimal brief example: ${BRIEF_EXAMPLE}` : ''}`);
     // a brief's screenshot the card cannot show is sent back now, while the chat can still move it (ADR 0150)
     if (ui.spec.component === 'brief' && this.d.imageProblem) {
-      for (const [i, im] of (ui.spec.props.images ?? []).entries()) {
-        const why = this.d.imageProblem(im.path);
-        if (why) throw new ToolRefusal(`images[${i}] (${im.path}): ${why} The question card cannot show it. Save the screenshot as PNG, JPG or WebP${this.d.evidenceDir ? ` under ${this.d.evidenceDir}` : ' under your evidence folder'} (or the brain, the app's repo), then call show_ui again with that absolute path.`);
+      const shown = [...(ui.spec.props.images ?? []).map((im, i) => ({ at: `images[${i}]`, path: im.path })), ...(ui.spec.props.slides ?? []).map((path, i) => ({ at: `slides[${i}]`, path }))];
+      for (const { at, path: p } of shown) {
+        const why = this.d.imageProblem(p);
+        if (why) throw new ToolRefusal(`${at} (${p}): ${why} The question card cannot show it. Save it as PNG, JPG, WebP or GIF${this.d.evidenceDir ? ` under ${this.d.evidenceDir}` : ' under your evidence folder'} (or the brain, the app's repo), then call show_ui again with that absolute path.`);
       }
     }
     const key = typeof a.id === 'string' ? a.id : `${this.now().toString(36)}${++this.n}`;
@@ -133,6 +134,15 @@ export class Artifacts {
     const b = this.items(chatId).filter(i => i.waiting && i.ui.component === 'brief').sort((x, y) => y.at - x.at)[0];
     const p = b?.ui.props as { yesOption?: string; noOption?: string } | undefined;
     return p?.yesOption && p.noOption ? { yes: p.yesOption, no: p.noOption } : null;
+  }
+
+  /** The waiting brief shows something to look at: screenshots (images) or a deck's pages (slides) (ADR 0382). */
+  briefVisuals(chatId: string): boolean {
+    return this.items(chatId).some(i => {
+      if (!i.waiting || i.ui.component !== 'brief') return false;
+      const p = i.ui.props as { images?: unknown[]; slides?: unknown[] };
+      return !!(p.images?.length || p.slides?.length);
+    });
   }
 
   /** The «Se Sì» of the brief on this very question, as its card shows it ('' = none): part of what a yes is about. */
@@ -275,7 +285,7 @@ export function showUiTool(store: Artifacts): McpTool {
     name: 'show_ui',
     description: [
       `Brief example: ${BRIEF_EXAMPLE}`,
-      'brief requires title and summary plus props.ifYes and ifNo (what happens next on each answer, each ≤200 chars); write why (≤240: what is at stake for the user and why you recommend your option, in plain words) and yesLabel / noLabel (the buttons as actions, ≤32); optional done (what you did: ≤5 strings of ≤200), yesOption / noOption (≤60, only when a tool of yours accepts just its own option labels, e.g. "Approve Plan": ask with exactly those two and you get your label back), yesSteps / noSteps (what happens next, ≤4 strings of ≤90), change {what ≤60, before ≤24, after ≤24}, todo (what the user must do himself, only when you cannot: ≤5 exact steps of ≤120), and the evidence you have: checks [{label ≤60, status, detail? ≤120}] (≤8, only tests or commands you really ran), images [{path, caption?}] (≤4), files [{path, why?}] (≤10). Use target next-ask, then ask the question. All shape errors are returned together.',
+      'brief requires title and summary plus props.ifYes and ifNo (what happens next on each answer, each ≤200 chars); write why (≤240: what is at stake for the user and why you recommend your option, in plain words) and yesLabel / noLabel (the buttons as actions, ≤32); optional done (what you did: ≤5 strings of ≤200), yesOption / noOption (≤60, only when a tool of yours accepts just its own option labels, e.g. "Approve Plan": ask with exactly those two and you get your label back), yesSteps / noSteps (what happens next, ≤4 strings of ≤90), change {what ≤60, before ≤24, after ≤24}, todo (what the user must do himself, only when you cannot: ≤5 exact steps of ≤120), and the evidence you have: checks [{label ≤60, status, detail? ≤120}] (≤8, only tests or commands you really ran), images [{path, caption?}] (≤4, PNG/JPG/WebP/GIF), slides [path] (≤20 exported slide images, browsed inside the question), files [{path, why?}] (≤10). Use target next-ask, then ask the question. All shape errors are returned together.',
       'Show the user a visual instead of a wall of text: a trusted component of the app\'s catalog, drawn by the app (never HTML). Prefer it for tables, options to choose from, boards (QA test cases, chat status), changed-file lists, charts. Keep it short.',
       'summary = the same content in one or two plain sentences (shown when the visual cannot be drawn). target: chat (default: a card in this chat) · orchestrator (in your Orchestrator\'s panel) · next-ask (attached to your next AskUserQuestion; with no question within 60 s it becomes a card here). The same id again replaces that visual (a board you update). It never answers a question or a permission: still ask with AskUserQuestion.',
       'props per component:',

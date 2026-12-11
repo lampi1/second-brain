@@ -1,6 +1,7 @@
-// Yes/no questions only (shared/yes-no.ts, ADR 0135): the shape check the question gates use and when the gate is on.
+// Yes/no questions and short choices (shared/yes-no.ts, ADR 0135, 0382): the shape check the question gates use, the
+// visual a question about something to look at must attach, and when the gate is on.
 import { describe, expect, it } from 'vitest';
-import { LADDER_TOOL, QUESTION_RULE, YESNO_REFUSAL, isNativeQuestion, isUserQuestion, isYesNo, notYesNoWhy, ranCommandQuestion, yesNoGateOn, yesNoOf, yesNoRefusal, yesNoShape } from '../../src/shared/yes-no';
+import { LADDER_TOOL, MAX_OPTIONS, MAX_OPTION_CHARS, MAX_QUESTION_CHARS, MIN_OPTIONS, QUESTION_RULE, VISUAL_REFUSAL, YESNO_REFUSAL, choiceProblem, choiceShape, isNativeQuestion, visualQuestion, isUserQuestion, isYesNo, notYesNoWhy, ranCommandQuestion, yesNoGateOn, yesNoOf, yesNoRefusal, yesNoShape } from '../../src/shared/yes-no';
 
 const q = (...labels: string[]) => ({ options: labels.map(label => ({ label })), multiSelect: false });
 
@@ -85,12 +86,83 @@ describe('#492 point 2: a refused question is told which rule it broke (ADR 0371
   const one = (question: string, ...labels: string[]) => [{ question, ...q(...labels) }];
   it('names its own fault, and none when the shape is right', () => {
     expect(notYesNoWhy([...one('Pubblico?', 'Sì', 'No'), ...one('Chiudo?', 'Sì', 'No')])).toMatch(/2 questions: ask exactly one/);
-    expect(notYesNoWhy(one('Quale tema uso?', 'Chiaro', 'Scuro'))).toMatch(/"Chiaro", "Scuro": use exactly two, "Sì" and "No"/);
+    expect(notYesNoWhy(one('Quale tema uso?', 'Chiaro', 'Scuro'))).toMatch(/"Chiaro", "Scuro": mark exactly one "\(consigliato\)"/);
     expect(notYesNoWhy(one('Fatto?', 'Sì', 'No'))).toMatch(/does not say what it decides/);
     expect(notYesNoWhy(one('Hai eseguito il comando sopra?', 'Sì', 'No'))).toMatch(/whether the user ran a command/);
-    expect(notYesNoWhy(one('x'.repeat(200) + '?', 'Sì', 'No'))).toMatch(/201 characters; the limit is 160/);
+    expect(notYesNoWhy(one('x'.repeat(200) + '?', 'Sì', 'No'))).toMatch(/201 characters; the limit is 120/);
     expect(notYesNoWhy(one('Pubblico la pagina del modulo Ordini?', 'Sì (consigliato)', 'No'))).toBeNull();
     expect(yesNoRefusal(one('Quale tema uso?', 'Chiaro', 'Scuro')).endsWith(YESNO_REFUSAL)).toBe(true);
     expect(yesNoRefusal(one('Pubblico la pagina?', 'Sì', 'No'))).toBe(YESNO_REFUSAL);
+  });
+});
+
+describe('short choices (ADR 0382, Group Q point 5): the rule, the gate and the card share one set of limits', () => {
+  const one = (question: string, ...labels: string[]) => [{ question, ...q(...labels) }];
+  const roads = ['Due colonne (consigliato)', 'Una colonna', 'Schede', 'Griglia'];
+  it.each([2, 3, 4])('%i short options with one mark pass the gate', n => {
+    const qs = one('Che layout per la pagina?', ...roads.slice(0, n));
+    expect(choiceShape(qs)).toBe(true);
+    expect(notYesNoWhy(qs)).toBeNull();
+  });
+  it('5 options are refused, with the number', () => {
+    const qs = one('Che layout per la pagina?', ...roads, 'Lista');
+    expect(choiceShape(qs)).toBe(false);
+    expect(notYesNoWhy(qs)).toMatch(/It has 5 options: a choice has 2-4/);
+    expect(notYesNoWhy(one('Che layout?', 'Unica (consigliato)'))).toMatch(/It has 1 options/);
+  });
+  it('a long label, a missing or a double mark, two equal labels: each refused with its own reason', () => {
+    const long = 'Una colonna con la barra laterale sempre aperta';
+    expect(long.length).toBeGreaterThan(MAX_OPTION_CHARS);
+    expect(choiceProblem(q(`${long} (consigliato)`, 'Schede'))).toMatch(new RegExp(`has ${long.length} characters; the limit is ${MAX_OPTION_CHARS}`));
+    expect(choiceProblem(q('Due colonne', 'Schede'))).toMatch(/mark exactly one/);
+    expect(choiceProblem(q('Due colonne (consigliato)', 'Schede (consigliato)'))).toMatch(/mark exactly one/);
+    expect(choiceProblem(q('Schede (consigliato)', 'schede'))).toMatch(/same label/);
+  });
+  it('a bare approval pair stays Sì / No', () => {
+    expect(choiceProblem(q('Approva (consigliato)', 'Rifiuta'))).toMatch(/simple approval: ask it with exactly "Sì" and "No"/);
+    expect(choiceShape(one('Pubblico la pagina?', 'Approva (consigliato)', 'Rifiuta'))).toBe(false);
+    // Sì / No is never a «choice»: it has its own shape
+    expect(choiceShape(one('Pubblico la pagina?', 'Sì (consigliato)', 'No'))).toBe(false);
+    expect(yesNoShape(one('Pubblico la pagina?', 'Sì (consigliato)', 'No'))).toBe(true);
+  });
+  it('a multi-select or two questions are not a choice', () => {
+    expect(choiceShape([{ ...one('Che layout?', ...roads.slice(0, 2))[0]!, multiSelect: true }])).toBe(false);
+    expect(choiceShape([...one('Che layout?', ...roads.slice(0, 2)), ...one('Che tema?', ...roads.slice(0, 2))])).toBe(false);
+  });
+  it('the rule and the refusal say the same limits and that the user can type his own answer', () => {
+    expect([MAX_QUESTION_CHARS, MIN_OPTIONS, MAX_OPTIONS, MAX_OPTION_CHARS]).toEqual([120, 2, 4, 40]);
+    for (const text of [QUESTION_RULE, YESNO_REFUSAL]) {
+      expect(text).toContain(`${MIN_OPTIONS}-${MAX_OPTIONS}`);
+      expect(text).toContain(`${MAX_OPTION_CHARS}`);
+      expect(text).toContain(`${MAX_QUESTION_CHARS}`);
+      expect(text).toContain('"Sì" and "No"');
+    }
+    expect(QUESTION_RULE).toContain('type his own answer');
+    expect(YESNO_REFUSAL).toContain('type his own answer');
+  });
+});
+
+describe('a question about something to look at (ADR 0382, Group Q point 2)', () => {
+  const one = (question: string, ...descriptions: string[]) => [{ question, options: [{ label: 'Sì (consigliato)', description: descriptions[0] }, { label: 'No', description: descriptions[1] }], multiSelect: false }];
+  it('needs its visual: slides, a screenshot, a before/after', () => {
+    for (const v of ['Le slide vanno bene?', 'Approvi lo screenshot della nuova barra?', 'Ti piace il prima/dopo?', 'Is the mockup ok?', 'Va bene la GIF?'])
+      expect(visualQuestion(one(v)), v).toBe(true);
+  });
+  it('is fine when the question or an option names the image', () => {
+    expect(visualQuestion(one('Lo screenshot C:\\shots\\bar-after.png va bene?'))).toBe(false);
+    expect(visualQuestion(one('Le slide vanno bene?', '![Slide 1](C:/deck/slide-1.png)'))).toBe(false);
+    expect(visualQuestion(one('La GIF va bene?', 'C:/shots/spin.gif'))).toBe(false);
+  });
+  it('is not one when it asks whether to make the visual, or names none', () => {
+    expect(visualQuestion(one('Faccio lo screenshot?'))).toBe(false);
+    expect(visualQuestion(one('Esporto le slide in PNG?'))).toBe(false);
+    expect(visualQuestion(one('Pubblico la pagina?'))).toBe(false);
+    expect(visualQuestion([])).toBe(false);
+  });
+  it('the refusal tells how to attach it, GIFs and slides included', () => {
+    expect(VISUAL_REFUSAL).toContain('images [{path, caption}]');
+    expect(VISUAL_REFUSAL).toContain('slides');
+    expect(VISUAL_REFUSAL).toContain('GIF');
+    expect(VISUAL_REFUSAL).toContain('x-before.png and x-after.png');
   });
 });

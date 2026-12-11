@@ -454,3 +454,22 @@ describe('reservedText', () => {
     expect(reservedText('Aggiungo un test?')).toBe(false);
   });
 });
+
+describe('2-4 option short choices from the phone (ADR 0382)', () => {
+  it('exposes options with bare labels and answers the picked option index', async () => {
+    const f = fixture();
+    const c = await f.m.create({ harness: 'claude', cwd: f.dir, roleId: 'artisan' });
+    f.sinks.get(c.id)!.pending(yesNo('ch1', 'Che layout uso?', {
+      questions: [{ question: 'Che layout uso?', multiSelect: false, options: [{ label: 'Due colonne (consigliato)', description: 'Compatto' }, { label: 'Una colonna' }, { label: 'Schede' }] }],
+    }));
+    const d = f.port.listDecidable()[0]!;
+    expect(d.simple).toBe(false);
+    expect(d.options).toEqual([
+      { label: 'Due colonne (consigliato)', text: 'Due colonne', recommended: true },
+      { label: 'Una colonna', text: 'Una colonna' },
+      { label: 'Schede', text: 'Schede' },
+    ]);
+    expect(await f.port.answerChoiceFromPhone!(c.id, 'ch1', 2)).toBe('ok');
+    expect(f.answers).toEqual([{ chat: c.id, id: 'ch1', answer: { kind: 'question', answers: { 'Che layout uso?': 'Schede' } } }]);
+  });
+});

@@ -14,6 +14,8 @@ export const ARTIFACT_MAX_PER_CHAT = 20;
 export const ARTIFACT_MAX_BYTES = 32_000;
 export const TITLE_MAX = 120;
 export const SUMMARY_MAX = 600;
+/** a brief's slide deck, at most this many pages (one image each, ADR 0382) */
+export const SLIDES_MAX = 20;
 /** an sb-ui fence inside a preview, at most (its JSON text) */
 const FENCE_MAX = ARTIFACT_MAX_BYTES + 2_000;
 
@@ -105,6 +107,8 @@ const BRIEF = obj({ ifYes: str(200), ifNo: str(200) }, {
     change: obj({ before: str(24), after: str(24) }, { what: str(60) }), todo: arr(str(120), 5),
     checks: arr(obj({ label: str(60), status }, { detail: str(120) }), 8),
     images: arr(obj({ path: str(1000) }, { caption: str(120) }), 4),
+    // a slide deck exported as one image per page, browsed in the question (ADR 0382)
+    slides: arr(str(1000), SLIDES_MAX),
     files: arr(obj({ path: str(300) }, { why: str(200), added: count, removed: count, href }), 10),
 });
 
@@ -194,6 +198,7 @@ export function textOfUi(spec: UiSpec, title?: string): string {
       if (p.done.length) out.push('**Cosa ho fatto**', ...p.done.map(d => `- ${d}`));
       if (p.checks?.length) out.push('', ...p.checks.map(c => `- [${STATUS_IT[c.status]}] ${c.label}${c.detail ? `: ${c.detail}` : ''}`));
       if (p.images?.length) out.push('', ...p.images.map(i => `- ${i.caption ? `${i.caption}: ` : ''}${i.path}`));
+      if (p.slides?.length) out.push('', ...p.slides.map((s, i) => `- Slide ${i + 1}: ${s}`));
       if (p.files?.length) out.push('', ...p.files.map(f => `- \`${f.path}\`${f.why ? `: ${f.why}` : ''}`));
       const road = (s: string, steps?: string[]) => (steps?.length ? steps.join(' → ') : s);
       out.push('', `**Se Sì:** ${road(p.ifYes, p.yesSteps)}`, `**Se No:** ${road(p.ifNo, p.noSteps)}`);

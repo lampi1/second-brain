@@ -1,5 +1,5 @@
 // The images a question shows (the user, 2026-10-14: "mi piacerebbe che le immagini si potessero vedere direttamente
-// nella domanda"): a chat names a local PNG, JPG or WebP in its question, an option or the turn's prose, and the panel
+// nella domanda"): a chat names a local PNG, JPG, WebP or GIF in its question, an option or the turn's prose, and the panel
 // shows it as a thumbnail that opens large. The path comes from a model's text, so it is untrusted: an absolute local
 // path (open-path.ts rules: a drive letter or a /-rooted path, never a network share, real path checked again), inside one of the allowed
 // folders (the app's evidence and profile folders, the brain, the app's code and its worktrees), with an image
@@ -15,8 +15,9 @@ export const MAX_ASK_IMAGE = 4_000_000;
 
 /** How an agent shows the user a screenshot (issue #83), the same everywhere: a path is enough. Quoted in the chat
  *  MCP instructions, the browser's screenshot tool and show_ui (browser/service.ts, browser/tools.ts, genui/artifacts.ts). */
-export const SCREENSHOT_HINT = 'Screenshots for the user: save a PNG, JPG or WebP (max 4 MB) under your chat\'s evidence folder (screenshot save_to), the brain, the app\'s repo or a worktree, then write its absolute path (C:\\…\\after.png, or ![Dopo](C:/…/after.png) for a caption) in your message, in the AskUserQuestion question or an option\'s description (before/after: one path each, named x-before.png and x-after.png, so the app shows them as a pair in its viewer, side by side or with a slider), or in a report (Markdown ![](shots/x.png) or HTML <img src="shots/x.png"> relative to the report, or base64 data: PNGs). The app shows it as a thumbnail; a click opens it large. Never an http URL: remote images are not loaded.';
-const MIME: Record<string, 'image/png' | 'image/jpeg' | 'image/webp'> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+export const SCREENSHOT_HINT = 'Screenshots for the user: save a PNG, JPG, WebP or GIF (max 4 MB) under your chat\'s evidence folder (screenshot save_to), the brain, the app\'s repo or a worktree, then write its absolute path (C:\\…\\after.png, or ![Dopo](C:/…/after.png) for a caption) in your message, in the AskUserQuestion question or an option\'s description (before/after: one path each, named x-before.png and x-after.png, so the app shows them as a pair in its viewer, side by side or with a slider), or in a report (Markdown ![](shots/x.png) or HTML <img src="shots/x.png"> relative to the report, or base64 data: PNGs). The app shows it as a thumbnail; a click opens it large. Never an http URL: remote images are not loaded.';
+// GIF too (ADR 0382, Group Q point 3: an animated GIF shows how something moves); its magic bytes are checked like the others
+const MIME: Record<string, 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
 
 /** Do the first bytes say what the extension says? */
 export function magicMatches(mime: string, head: Buffer): boolean {
@@ -45,7 +46,7 @@ export function readAskImage(raw: string, roots: readonly string[]): AskImageRes
   const p = localPath(raw);
   if (!p) return { kind: 'refused', reason: `Solo immagini di questo PC, con il percorso completo (${process.platform === 'win32' ? 'C:\\…' : '/…'}).` };
   const mime = MIME[path.extname(p).toLowerCase()];
-  if (!mime) return { kind: 'refused', reason: 'Solo immagini PNG, JPG o WebP.' };
+  if (!mime) return { kind: 'refused', reason: 'Solo immagini PNG, JPG, WebP o GIF.' };
   if (linksToShare(p)) return { kind: 'refused', reason: 'Il percorso porta a una cartella di rete.' };
   let real: string;
   let st: fs.Stats;

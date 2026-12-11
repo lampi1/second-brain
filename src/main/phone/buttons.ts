@@ -23,15 +23,18 @@ import type { Outbound } from './outbound';
 import type { InlineKeyboard, PhoneLog, TgCallbackQuery } from './types';
 
 export const BUTTON_TTL_MS = 24 * 3600_000;
-const DATA = /^([ab]):([A-Za-z0-9_-]{16}):([sn])$/;
+const DATA = /^([ab]):([A-Za-z0-9_-]{16}):([sn]|[0-3])$/;
 
 export const newShortId = (): string => crypto.randomBytes(12).toString('base64url');
 export const hhmm = (ms: number): string => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
-export function parseCallbackData(data: unknown): { prefix: 'a' | 'b'; shortId: string; yes: boolean } | null {
+export function parseCallbackData(data: unknown): { prefix: 'a' | 'b'; shortId: string; yes: boolean; optionIndex?: number } | null {
   if (typeof data !== 'string' || Buffer.byteLength(data) > 64) return null;
   const m = DATA.exec(data);
-  return m ? { prefix: m[1] as 'a' | 'b', shortId: m[2]!, yes: m[3] === 's' } : null;
+  if (!m) return null;
+  if (m[3] === 's' || m[3] === 'n') return { prefix: m[1] as 'a' | 'b', shortId: m[2]!, yes: m[3] === 's' };
+  if (m[1] !== 'a') return null;
+  return { prefix: 'a', shortId: m[2]!, yes: false, optionIndex: Number(m[3]) };
 }
 
 export function yesNoKeyboard(prefix: 'a' | 'b', shortId: string, recommended?: 'yes' | 'no'): InlineKeyboard {
@@ -41,12 +44,19 @@ export function yesNoKeyboard(prefix: 'a' | 'b', shortId: string, recommended?: 
   ]] };
 }
 
+export function choiceKeyboard(shortId: string, options: NonNullable<PhoneDecidable['options']>): InlineKeyboard {
+  const btns = options.map((opt, i) => ({ text: opt.recommended ? `${opt.text} ⭐` : opt.text, callback_data: `a:${shortId}:${i}` }));
+  const rows = btns.length <= 2 ? [btns] : [btns.slice(0, 2), btns.slice(2)];
+  return { inline_keyboard: rows };
+}
+
 export const refKey = (d: Pick<PhoneDecidable, 'chatId' | 'ref'>): string =>
   `${d.chatId}|${d.ref.kind === 'question' ? `q:${d.ref.requestId}` : `p:${d.ref.at}`}`;
 const fits = (t: string): boolean => filterOutgoing(t).length <= CONDENSE_MAX;
 /** The text the phone shows with buttons: the whole text, else the short form; null when neither fits uncut. */
 export const buttonText = (d: Pick<PhoneDecidable, 'text' | 'short'>): string | null => fits(d.text) ? d.text : d.short && fits(d.short) ? d.short : null;
-export const canUseButtons = (d: PhoneDecidable): boolean => d.simple === true && d.reserved !== true && buttonText(d) !== null;
+const isChoiceItem = (d: PhoneDecidable): boolean => !!d.options && d.options.length >= 2 && d.options.length <= 4;
+export const canUseButtons = (d: PhoneDecidable): boolean => (d.simple === true || isChoiceItem(d)) && d.reserved !== true && buttonText(d) !== null;
 /** Role and neutral label only: never the chat title. */
 export const header = (d: Pick<PhoneDecidable, 'role' | 'neutralLabel'>): string => `${d.role} · ${d.neutralLabel}`;
 export const noticeText = (d: PhoneDecidable): string => `⚠️ ${header(d)}: serve il PC`;
@@ -76,17 +86,23 @@ export function createButtons(o: { now: () => number; port: PhonePort; out: Outb
   const forget = (e: Entry) => { byId.delete(e.shortId); if (byKey.get(e.key) === e) byKey.delete(e.key); };
 
   /** the decision of one spent entry (a press or a typed «sì»/«no»), checked again on the live request */
-  async function decideEntry(e: Entry, yes: boolean, answer: (text: string) => Promise<void>): Promise<PressOutcome> {
+  async function decideEntry(e: Entry, choice: boolean | number, answer: (text: string) => Promise<void>): Promise<PressOutcome> {
     const head = header(e.item);
     const messageId = e.messageId!;
     const current = o.port.listDecidable().find(d => refKey(d) === e.key);
     if (!current) { forget(e); await answer('Scaduta'); await o.out.edit(messageId, `${head}\nScaduta`); return 'gone'; }
     if (!canUseButtons(current)) { forget(e); await answer('Serve il PC'); await o.out.edit(messageId, `⚠️ ${head}: serve il PC`); return 'needs-pc'; }
+    const pickedOpt = typeof choice === 'number' ? current.options?.[choice] : undefined;
+    if (typeof choice === 'number' && (!pickedOpt || current.ref.kind !== 'question' || !o.port.answerChoiceFromPhone)) {
+      forget(e); await answer('Serve il PC'); await o.out.edit(messageId, `⚠️ ${head}: serve il PC`); return 'needs-pc';
+    }
     let result: 'ok' | 'already' | 'gone';
     try {
-      result = current.ref.kind === 'question'
-        ? await o.port.answerFromPhone(current.chatId, current.ref.requestId, yes)
-        : await o.port.decidePlanFromPhone(current.chatId, current.ref.at, yes);
+      result = typeof choice === 'number' && current.ref.kind === 'question'
+        ? await o.port.answerChoiceFromPhone!(current.chatId, current.ref.requestId, choice)
+        : current.ref.kind === 'question'
+          ? await o.port.answerFromPhone(current.chatId, current.ref.requestId, choice as boolean)
+          : await o.port.decidePlanFromPhone(current.chatId, current.ref.at, choice as boolean);
     } catch (err) {
       o.log.warn('phone', 'phone answer failed', { data: { kind: current.ref.kind, error: err instanceof Error ? err.name : 'error' } });
       forget(e);
@@ -95,8 +111,9 @@ export function createButtons(o: { now: () => number; port: PhonePort; out: Outb
     }
     forget(e);
     if (result === 'ok') {
-      await answer(yes ? 'Sì' : 'No');
-      await o.out.edit(messageId, `${head}\n${yes ? '✅ Sì' : '❌ No'} · dal telefono ${hhmm(o.now())}`);
+      const label = pickedOpt ? pickedOpt.text : (choice ? 'Sì' : 'No');
+      await answer(label);
+      await o.out.edit(messageId, `${head}\n${pickedOpt ? `✅ ${pickedOpt.text}` : choice ? '✅ Sì' : '❌ No'} · dal telefono ${hhmm(o.now())}`);
       return 'ok';
     }
     if (result === 'already') { await answer('Già risposta'); await o.out.edit(messageId, `${head}\nRisposta sul PC`); return 'already'; }
@@ -119,7 +136,8 @@ export function createButtons(o: { now: () => number; port: PhonePort; out: Outb
       }
       const e: Entry = { shortId: newShortId(), key, item, messageId: null, used: false, createdAt: o.now() };
       byKey.set(key, e);
-      const id = await o.out.send(decidableText(item), { silent: opts.silent, keyboard: yesNoKeyboard('a', e.shortId, item.recommended) });
+      const keyboard = isChoiceItem(item) ? choiceKeyboard(e.shortId, item.options!) : yesNoKeyboard('a', e.shortId, item.recommended);
+      const id = await o.out.send(decidableText(item), { silent: opts.silent, keyboard });
       if (id === null) { byKey.delete(key); return 'skip'; }
       e.messageId = id;
       byId.set(e.shortId, e);
@@ -135,7 +153,7 @@ export function createButtons(o: { now: () => number; port: PhonePort; out: Outb
       if (e.used) { await answer('Già risposta'); return 'duplicate'; }
       if (o.now() - e.createdAt > ttl) { e.used = true; forget(e); await answer('Scaduta'); return 'stale'; }
       e.used = true; // spent before anything else: a second press, even concurrent, is a duplicate
-      return decideEntry(e, p.yes, answer);
+      return decideEntry(e, p.optionIndex !== undefined ? p.optionIndex : p.yes, answer);
     },
     async textAnswer(m, lastSent) {
       const said = yesNoOf(m.text);

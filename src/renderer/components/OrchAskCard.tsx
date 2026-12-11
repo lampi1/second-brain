@@ -3,9 +3,10 @@
 // - a command left for Esegui: one line «▶ Esegui · what it does · where · risk», the command in one mono line with its
 //   «Copia», the chat's reason in one sentence, Esegui / No. A production command asks a second click on Esegui that
 //   says why, as everywhere (CommandRequest.tsx). Clicking the head opens the full card (more lines, «Già fatto»…).
-// - a yes/no question of an agent: who (role · topic), the question in one line, Sì / No / «Cosa cambia?» (the
-//   Orchestrator explains it first, QuestionsWindow requestExplainFirst), «Apri chat ↗» to write to the asking chat
-//   itself, and «Dettagli ▾» with why it asks, what it did, what Sì and No do, its last message (ADR 0376).
+// - a short question of an agent: who (role · topic), the question in one line, its screenshots and slides small
+//   (ADR 0382), Sì / No or the 2-4 options of a short choice, «Altro…» (the full card, for his own answer), «Cosa
+//   cambia?» (the Orchestrator explains it first, QuestionsWindow requestExplainFirst), «Apri chat ↗» to write to the
+//   asking chat itself, and «Dettagli ▾» with its visuals large, why it asks, what it did, what Sì and No do (ADR 0376).
 // The run, the answer and the copy go through the store's usual paths (runCommand, dismissCommand, answer). Used by
 // QuestionsWindow.tsx (AskRow); the words come from lib/orch-lines.ts and the gist from shared/gist.ts.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -15,6 +16,7 @@ import { copyText } from '../brain/components/ui';
 import { dismissCommand, runCommand, useApp } from '../store/store';
 import { folderName } from '../lib/format';
 import { commandRisk, outcomeLine } from '../lib/orch-lines';
+import type { QuickChoice } from '../lib/quick-choice';
 import { t } from '../i18n';
 import { IconAlert, IconCheck, IconChevronRight } from './Icons';
 
@@ -69,14 +71,17 @@ export function CommandCard({ req, who, onOpen }: { req: PendingRequest; who: st
   );
 }
 
-/** A yes/no question (ADR 0367, 0376): who asks, the question, Sì / No / «Cosa cambia?»; «Dettagli ▾» opens its
- *  details in place (QuestionDetails.tsx, given as `details`), «Apri chat ↗» opens the asking chat beside the
- *  Orchestrator with its field ready (absent for the Orchestrator's own questions). */
-export function QuestionCard({ who, topic, question, sent, onYes, onNo, onExplain, onOpen, onChat, details }: {
-  who: string; topic: string; question: string; sent: boolean; onYes: () => void; onNo: () => void; onExplain?: () => void; onOpen: () => void;
-  onChat?: () => void; details?: () => ReactNode;
+/** A short question (ADR 0367, 0376, 0382): who asks, the question, its visuals small (`visuals`: QuestionVisuals.tsx),
+ *  its buttons (Sì / No, or one per option of a short choice, the recommended one in colour, lib/quick-choice.ts),
+ *  «Altro…» (the full card, where the user writes his own answer), «Cosa cambia?»; «Dettagli ▾» opens its details in
+ *  place (QuestionDetails.tsx, given as `details`), «Apri chat ↗» opens the asking chat beside the Orchestrator with its
+ *  field ready (absent for the Orchestrator's own questions). */
+export function QuestionCard({ who, topic, choice, sent, onPick, onExplain, onOpen, onChat, details, visuals }: {
+  who: string; topic: string; choice: QuickChoice; sent: boolean; onPick: (label: string) => void; onExplain?: () => void; onOpen: () => void;
+  onChat?: () => void; details?: () => ReactNode; visuals?: ReactNode;
 }) {
   const [more, setMore] = useState(false);
+  const question = choice.question.replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim();
   return (
     <div className={`oc-card oc-ask${more ? ' is-more' : ''}`} data-testid="orchestrator-ask-card">
       <div className="oc-ask-head">
@@ -84,10 +89,17 @@ export function QuestionCard({ who, topic, question, sent, onYes, onNo, onExplai
         {details && <button type="button" className="oc-ask-more" onClick={() => setMore(m => !m)} aria-expanded={more} data-testid="orchestrator-ask-more">{more ? `${t('chat.questions.less')} ▴` : `${t('chat.questions.more')} ▾`}</button>}
       </div>
       <div className={`oc-ask-q${more ? ' is-whole' : ''}`} title={question}>{question}</div>
+      {/* the visuals small on the closed card; «Dettagli» shows them large instead */}
+      {!more && visuals}
       {more && details?.()}
       <div className="oc-row">
-        <button type="button" className="oc-btn oc-pri" disabled={sent} onClick={onYes} data-testid="orchestrator-ask-yes">{t('chat.questions.yes')}</button>
-        <button type="button" className="oc-btn" disabled={sent} onClick={onNo} data-testid="orchestrator-ask-no">{t('chat.questions.no')}</button>
+        {choice.yesNo ? <>
+          <button type="button" className="oc-btn oc-pri" disabled={sent} onClick={() => onPick(choice.options[0]!.label)} data-testid="orchestrator-ask-yes">{t('chat.questions.yes')}</button>
+          <button type="button" className="oc-btn" disabled={sent} onClick={() => onPick(choice.options[1]!.label)} data-testid="orchestrator-ask-no">{t('chat.questions.no')}</button>
+        </> : choice.options.map((o, i) => (
+          <button key={o.label} type="button" className={`oc-btn${o.recommended ? ' oc-pri' : ''}`} disabled={sent} onClick={() => onPick(o.label)} title={o.recommended ? `${o.text} · ${t('chat.questions.recommended')}` : o.text} data-testid={`orchestrator-ask-opt-${i}`}>{o.text}</button>
+        ))}
+        <button type="button" className="oc-btn oc-ghost" onClick={onOpen} data-tip={t('chat.questions.writeOwnTip')} data-testid="orchestrator-ask-own">{t('chat.questions.writeOwn')}</button>
         {onExplain && <button type="button" className="oc-btn oc-ghost" onClick={onExplain} data-testid="orchestrator-ask-explain">{t('chat.cmdcard.whatChanges')}</button>}
         {onChat && <button type="button" className="oc-btn oc-open-chat" onClick={onChat} data-tip={t('chat.questions.openChatTip')} data-testid="orchestrator-ask-chat">{t('chat.questions.openChat')} <span aria-hidden="true">↗</span></button>}
       </div>

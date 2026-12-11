@@ -5,7 +5,7 @@ import {t} from '../i18n';
 export function safePreviewRaster(result:AskImageResult):AskImageResult{
   if(result.kind!=='image')return result;
   const refused:AskImageResult={kind:'refused',reason:t('appText.raster.preview')};
-  const match=/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]*={0,2})$/.exec(result.dataUrl);
+  const match=/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/]*={0,2})$/.exec(result.dataUrl);
   if(!match||match[2]!.length>5_333_336)return refused;
   let bytes:Uint8Array;try{const text=atob(match[2]!);if(text.length>4_000_000)return refused;bytes=Uint8Array.from(text,char=>char.charCodeAt(0));}catch{return refused;}
   const size=avatarRasterSize(bytes,match[1]!,{min:1,max:8192});

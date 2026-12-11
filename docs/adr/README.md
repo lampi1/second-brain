@@ -349,6 +349,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0379](0379-andamento-cleanup.md) Andamento keeps only Manutenzione and Qualità; the maintenance makes skills only — accepted
 - [0380](0380-no-agent-levels.md) No agent levels and no nightly review; plain agent cards — accepted
 - [0381](0381-review-model-family-and-delegate-routing.md) Cross-family review enforcement and per-task routing on `agent_delegate` — accepted
+- [0382](0382-question-visuals-choices-and-sticky-fast.md) Question visuals, short choices, no last message, and sticky Fast mode — accepted
 - [0383](0383-retire-orchestrator-topics.md) The Orchestrator's topics are retired; its context rollover stays, with a general brief — accepted
 - [0384](0384-tracked-orchestrator-requests.md) Tracked Orchestrator requests, transition notices, thread jump, and `app_requests` — accepted
 - [0386](0386-daily-opening-card.md) Daily opening card from a brain-configured file — accepted

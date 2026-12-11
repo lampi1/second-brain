@@ -1,5 +1,5 @@
 // Which images a question shows (the user, 2026-10-14: "mi piacerebbe che le immagini si potessero vedere direttamente
-// nella domanda"): the local PNG, JPG and WebP files a chat names in its question, an option (label, description,
+// nella domanda"): the local PNG, JPG, WebP and GIF files a chat names in its question, an option (label, description,
 // preview) or the turn's prose: markdown images `![testo](C:\…\x.png)`, `file:///` URLs and bare absolute paths
 // (`C:\…\x.png`, `/Users/…/x.png`, pathPatterns.ts; a path with spaces only inside `![](<…>)` or a file:/// URL). Each with a caption: the markdown text,
 // else the option it came from, else the file name. Also strips the markdown image syntax from a text shown as plain
@@ -10,7 +10,7 @@ import { DRIVE, LOCAL_START, POSIX_ROOT, plainPath } from './pathPatterns';
 
 export interface AskImage { path: string; caption: string }
 
-const EXT = String.raw`\.(?:png|jpe?g|webp)`;
+const EXT = String.raw`\.(?:png|jpe?g|webp|gif)`; // GIF since ADR 0382 (animated ones play in the thumbnail)
 const MD_IMG = new RegExp(String.raw`!\[([^\]\n]{0,200})\]\(\s*<?((?:(?:file:\/\/\/)?${DRIVE}|(?:file:\/\/)?${POSIX_ROOT})[^)>\n]*?${EXT})>?\s*\)`, 'gi');
 const FILE_URL = new RegExp(String.raw`file:\/\/(?:\/${DRIVE}|${POSIX_ROOT})[^\s<>"'\`)\]]*?${EXT}\b`, 'gi');
 const BARE = new RegExp(String.raw`(?<![\w/\\:])${LOCAL_START}[^\s<>"'\`|*?)\]]*?${EXT}\b`, 'gi');

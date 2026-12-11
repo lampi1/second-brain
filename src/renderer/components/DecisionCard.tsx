@@ -19,6 +19,7 @@ import { forwardRef, useContext, useEffect, useRef, useState, type KeyboardEvent
 import type { UiBrief } from '@shared/contract';
 import { t } from '../i18n';
 import { AskImages } from './AskImages';
+import { SlideDeck } from './SlideDeck';
 import { IconCheck, IconEdit, IconX } from './Icons';
 import { Kbd } from './ui';
 import { useVoiceQuestion } from '../lib/voice';
@@ -228,7 +229,7 @@ export const DecisionCard = forwardRef<HTMLDivElement, DecisionProps>(function D
   );
 });
 
-/** A chat's brief (show_ui brief): what it did, then its evidence (screenshots, checks, files). */
+/** A chat's brief (show_ui brief): what it did, then its evidence (screenshots, checks, a slide deck, files). */
 export function BriefEvidence({ brief, testBase, onFile, size = 'l' }: { brief: UiBrief; testBase: string; onFile?: (path: string) => void; size?: 'l' | 'm' }) {
   return (
     <div className={`dc-brief ${brief.images?.length ? 'has-img' : ''}`} data-testid={`${testBase}-brief`}>
@@ -250,6 +251,8 @@ export function BriefEvidence({ brief, testBase, onFile, size = 'l' }: { brief: 
           )}
         </div>
       </div>
+      {/* its slide deck as pictures, browsable here (ADR 0382) */}
+      {!!brief.slides?.length && <SlideDeck slides={brief.slides} testBase={testBase} size={size} />}
       {!!brief.files?.length && (
         <ul className="dc-files" data-testid={`${testBase}-files`}>
           {brief.files.map((f, i) => (

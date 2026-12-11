@@ -12,7 +12,8 @@
 // ↑↓ choose, Tab or Invio completes "/<name> ", Esc closes; lib/slash.ts), read from main ('chat:commands') when the
 // list opens. An Orchestrator's input also has «Fast» and «Plan» (ADR 0034, 0296): ticked, the message goes with the
 // line that asks for a quick answer of its own without delegating, or for a Strategist's plan (shared/newchat.ts); one
-// at a time, it resets after a send. While a row's card is open in its column, the Orchestrator's field is that
+// at a time. Fast stays on after a send, a chat switch and a restart until the user turns it off, and the field shows
+// it; Plan resets after a send (lib/send-mode.ts, ADR 0382). While a row's card is open in its column, the Orchestrator's field is that
 // row's answer box (lib/field-answer.ts, ADR 0329): a line over it says whom the words go to.
 // The inline suggestion (issue #167, ADR 0118): grey text after the caret, from local sources first (past prompts,
 // "/" commands, roles, skills, chat titles, the chat's files: lib/composer-suggest.ts, zero tokens; the model part was
@@ -25,6 +26,7 @@ import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, us
 import { ROLE_DEFAULTS, ROLE_IDS } from '@shared/roles';
 import { continueCached, filesOf, localSuggestion, promptsOf, rememberPrompt, savedPrompts, type LocalSources } from '../lib/composer-suggest';
 import { SEND_MODES, splitMode, withMode, type SendMode } from '@shared/newchat';
+import { afterSend, readFast, startMode, toggleMode, writeFast, type ModeState } from '../lib/send-mode';
 import { IMAGES_MAX_TOTAL, type ChatCommand, type ChatSummary, type ImageAttachment } from '@shared/contract';
 import { applyCommand, filterCommands, slashQuery } from '../lib/slash';
 import { fullSrc, imageFiles, pasteKind, roomFor, toAttachment } from '../lib/images';
@@ -67,7 +69,8 @@ const freshDrafts = new Set<string>(); // set from elsewhere, not yet shown: the
 // chat's own message. A string: the key of the card a refused answer was for, back in the field untouched: it is still
 // that row's answer while that card is open
 const begunUnder = new Map<string, number | string | null>();
-const modeOn = new CheckpointMap<string, SendMode>(); // the Orchestrators with "Strategist" ticked (kept across a remount, like the draft)
+const modeOn = new CheckpointMap<string, SendMode>(); // the Orchestrators with Plan ticked for the next message (kept across a remount, like the draft); Fast lives in lib/send-mode.ts
+const localStore = (): Storage | null => (typeof localStorage === 'undefined' ? null : localStorage);
 
 /** Put `text` in the chat's input, not sent; what the user was already writing there stays above it. `onSent` runs
  *  once when a message that still contains the text's first line is sent or queued (an emptied input forgets it). */
@@ -196,8 +199,14 @@ const ChatInputFor = forwardRef<ChatInputHandle, Props>(function ChatInputFor({ 
   const voiceOn = useVoice(v => !!voice && v.phase !== 'off' && v.target === voice);
   const [text, setText] = useState(() => drafts.get(chat.id) ?? '');
   const context = reviewedContextDraft(text), visibleText = context?.message ?? text;
-  const [mode, setModeState] = useState<SendMode | null>(() => (orchestrator ? modeOn.get(chat.id) ?? null : null));
-  const setMode = (m: SendMode | null) => { if (m) modeOn.set(chat.id, m); else modeOn.delete(chat.id); setModeState(m); };
+  // Fast is the user's setting, kept across sends, chats and restarts; Plan is this chat's next message only (ADR 0382)
+  const [modes, setModesState] = useState<ModeState>(() => (orchestrator ? startMode(readFast(localStore()), modeOn.get(chat.id)) : { mode: null, fast: false }));
+  const mode = modes.mode;
+  const setModes = (s: ModeState) => {
+    if (s.mode === 'plan') modeOn.set(chat.id, 'plan'); else modeOn.delete(chat.id);
+    if (s.fast !== modes.fast) writeFast(localStore(), s.fast);
+    setModesState(s);
+  };
   const [, rerender] = useState(0);
   useEffect(() => {
     const w = () => rerender(n => n + 1);
@@ -347,18 +356,22 @@ const ChatInputFor = forwardRef<ChatInputHandle, Props>(function ChatInputFor({ 
   const replyExcerpt = pendingReplies.get(chat.id) ?? null;
   const clearReply = () => { if (pendingReplies.delete(chat.id)) changed(); };
   const typed = text.trim();
-  const toCard = !!cardName && !mode && !replyExcerpt && !images.length && reading === 0 && !context && (!typed || (begunHere && !typed.startsWith('/') && !asksToExplain(typed)));
+  // Fast stays on as a setting (ADR 0382): it never turns an answer to the open card into a message; Plan, ticked for this
+  // message, still does
+  const toCard = !!cardName && mode !== 'plan' && !replyExcerpt && !images.length && reading === 0 && !context && (!typed || (begunHere && !typed.startsWith('/') && !asksToExplain(typed)));
   const placeholder = toCard ? t('chat.input.placeholderAnswerTo', { name: cardName! }) : ownAsk && !orchestrator ? t('chat.input.placeholderAnswer') : enterNow ? t('chat.input.placeholderEnter') : voiceOn ? t('voice.placeholder') : orchestrator && mode ? t(mode === 'fast' ? 'chat.input.placeholderFast' : 'chat.input.placeholderPlan') : orchestrator ? t('chat.input.placeholderOrchestrator') : chat.pending > 0 ? t('chat.input.placeholderPending') : busy ? t('chat.input.placeholderBusy') : chat.state === 'closed' ? t('chat.input.placeholderClosed') : t('chat.input.placeholderDefault');
   const ready = (text.trim() !== '' || images.length > 0) && reading === 0;
-  const submit = (as = mode) => {
+  const submit = (picked = mode) => {
     if(updateIsFrozen())return;
     if (reading) return; // a screenshot is still being read: it goes with this message, so wait for it
+    // Fast left on goes with words only: a screenshot alone goes as a plain message
+    const as = picked === 'fast' && !text.trim() ? null : picked;
     if (as && !text.trim()) { toast(t('chat.input.emptyMode'), 'info'); return; } // a mode needs a request in words
     // the chat asks, or a row's card is open over the Orchestrator's field: his words answer it and its row goes (an
     // image goes as a message, as always; a question about another chat's row goes to the Orchestrator, which explains)
-    const route = fieldRoute(text, { chatId: chat.id, card, own: ownAsk, plain: !as && !replyExcerpt && !images.length, drafted: !begunHere || !!context });
+    const route = fieldRoute(text, { chatId: chat.id, card, own: ownAsk, plain: as !== 'plan' && !replyExcerpt && !images.length, drafted: !begunHere || !!context });
     // written under the open card, yet a message: he asks about the question, and the Orchestrator explains (told after the send)
-    const asked = begunHere && !route && !as && !replyExcerpt && !images.length && !context && !typed.startsWith('/') ? cardName : null;
+    const asked = begunHere && !route && as !== 'plan' && !replyExcerpt && !images.length && !context && !typed.startsWith('/') ? cardName : null;
     if (route) {
       // delivered to another chat's row: a toast says to whom. Refused (a newer proposal, an engine down): his words
       // come back in the field and in its draft, before whatever he wrote meanwhile
@@ -385,7 +398,7 @@ const ChatInputFor = forwardRef<ChatInputHandle, Props>(function ChatInputFor({ 
     const outgoing = replyExcerpt ? `> ${replyExcerpt}\n\n${text}` : text;
     const r = send(chat.id, as && orchestrator ? withMode(as, outgoing) : outgoing, images);
     if (r === 'empty') return;
-    if (orchestrator) setMode(null);
+    if (orchestrator) setModes(afterSend(modes));
     if (replyExcerpt) clearReply();
     rememberPrompt(text);
     history.current = null;
@@ -487,7 +500,7 @@ const ChatInputFor = forwardRef<ChatInputHandle, Props>(function ChatInputFor({ 
             aria-label={t('chat.reply.clear')} data-testid={`${testid}-reply-clear`}><IconX size={12} /></button>
         </div>
       )}
-      <div className={`composer-box ${dragging ? 'is-drop' : ''} ${voiceOn ? 'is-voice' : ''}`} onDragOver={onDragOver} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
+      <div className={`composer-box ${dragging ? 'is-drop' : ''} ${voiceOn ? 'is-voice' : ''} ${orchestrator && mode === 'fast' ? 'is-fast' : ''}`} data-fast={orchestrator && mode === 'fast' ? 'on' : undefined} onDragOver={onDragOver} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
         {toCard && <div className="composer-to" data-testid={`${testid}-answers`}>{t('chat.input.answersTo', { name: cardName })}</div>}
         {context && <ReviewedContextPreview context={context} onRemove={() => { setText(context.message); drafts.set(chat.id, context.message); onSentHooks.delete(chat.id); if (!context.message.trim()) begunUnder.delete(chat.id); ta.current?.focus(); }}/>}
         {(images.length > 0 || reading > 0) && (
@@ -533,7 +546,7 @@ const ChatInputFor = forwardRef<ChatInputHandle, Props>(function ChatInputFor({ 
           {ghostText && <span id={`${testid}-ghost-hint`} className="sr-only">{t('suggest.srHint', { text: ghostText })}</span>}
           </div>
           {orchestrator && SEND_MODES.map(m => (
-            <button key={m} type="button" className={`newchat-toggle ${mode === m ? 'on' : ''}`} aria-pressed={mode === m} onClick={() => { setMode(mode === m ? null : m); ta.current?.focus(); }}
+            <button key={m} type="button" className={`newchat-toggle ${mode === m ? 'on' : ''}`} aria-pressed={mode === m} onClick={() => { setModes(toggleMode(modes, m)); ta.current?.focus(); }}
               data-tip={mode === m ? t('chat.input.modeTipOff') : t(m === 'fast' ? 'chat.input.fastTip' : 'chat.input.planTip')}
               data-testid={`${testid}-mode-${m}`}>{m === 'fast' ? <IconBolt size={12} /> : <IconBranch size={12} />}<span>{t(`chat.mode.${m}`)}</span></button>
           ))}
@@ -580,8 +593,8 @@ export function validateChatDraftCopy(value:unknown):ChatDraftCopy{
 export function restoreChatDraftCopy(value:unknown):void{
   const copy=validateChatDraftCopy(value);recoveredDrafts=false;
   drafts.clear();draftImages.clear();modeOn.clear();
-  // an older copy's "Veloce" (or its newChat, the quick path before the modes) is gone (#124): the draft comes back without a mode
-  for(const entry of copy.entries){drafts.set(entry.id,entry.text);if(entry.images.length)draftImages.set(entry.id,entry.images);if(entry.mode==='plan'||entry.mode==='fast')modeOn.set(entry.id,entry.mode);}
+  // an older copy's "Veloce" (or its newChat, the quick path before the modes) is gone (#124); Fast lives in FAST_KEY (ADR 0382)
+  for(const entry of copy.entries){drafts.set(entry.id,entry.text);if(entry.images.length)draftImages.set(entry.id,entry.images);if(entry.mode==='plan')modeOn.set(entry.id,entry.mode);}
   recoveredDrafts=true;persistChatRecovery();
 }
 let recoveryTimer:ReturnType<typeof setTimeout>|null=null;

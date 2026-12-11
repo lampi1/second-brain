@@ -141,9 +141,27 @@ describe('buttons', () => {
 
   it('parseCallbackData refuses anything over 64 bytes or off-format', () => {
     expect(parseCallbackData('a:AAAAAAAAAAAAAAAA:s')).toEqual({ prefix: 'a', shortId: 'AAAAAAAAAAAAAAAA', yes: true });
+    expect(parseCallbackData('a:AAAAAAAAAAAAAAAA:2')).toEqual({ prefix: 'a', shortId: 'AAAAAAAAAAAAAAAA', yes: false, optionIndex: 2 });
+    expect(parseCallbackData('b:AAAAAAAAAAAAAAAA:2')).toBeNull();
     expect(parseCallbackData('c:AAAAAAAAAAAAAAAA:s')).toBeNull();
     expect(parseCallbackData(`a:${'A'.repeat(70)}:s`)).toBeNull();
     expect(parseCallbackData(undefined)).toBeNull();
+  });
+
+  it('a 2-4 option short choice gets one button per option with ⭐ on recommended', async () => {
+    const { port, sent, edits, b } = setup();
+    const q = question({
+      simple: false, recommended: undefined, text: 'Che layout uso?',
+      options: [{ label: 'Due colonne (consigliato)', text: 'Due colonne', recommended: true }, { label: 'Una colonna', text: 'Una colonna' }, { label: 'Schede', text: 'Schede' }],
+    });
+    port.open = [q];
+    expect(await b.offer(q)).toBe('buttons');
+    const msg = sent[0]!;
+    expect(msg.keyboard!.inline_keyboard.flat().map(x => x.text)).toEqual(['Due colonne ⭐', 'Una colonna', 'Schede']);
+    const opt2 = msg.keyboard!.inline_keyboard[1]![0]!.callback_data;
+    expect(await b.press(cb(opt2, msg.id), ME)).toBe('ok');
+    expect(port.choiceAnswers).toEqual([{ chatId: 'c1', id: 'r1', index: 2 }]);
+    expect(edits[0]!.text).toMatch(/^Artisan · lavoro 3\n✅ Schede · dal telefono \d\d:\d\d$/);
   });
 });
 

@@ -53,7 +53,7 @@ import { AgentChildrenReporter } from './agent-children';
 import { bridgePatch, phoneText, readRemoteControlReply, type RemoteControlReply } from './remote-control';
 import type { ChildObservation } from '../../shared/agents';
 import { claudeMcp, claudeTools, suggestedAbove } from '../agents/tool-policy';
-import { asYesNo, BRIEF_GRACE_MS, BRIEF_REFUSAL, engineLabel, mappedYesNo, twoOptionQuestion, YESNO_RETRIES, yesNoGateOn, yesNoRefusal, yesNoShape, type OptionMap } from '../../shared/yes-no';
+import { asYesNo, BRIEF_GRACE_MS, BRIEF_REFUSAL, choiceShape, engineLabel, mappedYesNo, twoOptionQuestion, VISUAL_REFUSAL, visualQuestion, YESNO_RETRIES, yesNoGateOn, yesNoRefusal, yesNoShape, type OptionMap } from '../../shared/yes-no';
 import { mcpForm, mcpFormAnswer, type McpForm } from '../../shared/mcp-form';
 import { WriteBarrier } from './write-barrier';
 import { claudeRuleFiles } from '../code-mode/claude-rules';
@@ -1019,10 +1019,16 @@ export class ClaudeSession implements HarnessSession {
     // two-option one may be a mapped question whose brief (with its yesOption / noOption) is on its way: the same moment
     const candidate = !yesNo && twoOptionQuestion(qs);
     const noBrief = (yesNo || candidate) && !this.briefOff && !!this.opts.briefReady && !await this.opts.briefReady();
+    // a short choice of 2-4 options passes without a brief (ADR 0382); a two-option one waits the same moment first (below)
+    const shapeOk = (yesNo && !noBrief) || choiceShape(qs);
+    // a question about something to look at must carry it (Group Q point 2): in the question, an option or the brief
+    const noVisual = shapeOk && visualQuestion(qs) && !!this.opts.briefVisuals && !await this.opts.briefVisuals();
+    // if a brief with visuals may still be arriving in parallel for a 3-4 option question, grant the same brief grace once
+    const waitVisual = noVisual && !noBrief && (!this.opts.briefReady || !await this.opts.briefReady());
     if (this.exited || this.procExited) return true;
     if (this.withdrawn.has(id)) return true; // the CLI withdrew it during the check: no refusal, no later re-check
     if (generation !== this.brokerGeneration) { this.stoppedRefusal(id, toolUseId); return true; }
-    if (noBrief && !this.briefWaited.has(id) && this.yesNoRefused < YESNO_RETRIES) {
+    if ((noBrief || waitVisual) && !this.briefWaited.has(id) && this.yesNoRefused < YESNO_RETRIES) {
       this.briefWaited.add(id);
       setTimeout(() => {
         if (this.exited || this.procExited || !this.briefWaited.has(id)) { this.briefWaited.delete(id); return; }
@@ -1031,12 +1037,12 @@ export class ClaudeSession implements HarnessSession {
       }, BRIEF_GRACE_MS).unref?.();
       return true;
     }
-    if (yesNo && !noBrief) { this.yesNoRefused = 0; return false; }
+    if (shapeOk && !noVisual) { this.yesNoRefused = 0; return false; }
     if (qs.length === 1 && this.yesNoRefused >= YESNO_RETRIES) { if (noBrief && yesNo) this.briefOff = true; this.yesNoRefused = 0; return false; }
     this.yesNoRefused++;
-    const briefMissing = noBrief && yesNo; // a two-option question without a brief is told how to ask, map included
-    log.info('chats', briefMissing ? 'question sent back: no brief' : 'question sent back: not yes/no', { chat: this.opts.chatId, data: { requestId: id, attempt: this.yesNoRefused } });
-    try { this.write({ type: 'control_response', response: { subtype: 'success', request_id: id, response: { behavior: 'deny', message: briefMissing ? BRIEF_REFUSAL : yesNoRefusal(qs), toolUseID: toolUseId } } }); } catch { /* gone */ }
+    const briefMissing = !noVisual && noBrief && yesNo; // a two-option question without a brief is told how to ask, map included
+    log.info('chats', noVisual ? 'question sent back: no visual' : briefMissing ? 'question sent back: no brief' : 'question sent back: not yes/no', { chat: this.opts.chatId, data: { requestId: id, attempt: this.yesNoRefused } });
+    try { this.write({ type: 'control_response', response: { subtype: 'success', request_id: id, response: { behavior: 'deny', message: noVisual ? VISUAL_REFUSAL : briefMissing ? BRIEF_REFUSAL : yesNoRefusal(qs), toolUseID: toolUseId } } }); } catch { /* gone */ }
     return true;
   }
 

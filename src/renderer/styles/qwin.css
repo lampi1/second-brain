@@ -125,6 +125,34 @@
 .ask-imgs-l .ask-img-compare { height: 132px; width: 120px; }
 .ask-img-compare:hover, .ask-img-compare:focus-visible { border-style: solid; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--surface-2)); outline: none; }
 .ask-img-compare:active { transform: scale(.98); }
+/* size 's': the closed question row of the Orchestrator (QuestionVisuals.tsx, ADR 0382): small thumbnails, one line */
+.ask-imgs-s .ask-imgs-row { flex-wrap: nowrap; gap: 6px; overflow: hidden; }
+.ask-imgs-s .ask-img { width: 72px; flex: none; gap: 0; }
+.ask-imgs-s .ask-img-open { height: 46px; }
+.ask-imgs-s .ask-img figcaption { display: none; }
+.ask-imgs-s .ask-img-compare { width: 72px; height: 46px; padding: 4px; gap: 2px; font-size: 10.5px; }
+.ask-imgs-s .ask-img-compare svg { width: 13px; height: 13px; }
+/* the slides of a question (SlideDeck.tsx, ADR 0382): one page large, ‹ 3 / 12 › under it */
+.slide-deck { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; max-width: 520px; min-width: 0; outline: none; }
+.slide-deck-m { max-width: 360px; }
+.slide-deck-s { width: 120px; max-width: 120px; flex: none; gap: 4px; }
+.slide-deck:focus-visible .slide-deck-stage { box-shadow: 0 0 0 2px var(--focus-ring); }
+.slide-deck-stage { width: 100%; aspect-ratio: 16 / 9; border: 1px solid var(--border-2); border-radius: var(--r-s); background: var(--surface-3); overflow: hidden; }
+.slide-deck-open { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.slide-deck-open img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.slide-deck-wait { height: 100%; }
+.slide-deck-bad { margin: 0; padding: 8px; font-size: var(--fs-s); color: var(--text-3); overflow-wrap: anywhere; }
+.slide-deck-nav { display: flex; align-items: center; gap: 8px; font-size: var(--fs-s); color: var(--text-2); }
+.slide-deck-s .slide-deck-nav { gap: 4px; font-size: 11px; }
+.slide-deck-btn { width: 26px; height: 24px; padding: 0; border: 1px solid var(--border-2); border-radius: var(--r-s); background: var(--surface-2); color: var(--text); font: 600 14px var(--font); cursor: pointer; }
+.slide-deck-s .slide-deck-btn { width: 20px; height: 18px; font-size: 12px; }
+.slide-deck-btn:hover:not(:disabled), .slide-deck-btn:focus-visible { border-color: var(--accent); outline: none; }
+.slide-deck-btn:disabled { opacity: .4; cursor: default; }
+.slide-deck-n { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+.slide-deck-s .slide-deck-n { min-width: 30px; }
+/* the visuals of a question wherever it appears (QuestionVisuals.tsx) */
+.q-visuals { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; min-width: 0; }
+.q-visuals-s { flex-wrap: nowrap; gap: 6px; overflow: hidden; }
 .ask-img-bad { display: flex; align-items: baseline; gap: 8px; font-size: var(--fs-s); color: var(--text-3); overflow-wrap: anywhere; }
 .ask-img-bad > span { flex: 1 1 auto; min-width: 0; }
 .ask-img-bad > button { flex: none; white-space: nowrap; overflow-wrap: normal; }

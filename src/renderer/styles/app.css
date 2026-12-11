@@ -1381,6 +1381,8 @@ html.overlay body:focus-within .layer-hint { display: none; }
 .mic-btn.on:hover { background: color-mix(in srgb, var(--red) 85%, #000); }
 .mic-btn.is-preparing { opacity: 0.8; }
 .composer-box.is-voice, .orchestrator-tile .composer-box.is-voice { border-color: color-mix(in srgb, var(--red) 55%, transparent); box-shadow: 0 0 0 3px var(--red-bg); }
+/* Fast left on (ADR 0382): the field keeps the toggle's colour, so a send never surprises him */
+.composer-box.is-fast, .orchestrator-tile .composer-box.is-fast { border-color: color-mix(in srgb, var(--violet) 55%, transparent); box-shadow: inset 3px 0 0 var(--violet); }
 .voice-bar { display: flex; align-items: center; gap: 8px; min-height: 22px; padding: 0 4px; font-size: 12px; color: var(--text-3); animation: popIn var(--dur-fast) var(--ease); }
 .voice-bar b { color: var(--text); font-weight: 600; white-space: nowrap; }
 .voice-bar .sp { flex: 1; }

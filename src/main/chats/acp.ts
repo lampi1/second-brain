@@ -75,7 +75,7 @@ import { AgentChildrenReporter } from './agent-children';
 import type { ChildObservation } from '../../shared/agents';
 import { recordWire } from './wire-record';
 import { isLadderAnswer } from '../../shared/question-ladder';
-import { asYesNo, bareLabel, BRIEF_GRACE_MS, BRIEF_REFUSAL, mappedYesNo, NOT_RAN_NOTE, twoOptionQuestion, YESNO_RETRIES, yesNoGateOn, yesNoOf, yesNoRefusal, yesNoShape } from '../../shared/yes-no';
+import { asYesNo, bareLabel, BRIEF_GRACE_MS, BRIEF_REFUSAL, choiceShape, mappedYesNo, NOT_RAN_NOTE, twoOptionQuestion, VISUAL_REFUSAL, visualQuestion, YESNO_RETRIES, yesNoGateOn, yesNoOf, yesNoRefusal, yesNoShape } from '../../shared/yes-no';
 
 export interface AcpOptions extends SessionOptions {
   /** send a question that is not yes/no back to the agent (shared/yes-no.ts, ADR 0135); default: yesNoGateOn(env) */
@@ -1196,9 +1196,8 @@ export class AcpSession implements HarnessSession {
     return true;
   }
 
-  /** The app's ask_user tool (appAsk engines: OpenCode has no question tool over ACP): one yes/no question panel, with
-   *  the same brief gate as cursor/ask_question (ADR 0150: a moment for a show_ui sent in parallel, then sent back at
-   *  most YESNO_RETRIES times in a row). null = shown; a string = refused, with how to ask. */
+  /** The app's ask_user tool (appAsk engines: OpenCode has no question tool over ACP): one Sì/No or 2-4 option question
+   *  panel, with the same gate as cursor/ask_question (ADR 0150, 0382). null = shown; a string = refused, with how to ask. */
   async askUser(q: AppAsk): Promise<string | null> {
     const generation = this.brokerGeneration;
     if (!this.opts.appAsk) return 'ask_user: this engine has its own question tool; use it.';
@@ -1208,8 +1207,23 @@ export class AcpSession implements HarnessSession {
     const text = q.question.trim().slice(0, 1000);
     if (!text) return 'ask_user: write the question.';
     const gate = this.opts.yesNo ?? yesNoGateOn(process.env);
-    const briefMissing = async () => gate && !this.briefOff && !!this.opts.briefReady && !await this.opts.briefReady();
-    if (await briefMissing() && this.yesNoRefused < YESNO_RETRIES) await new Promise(r => setTimeout(r, BRIEF_GRACE_MS));
+    const yes = q.recommended === 'no' ? ASK_YES : ASK_YES + ASK_MARK, no = q.recommended === 'no' ? ASK_NO + ASK_MARK : ASK_NO;
+    const header = q.header?.trim() ? cut(q.header.trim(), 30) : undefined;
+    const opts = q.options?.length ? q.options : [{ label: yes }, { label: no }];
+    const questions: Question[] = [{ question: text, ...(header ? { header } : {}), options: opts, multiSelect: false }];
+    const isChoice = !!q.options?.length && !yesNoShape(questions);
+    const shapeOk = yesNoShape(questions) || choiceShape(questions);
+    if (gate && !shapeOk && this.yesNoRefused < YESNO_RETRIES) {
+      this.yesNoRefused++;
+      log.info('chats', 'question sent back: not yes/no', { chat: this.opts.chatId, data: { engine: this.engine, attempt: this.yesNoRefused, via: 'ask_user' } });
+      return yesNoRefusal(questions).replace('Ask again', 'Call ask_user again');
+    }
+    const briefMissing = async () => gate && !isChoice && !this.briefOff && !!this.opts.briefReady && !await this.opts.briefReady();
+    const needVisual = gate && visualQuestion(questions);
+    const visualMissing = async () => needVisual && !!this.opts.briefVisuals && !await this.opts.briefVisuals();
+    if (((await briefMissing()) || ((await visualMissing()) && (!this.opts.briefReady || !await this.opts.briefReady()))) && this.yesNoRefused < YESNO_RETRIES) {
+      await new Promise(r => setTimeout(r, BRIEF_GRACE_MS));
+    }
     if (gone()) throw new Error(NOT_ACTIVE);
     const noBrief = await briefMissing();
     if (gone()) throw new Error(NOT_ACTIVE);
@@ -1219,14 +1233,20 @@ export class AcpSession implements HarnessSession {
       log.info('chats', 'question sent back: no brief', { chat: this.opts.chatId, data: { engine: this.engine, attempt: this.yesNoRefused, via: 'ask_user' } });
       return BRIEF_REFUSAL.replace('ask the same yes/no question again', 'call ask_user again');
     }
+    // a question about something to look at must carry it (ADR 0382, Group Q point 2)
+    const noVisual = this.yesNoRefused < YESNO_RETRIES && await visualMissing();
+    if (gone()) throw new Error(NOT_ACTIVE);
+    if (noVisual) {
+      this.yesNoRefused++;
+      log.info('chats', 'question sent back: no visual', { chat: this.opts.chatId, data: { engine: this.engine, attempt: this.yesNoRefused, via: 'ask_user' } });
+      return VISUAL_REFUSAL.replace('ask the same question again', 'call ask_user again');
+    }
     this.yesNoRefused = 0;
-    const yes = q.recommended === 'no' ? ASK_YES : ASK_YES + ASK_MARK, no = q.recommended === 'no' ? ASK_NO + ASK_MARK : ASK_NO;
-    const header = q.header?.trim() ? cut(q.header.trim(), 30) : undefined;
-    const questions: Question[] = [{ question: text, ...(header ? { header } : {}), options: [{ label: yes }, { label: no }], multiSelect: false }];
     const rid = nextId('ask');
-    this.asks.set(rid, { rpcId: '', method: 'app/ask_user', questions: [{ text, id: rid, byLabel: new Map([[yes, ASK_YES], [no, ASK_NO]]) }] });
+    const byLabel = q.options?.length ? new Map(opts.map(o => [o.label, bareLabel(o.label) || o.label])) : new Map([[yes, ASK_YES], [no, ASK_NO]]);
+    this.asks.set(rid, { rpcId: '', method: 'app/ask_user', questions: [{ text, id: rid, byLabel }] });
     this.flushAll(true);
-    this.pending({ id: rid, type: 'question', tool: 'AskUser', title: cut(text, 140), detail: text, input: { question: text, recommended: q.recommended }, questions, at: Date.now() });
+    this.pending({ id: rid, type: 'question', tool: 'AskUser', title: cut(text, 140), detail: text, input: { question: text, ...(q.options?.length ? { options: q.options } : { recommended: q.recommended }) }, questions, at: Date.now() });
     log.info('chats', 'acp app question shown', { chat: this.opts.chatId, data: { engine: this.engine, requestId: rid } });
     return null;
   }
@@ -1564,12 +1584,17 @@ export class AcpSession implements HarnessSession {
       // a two-option question may be a mapped one whose brief is on its way: the same moment for it (#378)
       const candidate = !yesNo && twoOptionQuestion(questions);
       const noBrief = gate && (yesNo || candidate) && !this.briefOff && !!this.opts.briefReady && !await this.opts.briefReady();
+      // a short choice of 2-4 options passes without a brief (ADR 0382); a two-option one waits the same moment first (below)
+      const shapeOk = (yesNo && !noBrief) || choiceShape(questions);
+      // a question about something to look at must carry it (Group Q point 2): in the question, an option or the brief
+      const noVisual = gate && shapeOk && visualQuestion(questions) && !!this.opts.briefVisuals && !await this.opts.briefVisuals();
+      const waitVisual = noVisual && !noBrief && (!this.opts.briefReady || !await this.opts.briefReady());
       if (this.exited || this.procExited) return;
       // a stop during the re-check already answered it cancelled with the grace marker: never a second answer
       if (waited && this.briefWaited.get(id) !== waited) return;
       // stopped while briefReady crossed the broker: the stop's own cancel round missed it, and ACP needs an answer
       if (generation !== this.brokerGeneration) return this.respond(id, { outcome: { outcome: 'cancelled' } });
-      if (noBrief && !this.briefWaited.has(id) && this.yesNoRefused < YESNO_RETRIES) {
+      if ((noBrief || waitVisual) && !this.briefWaited.has(id) && this.yesNoRefused < YESNO_RETRIES) {
         const timer = setTimeout(() => {
           const w = this.briefWaited.get(id);
           if (!w) return;
@@ -1584,12 +1609,12 @@ export class AcpSession implements HarnessSession {
         this.briefWaited.set(id, { rpcId: id, timer });
         return;
       }
-      const briefMissing = noBrief && yesNo; // a two-option question without a brief is told how to ask, map included
+      const briefMissing = !noVisual && noBrief && yesNo; // a two-option question without a brief is told how to ask, map included
       if (briefMissing && this.yesNoRefused >= YESNO_RETRIES) this.briefOff = true;
-      if (gate && (!yesNo || noBrief) && (questions.length > 1 || this.yesNoRefused < YESNO_RETRIES)) {
+      if (gate && (!shapeOk || noVisual) && (questions.length > 1 || this.yesNoRefused < YESNO_RETRIES)) {
         this.yesNoRefused++;
-        log.info('chats', briefMissing ? 'question sent back: no brief' : 'question sent back: not yes/no', { chat: this.opts.chatId, data: { engine: this.engine, attempt: this.yesNoRefused } });
-        this.respond(id, { outcome: { outcome: 'skipped', reason: briefMissing ? BRIEF_REFUSAL : yesNoRefusal(questions) } });
+        log.info('chats', noVisual ? 'question sent back: no visual' : briefMissing ? 'question sent back: no brief' : 'question sent back: not yes/no', { chat: this.opts.chatId, data: { engine: this.engine, attempt: this.yesNoRefused } });
+        this.respond(id, { outcome: { outcome: 'skipped', reason: noVisual ? VISUAL_REFUSAL : briefMissing ? BRIEF_REFUSAL : yesNoRefusal(questions) } });
         return;
       }
       this.yesNoRefused = 0;

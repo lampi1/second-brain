@@ -67,12 +67,12 @@ describe('the gates', () => {
     await wire.onControlRequest({ request_id: 'r1', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', tool_use_id: 't1',
       input: { questions: [{ question: Q, options: [{ label: 'Opzione A' }, { label: 'Opzione B' }, { label: 'Opzione C' }] }] } } });
     const said = JSON.stringify(reply.mock.calls.at(-1));
-    expect(said).toMatch(/"message":"Its options are \\"Opzione A\\", \\"Opzione B\\", \\"Opzione C\\": use exactly two/);
+    expect(said).toMatch(/"message":"Its options are \\"Opzione A\\", \\"Opzione B\\", \\"Opzione C\\": mark exactly one/);
     const acpSink = recSink();
     const acp = new AcpSession({ chatId: 'w', cwd: '.', engineId: 'cursor', label: 'Cursor', args: ['acp'], yesNo: true, briefReady: () => true, briefOptions: () => null }, acpSink) as unknown as AcpWire;
     const acpReply = vi.spyOn(acp, 'write').mockImplementation(() => {});
     await acp.onAgentRequest('7', 'cursor/ask_question', { questions: [{ id: 'q', prompt: 'Pubblico la pagina? '.repeat(12), options: [{ id: 'y', label: 'Sì' }, { id: 'n', label: 'No' }] }] });
-    expect(JSON.stringify(acpReply.mock.calls.at(-1))).toMatch(/"reason":"It has \d+ characters; the limit is 160/);
+    expect(JSON.stringify(acpReply.mock.calls.at(-1))).toMatch(/"reason":"It has \d+ characters; the limit is 120/);
   });
 
   it('Cursor (ACP): the card shows Sì / No, the answer selects the engine option id', async () => {
@@ -110,5 +110,23 @@ describe('reserved questions', () => {
     const item = (yesOption: string) => [{ kind: 'artifact', askId: 'q1', title: 'Piano', summary: 'Il piano', ui: { component: 'brief', props: { done: ['Piano scritto'], ifYes: 'Parto', ifNo: 'Lo rivedo', yesOption, noOption: 'Request Changes' } } }] as unknown as ChatItem[];
     expect(phoneQuestionReserved(p, () => item('Approve Plan'))).toBe(false);
     expect(phoneQuestionReserved(p, () => item('Approve and merge'))).toBe(true);
+  });
+});
+
+describe('Group Q gate: short choices and visual approvals', () => {
+  it('Claude accepts 3 short options without a brief, and refuses a visual approval without visuals', async () => {
+    const sink = recSink();
+    const claude = new ClaudeSession({ chatId: 'w', cwd: '.', yesNo: true, briefReady: () => false, briefVisuals: () => false }, sink) as unknown as ClaudeWire;
+    const reply = vi.spyOn(claude, 'write').mockImplementation(() => {});
+    await claude.onControlRequest({ request_id: 'r1', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', tool_use_id: 't1',
+      input: { questions: [{ question: 'Che layout uso?', options: [{ label: 'Due colonne (consigliato)' }, { label: 'Una colonna' }, { label: 'Schede' }] }] } } });
+    expect(reply).not.toHaveBeenCalled();
+    expect(sink.pendings).toHaveLength(1);
+
+    const claude2 = new ClaudeSession({ chatId: 'w2', cwd: '.', yesNo: true, briefReady: () => true, briefVisuals: () => false }, sink) as unknown as ClaudeWire;
+    const reply2 = vi.spyOn(claude2, 'write').mockImplementation(() => {});
+    await claude2.onControlRequest({ request_id: 'r2', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', tool_use_id: 't2',
+      input: { questions: [{ question: 'Le slide vanno bene?', options: [{ label: 'Sì (consigliato)' }, { label: 'No' }] }] } } });
+    expect(JSON.stringify(reply2.mock.calls.at(-1))).toContain('slides');
   });
 });

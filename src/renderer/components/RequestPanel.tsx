@@ -27,7 +27,7 @@ import { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type
 import { createPortal } from 'react-dom';
 import{t}from'../i18n';
 import { explainTool } from '@shared/explain';
-import { isYesNo, yesNoOf } from '@shared/yes-no';
+import { bareLabel, isYesNo, yesNoOf } from '@shared/yes-no';
 import { isMcpFormRequest } from '@shared/mcp-form';
 import type { Answer, ChatItem, EngineInfo, Harness, PendingRequest, Question, UiBrief } from '@shared/contract';
 import { answerText, cleanDescription, confirmPicks, getPermissionOptions, initialDraft, markedRecommended, permissionAnswer, pickOption, requestKey, type Draft, type KeyResult } from '../lib/keys';
@@ -40,7 +40,8 @@ import { CommandRequest, type CommandHandlers } from './CommandRequest';
 import { AskContext, AskThought } from './AskContext';
 import { useAskItems } from '../lib/askItems';
 import { qwinStats } from '../lib/questions';
-import { withoutImages } from '../lib/askImages';
+import { imagesIn, withoutImages } from '../lib/askImages';
+import { AskImages } from './AskImages';
 import { splitAsk } from '../lib/askSplit';
 import { HarnessMark, IconQuestion, IconShield } from './Icons';
 import { Kbd } from './ui';
@@ -51,7 +52,7 @@ import { AskArtifacts, openFile } from './GenUi';
 import { AgentAvatar } from './AgentAvatar';
 
 /** a brief with something to show beside its roads (done is optional, ADR 0327) */
-const briefHasEvidence = (b: UiBrief): boolean => !!(b.done.length || b.checks?.length || b.images?.length || b.files?.length);
+const briefHasEvidence = (b: UiBrief): boolean => !!(b.done.length || b.checks?.length || b.images?.length || b.slides?.length || b.files?.length);
 
 /** plain = a question alone, inside a host card that already says who asks (a Strategist's plan card, StrategyPanel.tsx) */
 type Variant = 'lane' | 'tile' | 'orchestrator' | 'compact' | 'window' | 'plain';
@@ -485,6 +486,13 @@ const AskDecision = forwardRef<HTMLDivElement, {
   // repeated inside it; a work chat's message stays (the user never opens that chat)
   const ownAbove = p.inWindow && !!chat?.isOrchestrator && !!b;
   const message = p.context && !ownAbove ? <AskContext key={b ? 'brief' : 'none'} req={p.req} defaultOpen={p.ctxOpen} testBase={p.testBase} noVisuals thinking={p.ctxOpen ? 'none' : 'last'} label={t('genui.decision.chatText')} /> : null;
+  // when ownAbove hides AskContext, images named only in the question or options still appear on the card (ADR 0382)
+  const extraImages = useMemo(() => {
+    if (message || !p.context) return [];
+    const seen = new Set((b?.images ?? []).map(i => i.path.replace(/\\/g, '/').toLowerCase()));
+    return imagesIn([{ text: p.q.question }, ...p.q.options.flatMap(o => [{ text: o.label, caption: bareLabel(o.label) }, { text: o.description ?? '', caption: bareLabel(o.label) }])])
+      .filter(im => !seen.has(im.path.replace(/\\/g, '/').toLowerCase()));
+  }, [message, p.context, b, p.q]);
   const desc = (label: 'yes' | 'no') => { const o = p.q.options.find(x => yesNoOf(x.label) === label); return o?.description ? cleanDescription(withoutImages(o.description)) : undefined; };
   const agent = chat?.agent;
   const who = chat?.title ?? p.chatTitle ?? '';
@@ -517,6 +525,7 @@ const AskDecision = forwardRef<HTMLDivElement, {
       {/* the chat's message open first, its last reasoning piece folded under the evidence (the owner, 2026-11-11: «il
           messaggio è molto più importante»). A small card (lane, compact) keeps both in one fold at the bottom. */}
       {p.ctxOpen && message}
+      {!message && extraImages.length > 0 && <AskImages images={extraImages} testBase={p.testBase} size={p.compact ? 'm' : 'l'} />}
       {b && briefHasEvidence(b) && <BriefEvidence brief={b} testBase={p.testBase} size={p.compact ? 'm' : 'l'} onFile={onFile} />}
       {p.context && <AskArtifacts req={p.req} testBase={p.testBase} noBrief />}
       {!b && p.context && p.ctxOpen && <p className="dc-nobrief" data-testid={`${p.testBase}-nobrief`}>{t('genui.decision.noBrief')}</p>}

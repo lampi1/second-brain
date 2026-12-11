@@ -11,6 +11,7 @@ import type { OptionMap } from '../../shared/yes-no';
 export interface BrokerCalls {
   brief: { input: undefined; output: boolean };
   briefOptions: { input: undefined; output: OptionMap | null };
+  briefVisuals: { input: undefined; output: boolean };
   decide: { input: PreToolCall; output: { deny: string } | null };
   turnEnded: { input: undefined; output: undefined };
   policy: { input: undefined; output: CodexExecutionPolicy | null };
@@ -21,16 +22,16 @@ export interface BrokerCalls {
 }
 export type BrokerRequest = { [K in keyof BrokerCalls]: { method: K; input: BrokerCalls[K]['input'] } }[keyof BrokerCalls];
 export type BrokerReply = BrokerCalls[keyof BrokerCalls]['output'];
-type Plain<T> = Omit<T, 'briefReady' | 'briefOptions' | 'preToolUse' | 'apiKey' | 'pricesOf' | 'fetchImpl' | 'authenticatedRequest' | 'executionPolicy'>;
+type Plain<T> = Omit<T, 'briefReady' | 'briefOptions' | 'briefVisuals' | 'preToolUse' | 'apiKey' | 'pricesOf' | 'fetchImpl' | 'authenticatedRequest' | 'executionPolicy'>;
 export type WireAdapter = PreparedAdapter extends infer P ? P extends PreparedAdapter
-  ? { kind: P['kind']; options: Plain<P['options']>; callbacks: { brief: boolean; briefOptions?: boolean; preTool: boolean } } : never : never;
+  ? { kind: P['kind']; options: Plain<P['options']>; callbacks: { brief: boolean; briefOptions?: boolean; briefVisuals?: boolean; preTool: boolean } } : never : never;
 
 export function wireAdapter(launch: PreparedAdapter): WireAdapter {
-  const { briefReady, briefOptions, preToolUse, ...rest } = launch.options;
+  const { briefReady, briefOptions, briefVisuals, preToolUse, ...rest } = launch.options;
   const data = { ...rest } as Record<string, unknown>;
   for (const name of ['apiKey', 'pricesOf', 'fetchImpl', 'authenticatedRequest', 'executionPolicy']) delete data[name];
   // Reject new function-valued options rather than silently dropping an authorization hook.
-  return structuredClone({ kind: launch.kind, options: data, callbacks: { brief: !!briefReady, ...(briefOptions ? { briefOptions: true } : {}), preTool: !!preToolUse } }) as WireAdapter;
+  return structuredClone({ kind: launch.kind, options: data, callbacks: { brief: !!briefReady, ...(briefOptions ? { briefOptions: true } : {}), ...(briefVisuals ? { briefVisuals: true } : {}), preTool: !!preToolUse } }) as WireAdapter;
 }
 
 interface Stream {
@@ -56,6 +57,10 @@ export class RuntimeBroker {
       case 'briefOptions':
         try { return await launch.options.briefOptions?.() ?? null; }
         catch (e) { log.error('chats', 'brief options check failed; the question keeps its labels', { chat: launch.options.chatId, cause: errText(e), hint: 'see briefOptions in chats/manager-sessions.ts' }); return null; }
+      // the brief's images or slides (ADR 0382): a failure never sends a question back, it is shown as it is
+      case 'briefVisuals':
+        try { return await launch.options.briefVisuals?.() ?? true; }
+        catch (e) { log.error('chats', 'brief visuals check failed; the question is shown', { chat: launch.options.chatId, cause: errText(e), hint: 'see briefVisuals in chats/manager-sessions.ts' }); return true; }
       case 'decide':
         try { return await launch.options.preToolUse?.decide(request.input) ?? null; }
         catch (e) { log.error('chats', 'pre-tool check failed; the call goes on', { chat: launch.options.chatId, cause: errText(e), hint: 'see preToolUse.decide in chats/' }); return null; }

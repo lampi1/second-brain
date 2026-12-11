@@ -127,6 +127,7 @@ export function callbackUpdate(data: string, messageId: number, o: { from?: numb
 export interface FakePort extends PhonePort {
   texts: { text: string; voice: boolean }[];
   answers: { chatId: string; id: string; yes: boolean }[];
+  choiceAnswers: { chatId: string; id: string; index: number }[];
   open: PhoneDecidable[];
   result: PhoneDecideResult;
   queued: boolean;
@@ -140,10 +141,11 @@ export function fakePort(): FakePort {
   const turn = new Set<(ev: { reply: string; fromPhone: boolean; failed: boolean }) => void>();
   const failed = new Set<(ev: { chatId: string; role: string; neutralLabel: string }) => void>();
   const p: FakePort = {
-    texts: [], answers: [], open: [], result: 'ok', queued: false,
+    texts: [], answers: [], choiceAnswers: [], open: [], result: 'ok', queued: false,
     async sendFromPhone(text, opts) { p.texts.push({ text, voice: opts.voice }); return { queued: p.queued }; },
     listDecidable: () => p.open,
     async answerFromPhone(chatId, id, yes) { p.answers.push({ chatId, id, yes }); return p.result; },
+    async answerChoiceFromPhone(chatId, id, index) { p.choiceAnswers.push({ chatId, id, index }); return p.result; },
     async decidePlanFromPhone(chatId, at, yes) { p.answers.push({ chatId, id: at, yes }); return p.result; },
     onDecidable(cb) { dec.add(cb); return () => { dec.delete(cb); }; },
     onOrchestratorTurnEnd(cb) { turn.add(cb); return () => { turn.delete(cb); }; },

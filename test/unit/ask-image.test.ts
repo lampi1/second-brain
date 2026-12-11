@@ -15,12 +15,14 @@ const put = (p: string, data: Buffer) => { fs.mkdirSync(path.dirname(p), { recur
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(20)]);
 const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(20)]);
 const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(10)]);
+const GIF = Buffer.concat([Buffer.from('GIF89a'), Buffer.alloc(14)]);
 
 describe('magic bytes and folders', () => {
   it('each type only with its own first bytes', () => {
     expect(magicMatches('image/png', PNG)).toBe(true);
     expect(magicMatches('image/jpeg', JPG)).toBe(true);
     expect(magicMatches('image/webp', WEBP)).toBe(true);
+    expect(magicMatches('image/gif', GIF)).toBe(true);
     expect(magicMatches('image/png', JPG)).toBe(false);
     expect(magicMatches('image/jpeg', Buffer.from('<svg'))).toBe(false);
   });
@@ -46,8 +48,8 @@ describe('magic bytes and folders', () => {
 });
 
 describe('readAskImage', () => {
-  it('a PNG, JPG or WebP in an allowed folder comes back as a data: URL', () => {
-    for (const [n, b, m] of [['a.png', PNG, 'image/png'], ['b.jpg', JPG, 'image/jpeg'], ['c.webp', WEBP, 'image/webp']] as const) {
+  it('a PNG, JPG, WebP or GIF in an allowed folder comes back as a data: URL', () => {
+    for (const [n, b, m] of [['a.png', PNG, 'image/png'], ['b.jpg', JPG, 'image/jpeg'], ['c.webp', WEBP, 'image/webp'], ['d.gif', GIF, 'image/gif']] as const) {
       const res = readAskImage(put(path.join(allowed, n), b), [allowed]);
       expect(res.kind).toBe('image');
       if (res.kind === 'image') expect(res.dataUrl.startsWith(`data:${m};base64,`)).toBe(true);
@@ -57,7 +59,8 @@ describe('readAskImage', () => {
   });
   it('refused: outside the folders, another type, a fake image, too big, a share; missing says so', () => {
     expect(readAskImage(put(path.join(other, 'x.png'), PNG), [allowed])).toMatchObject({ kind: 'refused', reason: /Fuori dalle cartelle/ });
-    expect(readAskImage(put(path.join(allowed, 'x.gif'), PNG), [allowed])).toMatchObject({ kind: 'refused', reason: /PNG, JPG o WebP/ });
+    expect(readAskImage(put(path.join(allowed, 'x.bmp'), PNG), [allowed])).toMatchObject({ kind: 'refused', reason: /PNG, JPG, WebP o GIF/ });
+    expect(readAskImage(put(path.join(allowed, 'fake.gif'), PNG), [allowed])).toMatchObject({ kind: 'refused', reason: /non è l’immagine/ });
     expect(readAskImage(put(path.join(allowed, 'fake.png'), Buffer.from('MZ not an image at all')), [allowed])).toMatchObject({ kind: 'refused', reason: /non è l’immagine/ });
     expect(readAskImage(put(path.join(allowed, 'big.png'), Buffer.concat([PNG, Buffer.alloc(MAX_ASK_IMAGE)])), [allowed])).toMatchObject({ kind: 'refused', reason: /troppo grande/ });
     expect(readAskImage(r`\\host\share\a.png`, [allowed]).kind).toBe('refused');

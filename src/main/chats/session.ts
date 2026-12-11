@@ -130,6 +130,8 @@ export interface SessionOptions {
   briefReady?: () => boolean | Promise<boolean>;
   /** the engine's own Sì / No labels the waiting brief declares (yesOption / noOption, #378); null = none */
   briefOptions?: () => OptionMap | null | Promise<OptionMap | null>;
+  /** the waiting brief shows images or slides (ADR 0382): a question about something to look at needs them; absent = not checked */
+  briefVisuals?: () => boolean | Promise<boolean>;
   /** Main-generated immutable agent skill package, never supplied by the renderer. */
   agentAssets?: { pluginDir: string; skillRoot: string };
   chatId: string;
@@ -204,8 +206,8 @@ export interface PreToolHook {
   turnEnded(): void;
 }
 
-/** A yes/no question asked through the app's ask_user tool (askUser): the option marked «(consigliato)» is the one recommended. */
-export interface AppAsk { question: string; header?: string; recommended: 'yes' | 'no' }
+/** A yes/no or 2-4 option question asked through the app's ask_user tool (askUser): the option marked «(consigliato)» is the one recommended. */
+export interface AppAsk { question: string; header?: string; recommended?: 'yes' | 'no'; options?: { label: string; description?: string }[] }
 
 export interface HarnessSession {
   readonly harness: Harness;

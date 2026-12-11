@@ -23,4 +23,14 @@ describe('ask_user tool', () => {
     expect(calls).toEqual([{ question: '', recommended: 'yes' }]);
     await expect(tool!.run({ question: 'Procedo?', recommended: 'yes' }, ctx({}))).rejects.toThrow(/own endpoint/);
   });
+
+  it('passes optional 2-4 options cleanly (ADR 0382)', async () => {
+    const calls: [string, AppAsk][] = [];
+    const [tool] = askTools({ askUser: async (id, q) => { calls.push([id, q]); return null; } });
+    expect(await tool!.run({
+      question: 'Che layout uso?',
+      options: [{ label: 'Due colonne (consigliato)', description: 'Compatto' }, { label: 'Una colonna' }],
+    }, ctx({ chatId: 'c1' }))).toBe(ASK_USER_SHOWN);
+    expect(calls).toEqual([['c1', { question: 'Che layout uso?', recommended: 'yes', options: [{ label: 'Due colonne (consigliato)', description: 'Compatto' }, { label: 'Una colonna' }] }]]);
+  });
 });

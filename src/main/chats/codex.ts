@@ -50,6 +50,7 @@ import { AgentChildrenReporter } from './agent-children';
 import { codexChildren } from './codex-children';
 import { codexModels } from '../engines/model-lists';
 import { recordWire } from './wire-record';
+import { asYesNo, BRIEF_GRACE_MS, BRIEF_REFUSAL, choiceShape, engineLabel, mappedYesNo, twoOptionQuestion, VISUAL_REFUSAL, visualQuestion, YESNO_RETRIES, yesNoGateOn, yesNoRefusal, yesNoShape, type OptionMap } from '../../shared/yes-no';
 import { cut, lastLine, nextId, stripAnsi, tokenUsage, trimInput, type ContextUsage, type HarnessSession, type SessionOptions, type SessionSink, type TokenUsage } from './session';
 
 export type CodexApproval = 'untrusted' | 'on-request' | 'never';
@@ -80,6 +81,8 @@ export interface CodexOptions extends SessionOptions {
   executionPolicy?: () => CodexExecutionPolicy | Promise<CodexExecutionPolicy>;
   /** the brain's rules for this thread (brain/adapters/codex.ts; UNVERIFIED how Codex composes it with AGENTS.md) */
   developerInstructions?: string | null;
+  /** send a question that is not yes/no / short choice back to the agent (shared/yes-no.ts); default: yesNoGateOn(env) */
+  yesNo?: boolean;
   /** the brain's skill folders, given to this process with skills/extraRoots/set */
   skillRoots?: string[];
 }
@@ -101,7 +104,7 @@ interface Rpc { resolve(v: Obj): void; reject(e: Error): void; method: string; t
 type ToolItem = Extract<ChatItem, { kind: 'tool' }>;
 type StreamItem = Extract<ChatItem, { kind: 'assistant' | 'thinking' }>;
 interface Stream { item: StreamItem; emitted: boolean; dirty: boolean }
-interface Ask { rpcId: number | string; method: string; questions?: { id: string; text: string }[]; grantRoot?: string; turnId?: string }
+interface Ask { rpcId: number | string; method: string; questions?: { id: string; text: string }[]; grantRoot?: string; turnId?: string; optionMap?: OptionMap }
 
 /** The app's effort → Codex's reasoning effort (none | minimal | low | medium | high | xhigh): max has no equal. */
 export const codexEffort = (e: Effort | null | undefined): string | null => (!e ? null : e === 'max' ? 'xhigh' : e);
@@ -160,6 +163,10 @@ export class CodexSession implements HarnessSession {
   private rpcSeq = 1;
   private rpcs = new Map<number, Rpc>();
   private asks = new Map<string, Ask>();
+  private yesNoRefused = 0;
+  private briefOff = false;
+  private briefWaited = new Map<number | string, { rpcId: number | string; timer: NodeJS.Timeout | null }>();
+  private brokerGeneration = 0;
   private queue: { text: string; images: readonly ImageAttachment[] }[] = [];
   private open = false;               // thread/start or thread/resume done
   private prompting = false;          // a turn/start sent and its turn/completed not yet in
@@ -524,9 +531,11 @@ export class CodexSession implements HarnessSession {
     } else if (ask.method === 'item/tool/requestUserInput') {
       const answers: Obj = {};
       if (answer.kind === 'question') {
+        const map = ask.optionMap;
         for (const q of ask.questions ?? []) {
           const v = answer.answers[q.text];
-          const list = Array.isArray(v) ? v : typeof v === 'string' ? [v] : [];
+          const raw = Array.isArray(v) ? v : typeof v === 'string' ? [v] : [];
+          const list = map ? raw.map(x => engineLabel(x, map)) : raw;
           if (list.length) answers[q.id] = { answers: list };
         }
       } else if (answer.allow) throw new Error('Questa è una domanda: rispondi scegliendo le opzioni.');
@@ -553,6 +562,12 @@ export class CodexSession implements HarnessSession {
     log.info('chats', 'codex interrupt', { chat: this.opts.chatId, data: { engine: this.engine, turnId: this.turnId, queued: this.queue.length, open: this.asks.size, keepQueued: !!opts?.keepQueued } });
     if (this.queue.length && !opts?.keepQueued) { this.sys(`Messaggi in coda annullati: ${this.queue.length}.`, 'info'); this.queue = []; }
     if (this.prompting && opts?.byUser) this.stopping = { sendNow: !!opts.keepQueued };
+    this.brokerGeneration++;
+    for (const [key, w] of [...this.briefWaited]) {
+      if (w.timer) clearTimeout(w.timer);
+      this.briefWaited.delete(key);
+      this.respond(w.rpcId, { answers: {} });
+    }
     for (const [id, ask] of [...this.asks]) {
       this.respond(ask.rpcId, ask.method === 'mcpServer/elicitation/request' ? { action: 'cancel', content: null } : ask.method === 'item/tool/requestUserInput' ? { answers: {} } : { decision: 'cancel' });
       this.asks.delete(id);
@@ -774,25 +789,10 @@ export class CodexSession implements HarnessSession {
       return;
     }
     if (method === 'item/tool/requestUserInput') {
-      const raw = arr(p.questions).map(o);
-      if (raw.length !== 1) {
-        this.respondError(id, -32602, 'Ask one question at a time. Submit exactly one question.');
-        return;
-      }
-      const questions: Question[] = [];
-      const ids: { id: string; text: string }[] = [];
-      const seen = new Map<string, number>();
-      raw.forEach((q, i) => {
-        let text = s(q.question) || `Domanda ${i + 1}`;
-        const n = (seen.get(text) ?? 0) + 1;
-        seen.set(text, n);
-        if (n > 1) text = `${text} (${n})`;
-        ids.push({ id: s(q.id) || String(i), text });
-        questions.push({ question: text, ...(s(q.header) ? { header: cut(s(q.header), 30) } : {}), options: arr(q.options).map(o).filter(x => s(x.label)).map(x => ({ label: s(x.label), ...(s(x.description) ? { description: s(x.description) } : {}) })), multiSelect: false });
+      void this.handleUserInput(id, rid, p, at).catch(e => {
+        log.error('chats', 'codex question check failed', { chat: this.opts.chatId, cause: errText(e), hint: 'check briefReady / briefVisuals wiring in chats/codex.ts', data: { engine: this.engine } });
+        this.respondError(id, -32603, 'Question check failed.');
       });
-      this.asks.set(rid, { rpcId: id, method, questions: ids });
-      this.flushAll(true);
-      this.pending({ id: rid, type: 'question', tool: 'AskQuestion', title: cut(questions[0]?.question ?? 'Domanda', 140), detail: questions.map(q => q.question).join('\n'), input: trimInput(p), questions, at });
       return;
     }
     // The generated ServerRequest protocol uses item/tool/requestUserInput. The docs also mention tool/...;
@@ -889,6 +889,8 @@ export class CodexSession implements HarnessSession {
       case 'thread/compacted': this.sink.changed({ compacted: { pre: null, post: null } }); return;
       case 'serverRequest/resolved': {
         const rpcId = p.requestId;
+        const waited = this.briefWaited.get(rpcId as number | string);
+        if (waited) { if (waited.timer) clearTimeout(waited.timer); this.briefWaited.delete(rpcId as number | string); }
         for (const [id, ask] of this.asks) if (ask.rpcId === rpcId && (ask.method !== 'mcpServer/elicitation/request' || p.threadId === this.sessionId)) { this.asks.delete(id); this.sink.resolved(id); }
         if (!this.asks.size && this.state === 'waiting') this.setState(this.prompting || this.queue.length ? 'running' : 'idle');
         return;
@@ -1079,9 +1081,73 @@ export class CodexSession implements HarnessSession {
   private markExited(): void {
     if (this.exited) return;
     this.exited = true;
+    for (const w of this.briefWaited.values()) if (w.timer) clearTimeout(w.timer);
+    this.briefWaited.clear();
     this.childTelemetry.end();
     if (this.flushTimer) { clearTimeout(this.flushTimer); this.flushTimer = null; }
     this.exitDone();
+  }
+
+  /** Gate item/tool/requestUserInput with the same shape, brief and visual rules as Claude and ACP (ADR 0135, 0150, 0382). */
+  private async handleUserInput(id: number | string, rid: string, p: Obj, at: number): Promise<void> {
+    const generation = this.brokerGeneration;
+    const raw = arr(p.questions).map(o);
+    const questions: Question[] = [];
+    const ids: { id: string; text: string }[] = [];
+    const seen = new Map<string, number>();
+    raw.forEach((q, i) => {
+      let text = s(q.question) || `Domanda ${i + 1}`;
+      const n = (seen.get(text) ?? 0) + 1;
+      seen.set(text, n);
+      if (n > 1) text = `${text} (${n})`;
+      ids.push({ id: s(q.id) || String(i), text });
+      questions.push({ question: text, ...(s(q.header) ? { header: cut(s(q.header), 30) } : {}), options: arr(q.options).map(o).filter(x => s(x.label)).map(x => ({ label: s(x.label), ...(s(x.description) ? { description: s(x.description) } : {}) })), multiSelect: false });
+    });
+    const gate = (this.opts.yesNo ?? yesNoGateOn(process.env)) && questions.length > 0;
+    const map = gate && !yesNoShape(questions) ? mappedYesNo(questions, await this.opts.briefOptions?.()) : null;
+    if (map) questions[0] = asYesNo(questions[0]!, map);
+    const yesNo = yesNoShape(questions);
+    const waited = this.briefWaited.get(id);
+    const candidate = !yesNo && twoOptionQuestion(questions);
+    const noBrief = gate && (yesNo || candidate) && !this.briefOff && !!this.opts.briefReady && !await this.opts.briefReady();
+    const shapeOk = (yesNo && !noBrief) || choiceShape(questions);
+    const noVisual = gate && shapeOk && visualQuestion(questions) && !!this.opts.briefVisuals && !await this.opts.briefVisuals();
+    const waitVisual = noVisual && !noBrief && (!this.opts.briefReady || !await this.opts.briefReady());
+    if (this.exited || this.procExited) return;
+    if (waited && this.briefWaited.get(id) !== waited) return;
+    if (generation !== this.brokerGeneration) { this.respond(id, { answers: {} }); return; }
+    if ((noBrief || waitVisual) && !this.briefWaited.has(id) && this.yesNoRefused < YESNO_RETRIES) {
+      const timer = setTimeout(() => {
+        const w = this.briefWaited.get(id);
+        if (!w) return;
+        w.timer = null;
+        if (this.exited || this.procExited) { this.briefWaited.delete(id); return; }
+        void this.handleUserInput(id, rid, p, at).catch(e => {
+          log.error('chats', 'codex question recheck failed', { chat: this.opts.chatId, cause: errText(e), hint: 'check briefReady / briefVisuals wiring in chats/codex.ts', data: { engine: this.engine } });
+          this.respondError(id, -32603, 'Question check failed.');
+        }).finally(() => { if (this.briefWaited.get(id) === w) this.briefWaited.delete(id); });
+      }, BRIEF_GRACE_MS);
+      timer.unref?.();
+      this.briefWaited.set(id, { rpcId: id, timer });
+      return;
+    }
+    const briefMissing = !noVisual && noBrief && yesNo;
+    if (briefMissing && this.yesNoRefused >= YESNO_RETRIES) this.briefOff = true;
+    if (gate && (!shapeOk || noVisual) && (questions.length > 1 || this.yesNoRefused < YESNO_RETRIES)) {
+      this.yesNoRefused++;
+      const reason = noVisual ? VISUAL_REFUSAL : briefMissing ? BRIEF_REFUSAL : yesNoRefusal(questions);
+      log.info('chats', noVisual ? 'question sent back: no visual' : briefMissing ? 'question sent back: no brief' : 'question sent back: not yes/no', { chat: this.opts.chatId, data: { engine: this.engine, attempt: this.yesNoRefused } });
+      this.respondError(id, -32602, reason);
+      return;
+    }
+    if (raw.length !== 1) {
+      this.respondError(id, -32602, 'Ask one question at a time. Submit exactly one question.');
+      return;
+    }
+    this.yesNoRefused = 0;
+    this.asks.set(rid, { rpcId: id, method: 'item/tool/requestUserInput', questions: ids, ...(map ? { optionMap: map } : {}) });
+    this.flushAll(true);
+    this.pending({ id: rid, type: 'question', tool: 'AskQuestion', title: cut(questions[0]?.question ?? 'Domanda', 140), detail: questions.map(q => q.question).join('\n'), input: trimInput(p), questions, at });
   }
 
   private setState(st: ChatState): void {

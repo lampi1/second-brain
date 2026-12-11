@@ -5,7 +5,8 @@
 // missing or refused says why in one line instead. A before and an after among them (their file names or captions,
 // brain/lib/report-images.ts beforeAfterPair) get a "Prima / Dopo" button: the pair in the viewer overlay, side by side
 // or with a slider (components/viewer/ShotsCompare.tsx). Used by AskContext.tsx (every size of the panel that has a
-// context) and MessageImages.tsx (chat messages, agent reports).
+// context), MessageImages.tsx (chat messages, agent reports) and QuestionVisuals.tsx (size 's': the closed question
+// row of the Orchestrator, ADR 0382).
 import { t as auditText } from '../i18n';
 import { memo, useCallback, useEffect, useState } from 'react';
 import type { AskImageResult } from '@shared/contract';
@@ -45,7 +46,7 @@ function useImages(list: readonly AskImage[]): (AskImageResult | null)[] {
   return currentImageResults(list.map(i=>i.path),res);
 }
 
-export const AskImages = memo(function AskImages({ images, testBase, size = 'm' }: { images: readonly AskImage[]; testBase: string; size?: 'm' | 'l' }) {
+export const AskImages = memo(function AskImages({ images, testBase, size = 'm' }: { images: readonly AskImage[]; testBase: string; size?: 's' | 'm' | 'l' }) {
   const loaded=useImages(images);
   const [decodeFailed,setDecodeFailed]=useState<Set<string>>(()=>new Set());
   const res=images.map((image,i):AskImageResult|null=>decodeFailed.has(image.path)?{kind:'refused',reason:auditText('cmp.askImages.notImage')}:loaded[i]??null);

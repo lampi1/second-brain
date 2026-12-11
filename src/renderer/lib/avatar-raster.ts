@@ -56,6 +56,8 @@ export function avatarRasterSize(bytes:Uint8Array,mime:string,bounds={min:16,max
   let size:Size|null=null;
   if(mime==='image/png' && bytes.length>=33 && [137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v) && view.getUint32(8)===13 && ascii(12,4)==='IHDR')size={width:view.getUint32(16),height:view.getUint32(20)};
   if(mime==='image/webp' && ascii(0,4)==='RIFF' && ascii(8,4)==='WEBP')size=webpSize(bytes,view);
+  // GIF (question previews only, ADR 0382; an avatar still refuses it): the logical screen size, little-endian
+  if(mime==='image/gif' && bytes.length>=10 && /^GIF8[79]a$/.test(ascii(0,6)))size={width:view.getUint16(6,true),height:view.getUint16(8,true)};
   if(mime==='image/jpeg' && bytes[0]===0xff && bytes[1]===0xd8){
     let at=2;
     for(let n=0;n<1024 && at+3<bytes.length;n++){

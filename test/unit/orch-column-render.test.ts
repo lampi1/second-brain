@@ -1,7 +1,8 @@
 // The Orchestrator column's restyled parts (ADR 0367), rendered: a result is one thin row (head, title, one-line
 // outcome, ›) folded by default; «Finito quello che aspettavi» for a waited result; the credentials card shows the mask
 // and no value before main answers (the «Stai aspettando» row is gone, ADR 0375); the command card is one line
-// of head, one mono line with Copia, one sentence and Esegui / No; a yes/no card has Sì / No / «Cosa cambia?»; the
+// of head, one mono line with Copia, one sentence and Esegui / No; a yes/no card has Sì / No / «Altro…» / «Cosa
+// cambia?», a short choice one button per option (ADR 0382); the
 // user's bubble keeps his words and never draws the estimate (ADR 0375).
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -20,6 +21,7 @@ import { ResultRow, resultRowOf } from '../../src/renderer/components/ResultRow'
 import { CredentialCard } from '../../src/renderer/components/CredentialCard';
 import { CommandCard, QuestionCard, commandHead } from '../../src/renderer/components/OrchAskCard';
 import { credentialCardItem } from '../../src/main/appctl/credential-card-tool';
+import { quickChoice } from '../../src/renderer/lib/quick-choice';
 
 type Sys = Extract<ChatItem, { kind: 'system' }>;
 const html = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el);
@@ -89,14 +91,28 @@ describe('the waiting list\'s short cards', () => {
     expect(commandHead('Get-Content x.txt', '', null).risk).toBe('read');
     expect(commandHead('rm -rf build', 'C:/a/b', 'prod').risk).toBe('prod');
   });
-  it('a yes/no question: who · topic, the question, Sì / No / Cosa cambia? and Apri chat', () => {
-    const out = html(createElement(QuestionCard, { who: 'Stratega', topic: 'Air MCP', question: 'Approvi i passi 6 e 7?', sent: false, onYes: () => {}, onNo: () => {}, onExplain: () => {}, onOpen: () => {}, onChat: () => {} }));
+  it('a yes/no question: who · topic, the question, Sì / No / Altro… / Cosa cambia? and Apri chat', () => {
+    const choice = quickChoice([{ question: 'Approvi i passi 6 e 7?', multiSelect: false, options: [{ label: 'Sì (consigliato)' }, { label: 'No' }] }])!;
+    const out = html(createElement(QuestionCard, { who: 'Stratega', topic: 'Air MCP', choice, sent: false, onPick: () => {}, onExplain: () => {}, onOpen: () => {}, onChat: () => {} }));
     expect(out).toContain('Stratega · Air MCP');
     expect(out).toContain('Approvi i passi 6 e 7?');
     expect(out).toContain('>Sì</button>');
     expect(out).toContain('>No</button>');
+    expect(out).toContain('data-testid="orchestrator-ask-own"');
     expect(out).toContain('Cosa cambia?');
     expect(out).toContain('oc-btn oc-open-chat');
     expect(out).toContain('Apri chat');
+  });
+  it('a short choice (ADR 0382): one button per option, the recommended one in colour, the mark off the label, its visuals', () => {
+    const choice = quickChoice([{ question: 'Che layout per la pagina?', multiSelect: false, options: [{ label: 'Due colonne (consigliato)' }, { label: 'Una colonna' }, { label: 'Schede' }] }])!;
+    const out = html(createElement(QuestionCard, { who: 'Artisan', topic: '', choice, sent: false, onPick: () => {}, onOpen: () => {}, visuals: createElement('i', { 'data-testid': 'vis' }) }));
+    expect(out).toContain('data-testid="orchestrator-ask-opt-0"');
+    expect(out).toContain('data-testid="orchestrator-ask-opt-2"');
+    expect(out).toMatch(/class="oc-btn oc-pri"[^>]*data-testid="orchestrator-ask-opt-0">Due colonne<\/button>/);
+    expect(out).toMatch(/class="oc-btn"[^>]*data-testid="orchestrator-ask-opt-1">Una colonna<\/button>/);
+    expect(out).not.toContain('(consigliato)');
+    expect(out).not.toContain('orchestrator-ask-yes');
+    expect(out).toContain('data-testid="vis"');
+    expect(out).toContain('data-testid="orchestrator-ask-own"');
   });
 });

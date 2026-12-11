@@ -317,6 +317,8 @@ export interface UiBrief {
   todo?: string[];
   checks?: { label: string; status: UiStatus; detail?: string }[];
   images?: { path: string; caption?: string }[];
+  /** a slide deck exported as one image per page, browsed inside the question (ADR 0382) */
+  slides?: string[];
   files?: { path: string; why?: string; added?: number; removed?: number; href?: string }[];
 }
 export type UiSpec =
