@@ -18,8 +18,21 @@ const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v
 const TYPING_TOOL = /^(?:mcp__[\w-]*?(?:second-brain|sb-browser)[\w-]*?__|mcp_(?:second-brain|sb-browser)_)(?:browser_)?(type|fill_form|key)$/i;
 /** Cursor (ACP) names a tool by its kind and puts "<server>: <tool>" in the title; OpenCode writes "<server>_<tool>"; conflicts include "mcp_<server>_<tool>". */
 const TYPING_TITLE = /(?:^|[^\w-]|mcp__?)(?:second-brain|sb-browser)(?:__|_|\W+)(?:browser_)?(type|fill_form|key)\b/i;
-/** A typing call's title or summary up to its tool's name: what comes after can be what it types. */
-const upToTool = (text: string): string => text.replace(/^(.*?(?:second-brain|sb-browser)(?:__|_|\W+)(?:browser_)?(?:type|fill_form|key)\b).*$/is, '$1');
+/** Benign labels that may precede a typing tool's title before the server/tool identifier itself. */
+const SAFE_TITLE_PREFIX = /^(?:Tool|Strumento|Run|Running):?$/i;
+
+/** Returns a safe fixed/truncated label when typing arguments are unreadable or unstructured: if TYPING_TITLE
+ *  isolates the tool name (after at most a benign label prefix), returns up to the end of the tool name; if
+ *  untrusted text precedes it or the title is generic, never returns raw generic summary/title text. */
+function unreadLabel(text: string, toolName: string, kind: Typing): string {
+  const m = TYPING_TITLE.exec(text);
+  if (m) {
+    const before = text.slice(0, m.index).trim();
+    return !before || SAFE_TITLE_PREFIX.test(before) ? text.slice(0, m.index + m[0].length) : m[0].replace(/^[^\w-]+/, '');
+  }
+  if (TYPING_TOOL.test(toolName)) return toolName;
+  return kind === 'any' ? MASK : `second-brain: ${kind}`;
+}
 
 /** The app's browser server named without its tool: Codex's panel when two of its calls run at once (codex.ts). */
 const BROWSER_SERVER = /^mcp__(?:(?!__)[\w-])*(?:second-brain|sb-browser)(?:(?!__)[\w-])*$/i;   // no "__<tool>" after it
@@ -84,8 +97,14 @@ const maskWrappedVal = (inner: Typing, val: unknown): unknown => {
   return val !== undefined && val !== '' ? MASK : val;
 };
 
-const rawStrings = (v: unknown): string[] =>
-  typeof v === 'string' && v ? [v] : Array.isArray(v) ? v.flatMap(rawStrings) : [];
+const rawValues = (v: unknown, depth = 0): string[] => {
+  if (depth > 6) return [];
+  if (typeof v === 'string') return v ? [v] : [];
+  if (typeof v === 'number' || typeof v === 'boolean') return [String(v)];
+  if (Array.isArray(v)) return v.flatMap(x => rawValues(x, depth + 1));
+  if (isPlainObj(v)) return Object.values(v).flatMap(x => rawValues(x, depth + 1));
+  return [];
+};
 
 /** The arguments of a typing call of a known kind with what it types masked. Codex's panel wraps them as
  *  { server, tool, arguments } (codex.ts) and Antigravity's raw/conflicting wrapper wraps them as
@@ -119,12 +138,12 @@ function valuesOf(kind: Typing, input: unknown): string[] {
   const i = obj(input);
   const found: string[] = [];
   if (isPlainObj(i.arguments)) found.push(...typedValues(typeof i.tool === 'string' ? typingTool(i.tool) || kind : kind, i.arguments));
-  else found.push(...rawStrings(i.arguments));
+  else found.push(...rawValues(i.arguments));
   if (isAcpWrapper(i)) {
     if (isPlainObj(i.Arguments)) {
       const inner = (typeof i.ToolName === 'string' ? ACP_WRAPPER_TOOL.exec(i.ToolName.trim())?.[1]?.toLowerCase() as Typing | undefined : undefined) || kind;
       found.push(...typedValues(inner, i.Arguments));
-    } else found.push(...rawStrings(i.Arguments));
+    } else found.push(...rawValues(i.Arguments));
   }
   return [...found, ...typedValues(kind, i)];
 }
@@ -153,9 +172,9 @@ export function maskTypedItem(item: ChatItem): ChatItem {
   const kind = typingTool(item.name, item.summary, item.input);
   if (!kind) return item;
   const values = valuesOf(kind, item.input);
-  // unreadable or unstructured arguments: cut summary at tool, scrub captured copies & redact output
+  // unreadable or unstructured arguments: use safe label (never raw generic text) & redact output
   if (unread(kind, item.input)) {
-    const summary = scrub(upToTool(item.summary), values);
+    const summary = scrub(unreadLabel(item.summary, item.name, kind), values);
     return { ...item, input: maskArgs(kind, item.input), summary, ...(typeof item.output === 'string' ? { output: MASK } : {}) };
   }
   if (!values.length) return item;   // nothing typed (only named keys, or another tool of the browser server)
@@ -169,7 +188,7 @@ export function maskTypedRequest<T extends Omit<PendingRequest, 'chatId'>>(req: 
   if (!kind) return req;
   const values = valuesOf(kind, req.input);
   if (unread(kind, req.input)) {
-    const title = scrub(upToTool(req.title), values);
+    const title = scrub(unreadLabel(req.title, req.tool, kind), values);
     return { ...req, input: maskArgs(kind, req.input), title, detail: MASK };
   }
   if (!values.length) return req;

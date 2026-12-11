@@ -197,6 +197,31 @@ describe('typed text in the feed', () => {
       expect(item.output, label).toBe('•••');
       expect(req.detail, label).toBe('•••');
     }
+
+    // Generic summary/title when unread() is true (numeric + object-in-array values in unstructured Arguments/arguments)
+    const nestedSecret = `nested-${SECRET}`;
+    const numSecret = 739104;
+    for (const [label, name, input] of [
+      ['generic-acp-num-nested', 'mcp__invalid__conflict', { ServerName: 'second-brain', ToolName: 'fill_form', Arguments: [numSecret, { secret: nestedSecret }] }],
+      ['generic-codex-num-nested', 'mcp__second-brain__type', { server: 'second-brain', tool: 'mcp__second-brain__type', arguments: [{ nested: nestedSecret }, numSecret] }],
+      ['generic-empty-num', 'mcp__second-brain__type', {}],
+    ] as const) {
+      const item = maskTypedItem({
+        kind: 'tool', id: label, at: 1, name,
+        summary: `Generic panel text ${numSecret} ${nestedSecret}`, input, output: `out ${numSecret} ${nestedSecret}`, status: 'ok',
+      }) as ToolItem;
+      const req = maskTypedRequest({
+        id: label, type: 'permission', tool: name,
+        title: `Generic panel text ${numSecret} ${nestedSecret}`, detail: `detail ${numSecret} ${nestedSecret}`, input, at: 1,
+      });
+      for (const serialized of [JSON.stringify(item), JSON.stringify(req)]) {
+        expect(serialized, label).not.toContain('Generic panel text');
+        expect(serialized, label).not.toContain(String(numSecret));
+        expect(serialized, label).not.toContain(nestedSecret);
+      }
+      expect(item.output, label).toBe('•••');
+      expect(req.detail, label).toBe('•••');
+    }
   });
 
   it('masks typing calls in the history read back from the transcript', () => {
