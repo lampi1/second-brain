@@ -69,6 +69,7 @@ import { costOf, type AcpUsage } from './cursor-prices';
 import { estimateTokens } from './handoff';
 import { writeImageFiles } from './images';
 import { PROBE_MODEL } from '../learn/accepted-models';
+import { endedFromOutside } from './acp-exit';
 import { cut, lastLine, nextId, stripAnsi, tokenUsage, toCommands, trimInput, type AppAsk, type ContextUsage, type HarnessSession, type SessionOptions, type SessionSink } from './session';
 import { AgentChildrenReporter } from './agent-children';
 import type { ChildObservation } from '../../shared/agents';
@@ -744,6 +745,9 @@ export class AcpSession implements HarnessSession {
       this.drain();
     } catch (e) {
       if (this.exited) return;
+      // the app closed the session while it started (a parent's agent_close_child, a ✕, a reload; #513, ADR 0389): the
+      // failed request is the close's own effect, the process' exit ends it as closed (close()'s grace kills a stuck one)
+      if (this.closing) { log.info('chats', 'acp start stopped: the session was closed while it started', { chat: this.opts.chatId, data: { engine: this.engine, error: errText(e) } }); return; }
       if (e instanceof ReadOnlyModeMissing) return this.stopWith(e.message, e.why, 'a read-only run needs an engine with an ask or plan mode; pick another engine for side b');
       const auth = e instanceof RpcError && (e.code === -32000 || /auth/i.test(e.message));
       if (auth) this.stopWith(authHelp(this.label, this.loginCommand), `${this.engine} not logged in: ${errText(e)}`, `the user logs in (${this.loginCommand ?? 'API key in Settings → Motori'}), then sends again`);
@@ -1866,6 +1870,16 @@ export class AcpSession implements HarnessSession {
     const clean = this.closing || code === 0;
     if (this.errLine) { this.errTail = (this.errTail + this.errLine).slice(-16000); this.errLine = ''; } // a last line with no newline
     const tail =stripAnsi(this.errTail).trim().split(/\r?\n/).slice(-4).join(' · ');
+    // Windows (a shutdown, a sign-out, a debugger) ended the engine from outside: no engine fault (#512, ADR 0389). Idle,
+    // it ends as closed like an exit 0 (the next message starts it again); mid-work, the turn still stops, in words.
+    const outside = clean ? null : endedFromOutside(code);
+    if (outside) {
+      const busy = this.busy;
+      log.warn('chats', 'acp engine ended from outside', { chat: this.opts.chatId, data: { engine: this.engine, code, busy }, cause: `exit ${outside.hex}: ${outside.why}${tail ? ` · ${cut(tail, 500)}` : ''}`, hint: 'a shutdown, a sign-out or another program ended it; the next message starts it again' });
+      if (!busy) this.end('closed', code, null);
+      else this.end('error', code, cut(`${this.label} è stato terminato da fuori (Windows, codice ${outside.hex}): rimandagli il messaggio per riprendere.${tail ? ` · ${tail}` : ''}`, 600));
+      return;
+    }
     const error = clean ? null : cut(tail || `${this.label} è uscito con codice ${code ?? '?'}`, 600);
     // the CLI refused the model: its whole list goes on beside the cut error (SessionSink.exit refusal)
     const refusal = error ? /Cannot use this model: [^\r\n]+/.exec(stripAnsi(this.errTail))?.[0] : undefined;
