@@ -1411,3 +1411,69 @@ button.voice-hint:hover { color: var(--text); }
 .err-page-details { width: 100%; font-size: 12px; color: var(--text-3); }
 .err-page-details summary { cursor: pointer; user-select: none; }
 .err-page-details pre { margin: 6px 0 0; padding: 8px; max-height: 140px; overflow: auto; white-space: pre-wrap; word-break: break-word; border-radius: var(--r-m); background: var(--surface-2); border: 1px solid var(--border-2); font-size: 11.5px; user-select: text; }
+
+/* Tracked Orchestrator requests list & thread jump buttons (ADR 0384) */
+.orch-req-btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px;
+  border-radius: var(--r-m); border: 1px solid var(--border); background: var(--surface-2);
+  color: var(--text-2); font: 500 11.5px var(--font); cursor: pointer; white-space: nowrap; flex: none;
+  transition: background var(--dur-fast), border-color var(--dur-fast), color var(--dur-fast);
+}
+.orch-req-btn:hover { background: var(--surface-3); border-color: var(--border-3); color: var(--text); }
+.orch-req-btn.on { border-color: var(--orchestrator-line-2); background: var(--violet-bg); color: var(--text); }
+.orch-req-btn.has-attn { border-color: color-mix(in srgb, var(--amber) 55%, var(--border)); }
+.orch-req-badge {
+  display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px;
+  border-radius: 999px; background: var(--surface-3); color: var(--text-2);
+  font: 600 10.5px var(--mono); font-variant-numeric: tabular-nums;
+}
+.orch-req-badge.attn { background: var(--amber); color: #16120c; }
+.orch-req-panel {
+  display: flex; flex-direction: column; gap: 8px; max-height: 290px; overflow: auto;
+  padding: 10px 12px; border-bottom: 1px solid var(--orchestrator-line);
+  background: color-mix(in srgb, var(--bg) 52%, var(--surface));
+}
+.orch-req-head { display: flex; align-items: center; gap: 8px; }
+.orch-req-heading { font: 600 12px var(--font); color: var(--text); }
+.orch-req-seen-btn {
+  height: 21px; padding: 0 8px; border-radius: var(--r-s); border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text-3); font: 500 11px var(--font); cursor: pointer;
+}
+.orch-req-seen-btn.on, .orch-req-seen-btn:hover { background: var(--surface-3); color: var(--text); border-color: var(--border-3); }
+.orch-req-empty { margin: 4px 0; font-size: 12px; color: var(--text-3); }
+.orch-req-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.orch-req-row {
+  display: flex; flex-direction: column; gap: 5px; padding: 7px 9px;
+  border-radius: var(--r-m); border: 1px solid var(--border); background: var(--surface-2);
+}
+.orch-req-row.is-unseen { border-color: color-mix(in srgb, var(--violet) 45%, var(--border)); }
+.orch-req-row.tone-warn { border-left: 3px solid var(--amber); }
+.orch-req-row.tone-ok.is-unseen { border-left: 3px solid var(--green); }
+.orch-req-row.tone-err { border-left: 3px solid var(--red); }
+.orch-req-main {
+  width: 100%; border: 0; padding: 0; margin: 0; background: none; color: inherit;
+  text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 3px;
+}
+.orch-req-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.orch-req-state {
+  flex: none; padding: 1px 6px; border-radius: var(--r-s); font: 600 10.5px var(--font);
+  background: var(--surface-3); color: var(--text-2);
+}
+.orch-req-state.tone-warn { background: color-mix(in srgb, var(--amber) 22%, transparent); color: var(--amber); }
+.orch-req-state.tone-ok { background: color-mix(in srgb, var(--green) 20%, transparent); color: var(--green); }
+.orch-req-state.tone-err { background: color-mix(in srgb, var(--red) 20%, transparent); color: var(--red); }
+.orch-req-state.tone-run { background: var(--violet-bg); color: var(--violet); }
+.orch-req-unseen { width: 7px; height: 7px; border-radius: 50%; background: var(--violet); flex: none; }
+.orch-req-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 12.5px var(--font); color: var(--text); }
+.orch-req-age { flex: none; font: 500 11px var(--mono); color: var(--text-3); }
+.orch-req-reason { font-size: 11.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.orch-req-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.orch-req-thread-chip, .orch-req-toggle-seen {
+  display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px;
+  border-radius: var(--r-s); border: 1px solid var(--border); background: var(--surface);
+  color: var(--text-2); font: 500 11px var(--font); cursor: pointer; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.orch-req-thread-chip:hover, .orch-req-toggle-seen:hover { background: var(--surface-3); color: var(--text); border-color: var(--border-3); }
+.orch-req-toggle-seen { margin-left: auto; }
+.bench-req-btn, .bench-needs-btn { width: auto; padding: 0 8px; gap: 5px; font-size: 11.5px; white-space: nowrap; }
+.bench-needs-btn { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 45%, var(--border)); }

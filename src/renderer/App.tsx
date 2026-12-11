@@ -6,6 +6,7 @@
 // (lib/keys.ts → actions.ts, G-letter go-to sequences), the dark theme (ADR 0366) and density, highlights the element a link points to, and
 // tells the browser-view reporter when something covers everything. Mounted by main.tsx.
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
+import { attentionCountOf } from '@shared/requests';
 import{t}from'./i18n';
 import { BRAIN_PAGES, BrainPage, GO_ALIASES } from './brain';
 import { relayToasts } from './brain/components/ui';
@@ -240,7 +241,16 @@ export function App() {
   const focused = ui.use(s => s.focused);
   const tabIds = useApp(s => s.tabs.map(t => t.id), sameList);
   const focusChatExists = useApp(s => (focusMode ? !!s.chats[focusMode] : true));
+  const attentionCount = useApp(s => {
+    const reqs = s.requests ?? [];
+    const extra = s.pending.filter(p => !reqs.some(r => r.state === 'needs_you' && (r.needsChatId === p.chatId || r.threadIds.includes(p.chatId)))).length;
+    return attentionCountOf(reqs) + extra;
+  });
   const dock = useDockReserve();
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') document.title = attentionCount > 0 ? `(${attentionCount}) second-brain` : 'second-brain';
+  }, [attentionCount]);
 
   useEffect(() => {
     const root = document.documentElement;

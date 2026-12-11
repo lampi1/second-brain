@@ -90,5 +90,10 @@ export function chatsHandlers({ s, activity, orchestrator, clip }: HandlerContex
     'later:set': a => s.later.set(a?.on === true),
     'orchestrator:held': () => s.heldNews?.get() ?? { items: [] },
     'orchestrator:heldSeen': a => { if (typeof a?.chatId !== 'string' || !a.chatId || a.chatId.length > 100) throw new Error('chatId required'); return s.heldNews?.seen(a.chatId) ?? { items: [] }; },
+    'orchestrator:requests': () => s.requests?.list() ?? [],
+    'orchestrator:requestSeen': a => {
+      if (!a || typeof a.id !== 'string' || !a.id || a.id.length > 100 || typeof a.seen !== 'boolean') throw new Error('Richiesta non valida.');
+      return s.requests?.markSeen(a.id, a.seen) ?? [];
+    },
   };
 }

@@ -39,6 +39,7 @@ import path from 'node:path';
 import { errText, log } from './log';
 import { AnswerLaterStore } from './later';
 import { Artifacts } from './genui/artifacts';
+import { RequestTracker } from './agents/request-tracker';
 import { releaseId } from './release';
 import { launcherName, restartWaiter, sharedDir } from './platform';
 import type { Ctx } from './wiring-types';
@@ -100,6 +101,38 @@ export function attachAppTools(mcp: McpServer, deps: Omit<Parameters<typeof appC
 /** "Rispondi dopo" (main/later.ts): the flag, sent to the page as 'later:changed'. */
 export const createLater = (ctx: Pick<Ctx, 'emitter' | 'userData'>): AnswerLaterStore =>
   new AnswerLaterStore(path.join(ctx.userData, 'answer-later.json'), st => ctx.emitter.emit('later:changed', st));
+
+/** Shared by wiring.ts and demo-wiring.ts: tracks Orchestrator user requests from real app events (ADR 0384). */
+export function attachRequestTracker(
+  ctx: Pick<Ctx, 'emitter' | 'userData'>,
+  chats: ChatService,
+  brain: Pick<BrainService, 'publish'>,
+  now?: () => number,
+): RequestTracker {
+  const seen = new Set(chats.list().map(c => c.id));
+  const tracker = new RequestTracker({
+    userData: ctx.userData,
+    chats: () => chats.list(),
+    pending: () => chats.pending(),
+    emit: (ch, p) => ctx.emitter.emit(ch, p as never),
+    publishFeed: events => brain.publish(events),
+    ...(now ? { now } : {}),
+  });
+  ctx.emitter.tap((channel, payload) => {
+    if (channel === 'chat:updated') {
+      const c = payload as ChatSummary;
+      if (!seen.has(c.id)) { seen.add(c.id); tracker.onChatCreated(c); }
+      else tracker.onChatUpdated(c);
+    } else if (channel === 'chat:removed') {
+      const id = (payload as { chatId: string }).chatId;
+      seen.delete(id);
+      tracker.onChatRemoved(id);
+    } else if (channel === 'pending:added' || channel === 'pending:resolved') {
+      tracker.onPendingChanged();
+    }
+  });
+  return tracker;
+}
 
 /** The runner of "Esegui": blocks are checked against the chat's own assistant messages, run in the chat's folder; the
  *  Orchestrator's note of a worker's step (sys «userStep», ADR 0269) runs its one command in that worker's folder. */

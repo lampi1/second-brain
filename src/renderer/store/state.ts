@@ -4,7 +4,7 @@
 // that closes drops its items (they load again on demand), so a day of archived chats does not stay in memory.
 // Used by store.ts (the live store) and pinned by test/unit/state.test.ts.
 import { chatWindow, CHAT_WINDOW_ITEMS } from '@shared/chat-window';
-import type { AppInfo, BrowserTab, ChatItem, ChatSummary, FeedEvent, ImageAttachment, PendingRequest, Settings, Usage } from '@shared/contract';
+import type { AppInfo, BrowserTab, ChatItem, ChatSummary, FeedEvent, ImageAttachment, PendingRequest, Settings, TrackedRequest, Usage } from '@shared/contract';
 
 /** A message waiting for its chat to be free: an id of its own (two equal texts stay two messages), text, images. */
 /** voice: said in the voice conversation (lib/voice.ts): main asks the engine for a reply made to be heard */
@@ -22,6 +22,8 @@ export interface AppState {
    *  dashboard/data.ts observedErrors): a few items each, not the transcript */
   /** open questions/permissions, oldest first */
   pending: readonly PendingRequest[];
+  /** tracked Orchestrator requests in canonical priority order (ADR 0384) */
+  requests: readonly TrackedRequest[];
   tabs: readonly BrowserTab[];
   /** newest first, capped */
   feed: readonly FeedEvent[];
@@ -31,10 +33,10 @@ export interface AppState {
   settings: Settings | null;
 }
 
-export const initialState: AppState = { ready: false, info: null, usage: null, chats: {}, order: [], items: {}, pending: [], tabs: [], feed: [], queued: {}, settings: null };
+export const initialState: AppState = { ready: false, info: null, usage: null, chats: {}, order: [], items: {}, pending: [], requests: [], tabs: [], feed: [], queued: {}, settings: null };
 
 export type Action =
-  | { type: 'init'; chats: ChatSummary[]; pending: PendingRequest[]; tabs: BrowserTab[]; feed: FeedEvent[]; usage: Usage | null; info: AppInfo | null }
+  | { type: 'init'; chats: ChatSummary[]; pending: PendingRequest[]; requests?: TrackedRequest[]; tabs: BrowserTab[]; feed: FeedEvent[]; usage: Usage | null; info: AppInfo | null }
   | { type: 'items'; chatId: string; items: ChatItem[] }
   /** keep: the chat's items stay even if it closes now (a close the user can still undo, store.ts closeChat) */
   | { type: 'chat:updated'; chat: ChatSummary; keep?: boolean }
@@ -53,7 +55,8 @@ export type Action =
   | { type: 'unqueue'; chatId: string; id: string }
   /** "Invia subito": that queued message moves to the front, the others keep their order behind it */
   | { type: 'promote'; chatId: string; id: string }
-  | { type: 'settings'; settings: Settings };
+  | { type: 'settings'; settings: Settings }
+  | { type: 'requests:set'; requests: readonly TrackedRequest[] };
 
 export const MAX_ITEMS = CHAT_WINDOW_ITEMS;
 export const MAX_FEED = 300;
@@ -79,7 +82,8 @@ export function reduce(s: AppState, a: Action): AppState {
       for (const id of s.order) if (!chats[id] && s.chats[id]) chats[id] = s.chats[id];
       const order = [...listed.map(c => c.id), ...s.order.filter(id => !listed.some(c => c.id === id))];
       const pending = dedupePending([...a.pending, ...s.pending]);
-      return { ...s, ready: true, chats, order, pending, tabs: a.tabs, feed: mergeFeed(s.feed, a.feed), usage: a.usage ?? s.usage, info: a.info ?? s.info };
+      const requests = a.requests ?? s.requests;
+      return { ...s, ready: true, chats, order, pending, requests, tabs: a.tabs, feed: mergeFeed(s.feed, a.feed), usage: a.usage ?? s.usage, info: a.info ?? s.info };
     }
     case 'info': return { ...s, info: a.info };
     case 'cli': return s.info ? { ...s, info: { ...s.info, cli: a.cli } } : s;
@@ -149,6 +153,7 @@ export function reduce(s: AppState, a: Action): AppState {
       return { ...s, usage: a.usage, chats };
     }
     case 'settings': return { ...s, settings: a.settings };
+    case 'requests:set': return sameList(s.requests, a.requests) ? s : { ...s, requests: a.requests };
     case 'queue': {
       const text = a.msg.text.trim();
       if (!text && !a.msg.images?.length) return s;

@@ -96,6 +96,7 @@ export interface UiState {
   highlight: { id: string; n: number } | null;
   toastDismissed: string[];      // event ids whose toast was closed or used
   lanePeek: boolean;             // focus mode: the lane shown on Ctrl+J
+  requestsOpen: boolean;         // Orchestrator column: tracked requests list expanded (ADR 0384)
   toasts: Toast[];
   flash: { key: string; n: number } | null;
   focusReq: { chatId: string; n: number } | null;
@@ -191,7 +192,7 @@ function readPrefs(): Prefs {
 
 export const ui = createStore<UiState>({
   prefs: readPrefs(), maximized: null, focusMode: null, fullOrch: false, focused: null, modal: null, confirm: null, orchestratorRenew: null, handoffChat: null, handoffSession: null, ctxHidden: {}, page: 'home',
-  lanePeek: false, toasts: [], flash: null, focusReq: null, hidden: [], hiddenTabs: [], closing: [], later: false, announce: '', qwin: { open: false, first: null, call: 0, shown: false }, viewer: emptyViewer, opened: null,
+  lanePeek: false, requestsOpen: false, toasts: [], flash: null, focusReq: null, hidden: [], hiddenTabs: [], closing: [], later: false, announce: '', qwin: { open: false, first: null, call: 0, shown: false }, viewer: emptyViewer, opened: null,
   map: false, pageArg: null, mapArg: null, history: [{ page: 'home' }], hist: 0, center: false, read: readRead(), highlight: null, toastDismissed: [],
 });
 
@@ -271,6 +272,8 @@ export const highlight = (id: string) => ui.set(s => ({ ...s, highlight: { id, n
 export const dismissEventToasts = (ids: string[]) => ui.set(s => ({ ...s, toastDismissed: [...new Set([...s.toastDismissed, ...ids])].slice(-500) }));
 export const setFocusMode = (chatId: string | null) => ui.set(s => ({ ...s, focusMode: chatId, maximized: null, lanePeek: false, ...(chatId ? {} : { fullOrch: false }) }));
 export const setLanePeek = (lanePeek: boolean) => ui.set(s => ({ ...s, lanePeek }));
+export const setRequestsOpen = (requestsOpen: boolean) => ui.set(s => (s.requestsOpen === requestsOpen ? s : { ...s, requestsOpen }));
+export const toggleRequestsOpen = () => ui.set(s => ({ ...s, requestsOpen: !s.requestsOpen }));
 export const announce = (text: string) => ui.set(s => ({ ...s, announce: text }));
 
 let flashN = 0;

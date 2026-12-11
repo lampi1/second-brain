@@ -469,6 +469,10 @@ export class ChatManager extends ManagerRemote implements ChatService {
       if (r.s.isOrchestrator) r.userSaid = !appText && typeof text === 'string' ? { text, at: Date.now() } : undefined;
       // what he asks about is told when done (agents/watched-asks.ts, ADR 0371 point 4)
       if (r.s.isOrchestrator && !appText && typeof text === 'string') for (const fn of this.ownerAskListeners) this.hook('onOwnerAsked', () => fn(text));
+      if (r.s.isOrchestrator && !appText && this.opts.onOrchestratorUserMessage) {
+        const msg = typeof text === 'string' ? text : '';
+        this.hook('onOrchestratorUserMessage', () => this.opts.onOrchestratorUserMessage!({ chatId: r.s.id, text: msg, hasImages: checkImages(images).length > 0, at: Date.now() }));
+      }
       this.userWrote(chatId, text);
     }
     // «basta domande» typed in the chat counts like the answer (ADR 0209): plan_propose stops asking for more; never

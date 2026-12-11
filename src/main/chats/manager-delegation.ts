@@ -807,6 +807,7 @@ export abstract class ManagerDelegation extends ManagerRollover {
         chatId: r.s.id, sessionId: r.s.sessionId, harness: r.s.harness, model: r.s.model, effort: r.s.effort,
         ...(first ? { firstPrompt: first } : {}),
         costUsd: item.costUsd, durationMs: item.durationMs, turns: item.turns, isError: item.isError,
+        ...(item.interrupted ? { interrupted: true } : {}),
         startedAt: turnAt ?? item.at - (item.durationMs || 0),
         reply: turnReply(r.items), ...(fromPhone ? { fromPhone: true } : {}), ...(outcomeDelivery ? { outcomeDelivery: true } : {}),
       };

@@ -488,6 +488,9 @@ export class DemoChats implements ChatService {
   browser: DemoBrowserHooks | null = null;
   /** feed hook (DemoBrain): a chat started waiting / finished */
   onEvent: ((kind: 'chat-waiting' | 'chat-done', chat: ChatSummary, detail: string) => void) | null = null;
+  onOrchestratorUserMessage: ((m: { chatId: string; text: string; hasImages: boolean; at: number }) => void) | null = null;
+  onOrchestratorTurnEnd: ((chatId: string) => void) | null = null;
+  onOrchestratorChatCreated: ((chatId: string) => void) | null = null;
 
   private chats = new Map<string, ChatSummary>();
   private itemsOf = new Map<string, ChatItem[]>();
@@ -618,6 +621,7 @@ export class DemoChats implements ChatService {
     if (!c) throw new Error(`demo: no chat ${chatId}`);
     if (c.closedAt) await this.reopen(chatId);
     if (this.runs.has(chatId)) { this.sends.set(chatId, [...(this.sends.get(chatId) ?? []), text]); return; }
+    if (c.isOrchestrator) this.onOrchestratorUserMessage?.({ chatId, text, hasImages: (images?.length ?? 0) > 0, at: this.now() });
     const thumbs = (images ?? []).flatMap(im => (im.thumb ? [im.thumb] : []));
     this.startRun(chatId, async run => { run.user(text, thumbs); await (c.isOrchestrator ? orchestratorReply(run, text, this) : genericReply(run, text)); });
   }
@@ -836,6 +840,7 @@ export class DemoChats implements ChatService {
         this.runs.delete(chatId);
         const c = this.patch(chatId, { state: 'idle' });
         if (c && !c.isOrchestrator) this.onEvent?.('chat-done', c, c.lastText);
+        if (c?.isOrchestrator) this.onOrchestratorTurnEnd?.(chatId);
         const next = this.sends.get(chatId)?.shift();
         if (next !== undefined) void this.send(chatId, next);
       },
@@ -960,6 +965,7 @@ async function orchestratorReply(run: Run, text: string, d: DemoChats): Promise<
     const ask = nc.text.trim();
     const title = tr(`Demo · ${titleFrom(ask) || 'nuova richiesta'}`).slice(0, 80);
     const c = await d.create({ harness: 'claude', cwd: d.list().find(x => x.id === run.chatId)?.cwd ?? '', title, prompt: ask });
+    d.onOrchestratorChatCreated?.(c.id);
     await run.tool('mcp__app__app_create_chat', `app_create_chat · ${title}`, { title, prompt: ask }, 600, { output: JSON.stringify({ chatId: c.id, title: c.title, harness: 'claude', cwd: c.cwd, model: null, effort: null }, null, 1) });
     await run.say(`Aperta «${c.title}»: ci lavora lei, ti scrive quando ha finito.`);
     return;

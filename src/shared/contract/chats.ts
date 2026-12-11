@@ -15,6 +15,7 @@ import type { SysCode, SysParams } from '../sys';
 import type { Harness } from './engines';
 import type { RouteDecision } from './settings';
 import type { AnswerLater, ChatCommand, HeldNewsState } from './ui';
+import type { TrackedRequest } from '../requests';
 
 /** running: the model is working · waiting: a question/permission needs the user · idle: turn ended, input open ·
  *  starting: process booting · error: the process failed (see lastError) · closed: process gone (can be resumed). */
@@ -563,4 +564,8 @@ export interface ChatsInvokeMap {
   'orchestrator:held': [void, HeldNewsState];
   /** the user opened a held news item's chat from the list: that chat's items are read, never wake the Orchestrator (#123) */
   'orchestrator:heldSeen': [{ chatId: string }, HeldNewsState];
+  /** tracked requests in the Orchestrator (ADR 0384), ordered most urgent first */
+  'orchestrator:requests': [void, TrackedRequest[]];
+  /** marks a finished/blocked/seen tracked request as seen or unseen without emitting a state notice */
+  'orchestrator:requestSeen': [{ id: string; seen: boolean }, TrackedRequest[]];
 }

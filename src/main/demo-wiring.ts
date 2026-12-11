@@ -45,7 +45,7 @@ import { log, errText } from './log';
 import { McpServer, mcpPortFromEnv } from './mcp/server';
 import { demoMcpServers } from './mcp-servers/demo';
 import { recordMcpPort } from './health';
-import { attachArtifacts, attachCommandAsks, attachOrchestratorWake, attachRunResults, commandRunner, createAppSource, createLater, attachAppTools, attachPlans } from './wiring-shared';
+import { attachArtifacts, attachCommandAsks, attachOrchestratorWake, attachRequestTracker, attachRunResults, commandRunner, createAppSource, createLater, attachAppTools, attachPlans } from './wiring-shared';
 import type { Ctx, Wired } from './wiring-types';
 import { attachHeldNews } from './chats/held-news';
 import { SkillsService } from './skills/service';
@@ -103,6 +103,20 @@ export async function createDemoServices(ctx: Ctx): Promise<Wired> {
   browser.seed(s.tabs, { 'tab-qa': 'nota', 'tab-sms': 'sms' });
   const brain = new DemoBrain(emit, chats, s, config);
   brain.decorate = creditDecorate;
+  const requests = attachRequestTracker(ctx, chats, brain, now);
+  chats.onOrchestratorUserMessage = m => requests.onUserMessage({ orchestratorChatId: m.chatId, text: m.text, hasImages: m.hasImages, at: m.at });
+  chats.onOrchestratorTurnEnd = id => requests.onTurnEnd({ chatId: id, isError: false });
+  chats.onOrchestratorChatCreated = id => requests.onOrchestratorTouchedChat(id);
+  if (!requests.list().length) {
+    const t0 = now(), MIN = 60_000;
+    requests.seed([
+      { id: 'demo-req-qa', title: 'QA rimborsi · caso 7', prompt: 'Esegui i test case dei rimborsi in ambiente di test', state: 'needs_you', createdAt: t0 - 26 * MIN, updatedAt: t0 - 4 * MIN, stateAt: t0 - 4 * MIN, unseen: false, orchestratorChatId: 'orchestrator', threadIds: ['qa'], threads: [], needsChatId: 'qa', startedWorking: true },
+      { id: 'demo-req-mappa', title: 'Vista 3D sulla Mappa', prompt: 'Aggiungi la vista 3D alla pagina Mappa', state: 'finished', previousOutcome: 'finished', reason: 'v2 in main (48e6086). 14 test verdi.', createdAt: t0 - 30 * MIN, updatedAt: t0 - 25 * MIN, stateAt: t0 - 25 * MIN, unseen: true, orchestratorChatId: 'orchestrator', threadIds: ['mappa'], threads: [], resultChatId: 'mappa', startedWorking: true },
+      { id: 'demo-req-fix', title: 'Fix totale ordine PR', prompt: 'Controlla il totale ordine sulla PR', state: 'working', createdAt: t0 - 15 * MIN, updatedAt: t0 - 40_000, stateAt: t0 - 40_000, unseen: false, orchestratorChatId: 'orchestrator', threadIds: ['fix'], threads: [], startedWorking: true },
+      { id: 'demo-req-review', title: 'Review confronto PR', prompt: 'Confronta le modifiche della PR', state: 'seen', previousOutcome: 'finished', reason: 'Confronto pronto: 3 differenze, nessuna bloccante.', createdAt: t0 - 125 * MIN, updatedAt: t0 - 118 * MIN, stateAt: t0 - 118 * MIN, unseen: false, lastSeenAt: t0 - 110 * MIN, orchestratorChatId: 'orchestrator', threadIds: ['review'], threads: [], resultChatId: 'review', startedWorking: true },
+    ]);
+    requests.reconcile(false, true);
+  }
   chats.start();
   brain.start();
   // the demo brain is no folder: the app's engines only; keys and trust as in the real app (its own userData)
@@ -234,7 +248,7 @@ export async function createDemoServices(ctx: Ctx): Promise<Wired> {
   let mapsClock: number | null = null;
   const plans = attachPlans(ctx, chats, brain, () => mapsClock ?? now());
   plans.tellTo(wake);
-  attachAppTools(mcp, { plans, recordings, news: { state: () => news.state(), editEdition: e => news.editEdition(e), editSources: e => news.editSources(e), testSource: u => news.testSource(u), refresh: id => news.refresh(id), mark: m => news.mark(m) }, agentLearning: agentPacks.learning, chats, browser, brain, agents: () => agents.list(), resolveRole: req => agents.resolve(req), runFeedback, window: ctx.window, version: app.getVersion(), runs: chatId => runner.list(chatId), commandAsks: () => asks.pending(), emitUi: cmd => ctx.emitter.emit('ui:command', cmd),
+  attachAppTools(mcp, { plans, recordings, news: { state: () => news.state(), editEdition: e => news.editEdition(e), editSources: e => news.editSources(e), testSource: u => news.testSource(u), refresh: id => news.refresh(id), mark: m => news.mark(m) }, agentLearning: agentPacks.learning, chats, browser, brain, agents: () => agents.list(), resolveRole: req => agents.resolve(req), runFeedback, window: ctx.window, version: app.getVersion(), runs: chatId => runner.list(chatId), commandAsks: () => asks.pending(), emitUi: cmd => ctx.emitter.emit('ui:command', cmd), requests: { list: () => requests.list(), touchChat: id => requests.onOrchestratorTouchedChat(id) },
     // brain_edit on the demo brain: no git, no hooks, no lint (ADR 0370)
     brainEdit: new BrainQuickEdit({ root: () => brain.info().brainRoot, journalFile: path.join(ctx.userData, 'brain-quick-edits.json') }) }, source, true);
   try { recordMcpPort(mcpPortFromEnv(), await mcp.listen(mcpPortFromEnv())); } catch (e) {
@@ -318,6 +332,7 @@ export async function createDemoServices(ctx: Ctx): Promise<Wired> {
     /** "Eventi all'Orchestrator": the chats whose news waits (`chat:kind`), and how much of it a busy Orchestrator holds (e2e: orchestrator-wake) */
     wake: () => ({ queued: wake.queued().map(e => `${e.chatId}:${e.kind}`), held: wake.held() }),
     asks: () => ({ reads: asks.reads, pending: asks.pending().map(r => r.chatId) }),
+    requests: () => requests.list(),
   };
   log.info('demo', 'demo services started', { data: { freeze, chats: s.chats.length, tabs: s.tabs.length, mcpPort: mcp.port } });
 
@@ -399,7 +414,7 @@ export async function createDemoServices(ctx: Ctx): Promise<Wired> {
   if (!news.state().items.length) void news.refresh();
 
   return {
-    morning, dailyOpening, news, plans,
+    morning, dailyOpening, news, plans, requests,
     chats, browser, recordings, learn, brain, mcp, mcpServers, runner, asks, wake, heldNews, tasks, skills, skillLibrary, skillLessons, source, engines, later: createLater(ctx),
     agents, runFeedback, agentLifecycle, agentPacks, brainModel, research, queries, memoryReview, learningReview,
     setup: new SetupService(ctx.userData, true, now),

@@ -28,13 +28,13 @@ import { ChatTile } from './ChatTile';
 import { BrowserTile } from './BrowserTile';
 import { ChildStrips } from './ChildStrips';
 import { DelegationCard } from './DelegationCard';
-import { IconChevronLeft, IconChevronRight } from './Icons';
+import { IconChevronLeft, IconChevronRight, IconList } from './Icons';
 import { childState } from '../lib/chat-tree';
 import { grindSections, holdStatuses, kidCount, kidStatus, rootStatus, visualOrder, type GrindKid, type GrindStatus } from '../lib/grind-groups';
 import { useDayStart } from '../lib/clock';
 import type { StripRow } from './ChatTile';
 import { setChatExpanded } from '../store/ui';
-import { back, forward, go, noteOpenChat } from '../actions';
+import { back, forward, go, jumpNextNeedsYou, noteOpenChat, openRequestsPanel } from '../actions';
 import { GrindhouseEmpty } from './MorningBlock';
 import '../styles/alive.css';
 import '../styles/agent-strips.css';
@@ -207,6 +207,7 @@ function isUnder(n: TreeNode, root: string, nodes: ReadonlyMap<string, TreeNode>
  *  chat above it (a click opens it), the chat itself. No tabs of the whole team: the chat is shown whole. */
 function ChatNav({ path, openId, onBack }: { path: readonly string[]; openId: string; onBack: () => void }) {
   const chats = useApp(s => path.map(id => s.chats[id]), sameList);
+  const needsOthers = useApp(s => (s.requests ?? []).filter(r => r.state === 'needs_you' && r.needsChatId !== openId).length);
   const canBack = ui.use(s => s.hist > 0), canFwd = ui.use(s => s.hist < s.history.length - 1);
   return <nav className="bench-bar" aria-label={tr('product.benchPath')} data-testid="bench-nav">
     <button type="button" className="bench-nav-btn" onClick={back} disabled={!canBack} aria-label={tr('product.navBack')} data-tip={`${tr('product.navBack')}|Alt+←`} data-testid="bench-nav-back"><IconChevronLeft size={15} /></button>
@@ -217,6 +218,9 @@ function ChatNav({ path, openId, onBack }: { path: readonly string[]; openId: st
         ? <span className="bench-crumb is-here" aria-current="page" title={c.title}>{c.title}</span>
         : <button type="button" className="bench-crumb" onClick={() => setChatExpanded(c.id, true)} title={c.title} data-testid={`bench-tab-${c.id}`}>{c.title}</button>}</li>)}
     </ol>
+    <span className="sp" />
+    {needsOthers > 0 && <button type="button" className="bench-nav-btn bench-needs-btn" onClick={() => jumpNextNeedsYou(openId)} data-testid="bench-next-needs" data-tip={tr('chat.req.nextNeedsTip')}>{tr('chat.req.nextNeeds', { n: needsOthers })}</button>}
+    <button type="button" className="bench-nav-btn bench-req-btn" onClick={openRequestsPanel} data-testid="bench-requests" data-tip={tr('chat.req.jumpListTip')}><IconList size={13} /> {tr('chat.req.jumpList')}</button>
   </nav>;
 }
 

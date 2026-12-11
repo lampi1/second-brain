@@ -89,6 +89,8 @@ import { activityTools, type ActivitiesControl } from './activities';
 import { childOutputTool } from './child-output';
 import { credentialsCardTool } from './credential-card-tool';
 import { agentsRecapTool } from './agents-recap';
+import { requestsTool } from './requests';
+import type { TrackedRequest } from '../../shared/requests';
 import { PLAN_TOOL_PROPS, PLAN_TOOL_TEXT, planAction } from '../plans/tools';
 import { userShellName } from '../platform';
 import type { Plans } from '../plans/service';
@@ -152,6 +154,8 @@ export interface AppCtlDeps {
   activities?: ActivitiesControl;
   /** the configuration the Orchestrator changes for the user (app_config, ADR 0149); settings come from `brain` */
   config?: Omit<ConfigDeps, 'callerId' | 'userAsked' | 'saidYesTo' | 'brain'>;
+  /** tracked Orchestrator requests (ADR 0384): app_requests reads the exact same list shown on screen */
+  requests?: { list(): TrackedRequest[]; touchChat?(chatId: string): void };
 }
 
 
@@ -290,6 +294,7 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
     ...(d.skillLibrary && authed() ? skillTools(d.skillLibrary, () => caller()?.title || 'Orchestrator') : []),
     ...(d.brainEdit && authed() ? [brainEditTool(d.brainEdit, () => caller()?.title || 'Orchestrator')] : []),
     ...(authed() ? [childOutputTool({ chats: () => d.chats.list(), runs: () => d.runFeedback?.runList() ?? [] }), agentsRecapTool({ chats: () => d.chats.list(), items: id => d.chats.items(id), pending: () => [...d.chats.pending(), ...(d.commandAsks?.() ?? [])], runs: () => d.runFeedback?.runList() ?? [] })] : []),
+    ...(d.requests && authed() ? [requestsTool({ list: () => d.requests!.list() })] : []),
     // the credentials card (ADR 0367): the values go from the file to the user's screen, never to the model
     ...(authed() ? [credentialsCardTool({ match: ref => d.browser.credentialCardMatch(ref), orchestratorId: () => (authed() && d.chats.appNotice ? callerId! : null),
       show: (chatId, item) => d.chats.appNotice?.(chatId, item) })] : []),
@@ -687,6 +692,7 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
           ...(model ? { model } : {}), ...(effort ? { effort } : {}), route, ...(ownPick ? { userModel: ownPick } : {}), ...(routing ? { routing } : {}) }, 'agent', undefined, undefined,
           // the plain /mcp/app mount is open to any local process: its chats run no wider than the Orchestrator
           { boundByOrchestrator: !authed(), ...intake });
+        if (authed()) d.requests?.touchChat?.(chat.id);
         log.info('appctl', 'agent created a chat', { chat: chat.id, data: { harness, title, model: model || null, effort, route: route.source, kind: route.kind, area: route.area, reason: route.reason, ...(route.agent ? { agent: route.agent } : {}) } });
         // a skill whose tools the role lacks (issue #93): said now, so the Orchestrator can pick another role or ask the user
         const known = d.skillTools ? new Map(d.skillTools().map(x => [x.name, x.tools])) : null;
@@ -767,6 +773,7 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
           if (target.continuedBy) throw new ToolRefusal(`«${target.title}» already goes on in «${target.continuedBy.title}» (chatId ${target.continuedBy.id}): assign the task there.`);
           const criteria = doneWhen?.length ? `\n\nFatto quando:\n${doneWhen.map(c => `- ${c}`).join('\n')}` : '';
           const went = await moveToCard(target, String(a.roleId), `${prompt}${criteria}`, blocked, moved ? { cwd, ...(place ? { place } : {}) } : {});
+          d.requests?.touchChat?.(went.id);
           return { chatId: went.id, continuedFrom: target.id, harness: went.harness, note: `${engineLabel(target.harness)} cannot run now (${blocked}): the work goes on in «${went.title}» on ${engineLabel(went.harness)}, from the hand-off of «${target.title}». Use this chatId from now on.`, ...(userInstructions.length ? { userInstructions } : {}), ...(task.warnings.length ? { warnings: task.warnings } : {}) };
         }
         const text = `${voice()}\n\n${delta ? `${DELTA_REVIEW}\n\n` : ''}${prompt}`, options: TaskAssignmentOptions = { ...(reviewOf ? { reviewOf } : {}), ...intakeOf(a, a.roleId === 'strategist' && a.mode === 'new-task' && !!target.plan), mode: a.mode as 'continue' | 'new-task' | 'rework', expectedVersion: a.expectedVersion === undefined ? target.run?.taskVersion ?? 1 : Number(a.expectedVersion), ...(a.expectedEventSeq !== undefined ? { expectedEventSeq: Number(a.expectedEventSeq) } : {}), ...(a.deliveryPolicy ? { deliveryPolicy: a.deliveryPolicy as 'display' | 'notify' | 'synthesize' } : {}), ...(doneWhen ? { doneWhen } : {}), ...(task.contractFields ? { contractFields: task.contractFields } : {}), source: { kind: 'chat', chatId: orchestrator.id } };
@@ -774,6 +781,7 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
         const linked = moved || on ? await d.chats.assignElsewhere!(target.id, text, options, { ...(moved ? { cwd, ...(place ? { place } : {}) } : {}), ...(on ? { on } : {}) }) : null;
         if (!linked) await d.chats.assignTask(target.id, text, options);
         const id = linked?.id ?? target.id;
+        d.requests?.touchChat?.(id);
         const assigned = d.chats.list().find(c => c.id === id);
         // its engine's credit now (ADR 0354): a stopped engine says why and until when, so the Orchestrator tells the user
         const credit = d.creditOf?.(assigned?.harness ?? target.harness, assigned?.model ?? target.model);
@@ -810,6 +818,7 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
         // a change of course (ADR 0276): its current step stops, what it understood stays, this message is its next turn
         if (a.now === true && busy && authed()) await d.chats.stop(String(a.chatId), true).catch(e => log.info('appctl', 'interrupt before a change of course failed', { chat: String(a.chatId), data: String(e) }));
         await d.chats.send(String(a.chatId), `${voice()}\n\n${text}`, undefined, false, orchestrator?.title ?? 'Orchestrator', false, orchestrator ? { kind: 'chat', chatId: orchestrator.id } : { kind: 'app' });
+        if (authed() && target && !target.parentId && !target.isOrchestrator) d.requests?.touchChat?.(target.id);
         // on the plan the agent shows the change until it takes it (zero tokens)
         log.info('appctl', 'agent message sent to chat', { chat: String(a.chatId), data: { chars: text.length } });
         const after = d.chats.list().find(c => c.id === String(a.chatId)), q = after?.queued;

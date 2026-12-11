@@ -17,8 +17,8 @@ export const TOAST_KINDS = new Set(['chat-waiting', 'chat-failed', 'budget', 'lo
 /** Kinds that need an action from the user: the only ones the bell counts. */
 export const ACTIONABLE_KINDS = new Set([...TOAST_KINDS, 'question', 'sync-blocked', 'sync-error', 'mail-blocked']);
 
-/** Kinds kept in the center's list only: no bell, no badge, no toast. */
-export const SILENT_KINDS = new Set(['now', 'done', 'decision', 'proposal', 'mail', 'sync-ok', 'chat-closed']);
+/** Kinds kept in the center's list only: no bell, no badge, no toast (request-* notices have their own toast/focus router). */
+export const SILENT_KINDS = new Set(['now', 'done', 'decision', 'proposal', 'mail', 'sync-ok', 'chat-closed', 'request-finished', 'request-needs-you', 'request-blocked']);
 
 /** Kinds with no sidebar badge (besides the silent ones): logged for a look later, never a call to act. */
 const NO_BADGE = new Set(['error', 'win', 'idea', 'reflection', 'chat-done']);

@@ -39,6 +39,7 @@ import { useFlash } from './ChatTile';
 import { StrategyPanel } from './StrategyPanel';
 import { planCards } from '../lib/plan-ask';
 import { OrchestratorAsks } from './QuestionsWindow';
+import { OrchestratorRequestsButton, OrchestratorRequestsPanel } from './OrchestratorRequests';
 import { HarnessMark, IconEraser, IconMore, IconSearch, IconStop, IconX } from './Icons';
 import { IconButton, StatePill } from './ui';
 import { Select } from './Select';
@@ -160,6 +161,7 @@ export const OrchestratorTile = memo(function OrchestratorTile({ chatId: id }: {
           <RemoteButton chat={chat} reveal={() => { setRemoteHidden(false); setRemoteOpen(v => !v); }} />
           {/* the plans from the Orchestrator's head too (ADR 0301): they open where the user talks to it */}
           <PlansButton testid="orchestrator-plans" size={14} />
+          <OrchestratorRequestsButton />
           {busy && <IconButton label={t('dialogs.orchestrator.stopLabel')} shortcut={t('dialogs.orchestrator.stopShortcut')} tone="danger" onClick={() => void stop(chat.id)} testid="orchestrator-stop"><IconStop size={14} /></IconButton>}
           <IconButton label={t('chat.clearContext')} disabled={busy} onClick={() => void clearOrchestratorNow(chat.id)} testid="orchestrator-clear"><IconEraser size={14} /></IconButton>
           <IconButton ref={menuBtn} label={t('dialogs.orchestrator.menuLabel')} onClick={() => setMenu(m => !m)} aria-expanded={menu} aria-haspopup="menu" testid="orchestrator-menu"><IconMore /></IconButton>
@@ -188,6 +190,7 @@ export const OrchestratorTile = memo(function OrchestratorTile({ chatId: id }: {
           <span className="th-sub-text">{[!['Orchestrator', 'Orchestrator'].includes(chat.title.trim()) ? chat.title : '', modelWithEffort(chat), chatCost(chat)].filter(Boolean).join(' · ')}</span>
         </div>
       </header>
+      <OrchestratorRequestsPanel />
       {/* the Orchestrator's own sub-agents (its background Agent tools): visible here, it sits outside the strips */}
       <ChildStrips chatId={chat.id} />
       {/* "Mentre eri via" in one line while strips (or another page) take the Grindhouse's place (ADR 0102) */}

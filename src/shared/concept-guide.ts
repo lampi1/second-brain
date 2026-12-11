@@ -247,7 +247,7 @@ export const CONCEPTS: readonly ConceptCard[] = [
       tech(WHERE, 'MCP dell’app su 127.0.0.1 (tool app_*, agent_catalog, agent_metrics), ognuno con il suo endpoint e token.',
         'The app’s MCP on 127.0.0.1 (app_*, agent_catalog, agent_metrics tools), each with its own endpoint and token.'),
     ],
-    sources: ['src/main/agents/orchestrator-role.ts', 'src/main/agents/task-estimate.ts', 'src/main/chats/orchestrator-service.ts', 'src/main/agents/discovery.ts', 'src/main/appctl/tools.ts', 'src/main/agents/run-feedback.ts', 'src/shared/newchat.ts', 'src/main/chats/orchestrator-delivery.ts', 'src/main/chats/held-news.ts', 'src/renderer/lib/orchestrator-route.ts'],
+    sources: ['src/main/agents/orchestrator-role.ts', 'src/main/agents/task-estimate.ts', 'src/main/chats/orchestrator-service.ts', 'src/main/agents/discovery.ts', 'src/main/appctl/tools.ts', 'src/main/agents/run-feedback.ts', 'src/shared/newchat.ts', 'src/main/chats/orchestrator-delivery.ts', 'src/main/chats/held-news.ts', 'src/renderer/lib/orchestrator-route.ts', 'src/main/agents/request-tracker.ts', 'src/main/appctl/requests.ts', 'src/renderer/components/OrchestratorRequests.tsx'],
   },
   {
     id: 'runs',
@@ -1166,6 +1166,41 @@ export const CONCEPTS: readonly ConceptCard[] = [
       tech(WHERE, 'Code: OrchestratorWake (notizie dei lavori) e ChatMail (posta); lette da HeldNewsHub (IPC orchestrator:held).', 'Queues: OrchestratorWake (job news) and ChatMail (mail); read by HeldNewsHub (IPC orchestrator:held).'),
     ],
     sources: ['src/main/chats/held-news.ts', 'src/main/chats/orchestrator-delivery.ts', 'src/main/chats/orchestrator-wake.ts', 'src/main/chats/manager.ts', 'src/shared/sys.ts', 'src/renderer/components/HeldNews.tsx', 'src/main/chats/manager-delegation.ts'],
+  },
+  {
+    id: 'orchestrator-requests',
+    title: b('Le richieste all’Orchestrator', 'Orchestrator requests'),
+    summary: b('Un elenco unico e ordinato delle richieste che mandi all’Orchestrator, con stato, avvisi sui cambiamenti reali e salto in un clic.',
+      'One ordered list of the requests you send to the Orchestrator, with state, notices on real changes and 1-click jump.'),
+    points: [
+      // src/shared/requests.ts, src/main/agents/request-tracker.ts (ADR 0384)
+      b('Ogni messaggio nuovo all’Orchestrator che non è una semplice conferma o risposta diventa una richiesta tracciata; aggiunte brevi vicine si uniscono alla stessa richiesta.',
+        'Every new message to the Orchestrator that is not a plain acknowledgement or answer becomes a tracked request; short follow-ups nearby join the same request.'),
+      // src/main/agents/request-tracker.ts reconcile
+      b('Lo stato (richiesta, al lavoro, ti aspetta, finita, bloccata, vista) si aggiorna da solo da chat, turni, deleghe, rapporti e domande aperte, senza chiamare modelli.',
+        'The state (asked, working, needs you, finished, blocked, seen) updates automatically from chats, turns, delegations, reports and open questions, with zero model calls.'),
+      // src/renderer/components/OrchestratorRequests.tsx, src/shared/requests.ts sortRequests
+      b('Nella colonna dell’Orchestrator il pulsante «Richieste» le ordina così: chi aspetta te, poi finite o bloccate non ancora viste, poi al lavoro e richieste appena mandate; le «Viste» sono filtrabili.',
+        'In the Orchestrator column the "Requests" button orders them as: needs you first, then unseen finished or blocked ones, then working and newly asked; "Seen" ones stay searchable.'),
+      // src/main/agents/request-tracker.ts publishFeed, src/renderer/store/store.ts handleRequestNotice
+      b('Avvisi in app, notifiche Windows e contatore su icona e titolo partono solo quando una richiesta entra davvero in «ti aspetta», «finita» o «bloccata», rispettano il focus e non si ripetono al riavvio.',
+        'In-app notices, Windows notifications and taskbar/title count fire only on a real transition into needs you, finished or blocked, stay quiet when you focus another chat and never re-fire on restart.'),
+      // src/renderer/actions.ts openTrackedRequest, jumpNextNeedsYou; src/renderer/components/AgentStrips.tsx, FullTools.tsx
+      b('Un clic su una riga apre la chat che lavora o aspetta te e segna viste le finite; da qualunque chat o schermata intera torni all’elenco «Richieste» o salti alla prossima che ti aspetta.',
+        'One click on a row opens the working or asking thread and marks finished ones seen; from any chat or full-screen view you can jump back to Requests or to the next one waiting for you.'),
+      // src/main/appctl/requests.ts
+      b('L’Orchestrator legge esattamente lo stesso elenco tramite lo strumento dedicato alle richieste, così quello che dice e quello che vedi sullo schermo non divergono.',
+        'The Orchestrator reads the exact same list through its dedicated requests tool, so what it reports matches the screen.'),
+    ],
+    analogy: b('Come la lavagna degli ordini in cucina: ogni richiesta ha il suo biglietto che passa da «in preparazione» a «pronto» una sola volta, senza leggere due volte lo stesso scontrino.',
+      'Like an order board in a kitchen: each request has one ticket moving from cooking to ready once, never ringing twice for the same slip.'),
+    tech: [
+      tech(DATA, 'TrackedRequest (stati asked | working | needs_you | finished | blocked | seen); IPC orchestrator:requests, orchestrator:requestSeen; eventi orchestrator:requestsChanged, orchestrator:requestNotice.',
+        'TrackedRequest (states asked | working | needs_you | finished | blocked | seen); IPC orchestrator:requests, orchestrator:requestSeen; events orchestrator:requestsChanged, orchestrator:requestNotice.'),
+      tech(TOOLS, 'app_requests (includeSeen?, limit?) sull’endpoint dell’Orchestrator.', 'app_requests (includeSeen?, limit?) on the Orchestrator endpoint.'),
+      tech(FILES, 'userData/orchestrator-requests.json (stato visto/non visto e fino a 100 richieste).', 'userData/orchestrator-requests.json (seen/unseen flags and up to 100 requests).'),
+    ],
+    sources: ['src/shared/requests.ts', 'src/main/agents/request-tracker.ts', 'src/main/agents/request-tracker-store.ts', 'src/main/appctl/requests.ts', 'src/renderer/components/OrchestratorRequests.tsx', 'docs/adr/0384-tracked-orchestrator-requests.md'],
   },
   {
     id: 'context',
