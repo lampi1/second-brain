@@ -42,5 +42,10 @@ file. The demo registry (`brain/routing-demo.ts`) and the template repeated mode
 - The live cost of a model with no price row is still estimated at the table's `defaultModel` price (as `prices.mjs`
   does, flagged unpriced in the brain's cost report); the picker shows that its price is unknown.
 - Cursor and OpenCode refresh only when one of their chats opens; «Aggiorna elenco» does not ask them (no failure shown).
+- Amendment (#490, 2026-12-11): an ACP `session/new` lists bare ids without efforts, but its `thought_level` option
+  tells the efforts of the session's current model. That model's row carries them (`chats/acp.ts`
+  `withSessionEfforts`), and the ModelsSeenStore keeps efforts learned for an id when a later list says nothing about
+  them (an explicit list, `[]` included, wins). So each Cursor chat teaches its model's efforts, and the role card
+  offers those instead of all five levels. Not checked on a real Cursor CLI from this branch.
 - Not verified on real CLIs from this container: the Codex answer is the shape its chats already parse; the Claude
   Code shape was read from the bundled CLI (2026-11-10).

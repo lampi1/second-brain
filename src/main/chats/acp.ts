@@ -238,6 +238,19 @@ export function acpEffortObserved(params: readonly ModelParam[]): string | null 
   return /^[a-z][a-z0-9_-]{0,39}$/.test(v) ? v : null;
 }
 
+const APP_EFFORTS: readonly Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
+/** The engine's list with the efforts the session's current model takes (#490): the values of its thought_level
+ *  parameter that are app efforts, on that model's row only (the parameter describes the current model). So the role
+ *  card and agent_catalog offer what Cursor really takes (gemini-4-hydrogen: low … xhigh) instead of all five levels.
+ *  No thought_level, or none of its values an app effort: the list as it is (efforts unknown, not «none»). */
+export function withSessionEfforts<T extends { id: string }>(list: readonly T[], current: string | null | undefined, params: readonly ModelParam[]): (T & { efforts?: Effort[] })[] {
+  const values = params.find(p => p.category === 'thought_level')?.values.map(v => v.toLowerCase()) ?? [];
+  const efforts = APP_EFFORTS.filter(e => values.includes(e));
+  const bare = (current ?? '').replace(/\[.*\]$/, '');
+  if (!efforts.length || !bare) return [...list];
+  return list.map(x => x.id === bare ? { ...x, efforts: [...efforts] } : x);
+}
+
 /** The parameter ids a model id pins in brackets: "gpt-5.6-sol[reasoning=high,fast=false]" → reasoning, fast. */
 export function pinnedParams(model: string | null | undefined): Set<string> {
   const m = /\[(.*)\]$/.exec(model ?? '');
@@ -804,7 +817,7 @@ export class AcpSession implements HarnessSession {
     if (this.models) {
       this.params = modelParams(r.configOptions);
       if (this.models.current) this.variantChanged(this.models.current);
-      if (list.length) this.sink.models?.(list);
+      if (list.length) this.sink.models?.(withSessionEfforts(list, this.models.current, this.params));
     }
     const md = o(r.modes), modeCfg = cfg.find(c => c.category === 'mode' && s(c.id));
     if (!Object.keys(md).length && modeCfg) {

@@ -2,8 +2,8 @@
 // of when only Cursor reported, so the list it already holds stays). Two writers: a chat's own session (an ACP
 // session/new's availableModels, Codex's model/list, Claude Code's initialize) and the scheduled or on-demand refresh
 // of engines/model-lists.ts (ADR 0256), which asks each engine without opening a chat. The file is the cache: when a
-// live source fails the last list stays, and only an engine with no list at all falls back to the brain's
-// harness/models.json (engines/sessions.ts withApiModels). The Settings page and every model picker offer these (the
+// live source fails the last list stays; the brain's harness/models.json rows are added by engines/sessions.ts
+// withApiModels. Efforts a list learned for a model stay until a list says otherwise (#490). The Settings page and every model picker offer these (the
 // Orchestrator, 2026-10-11: "l'elenco vero dei modelli della CLI ... mai inventato"). Read by 'models:seen'.
 import fs from 'node:fs';
 import type { Effort, Harness, ModelsSeen, SeenModel } from '../../shared/contract';
@@ -47,11 +47,15 @@ export class ModelsSeenStore {
     return (this.cache = c);
   }
 
-  /** An engine's session listed its models: saved only when the list changed. */
+  /** An engine's session listed its models: saved only when the list changed. A row that says nothing about efforts
+   *  keeps the ones an earlier list learned for that id (#490: a Cursor session tells the efforts of its own model
+   *  only, so each chat adds its model's and the next one's list does not erase them); an explicit [] is kept as it is. */
   record(harness: Harness, list: Model[]): void {
-    const ids = cleanModels(list);
-    if (!ids.length || !ID.test(harness)) return;
     const was = this.get()[harness];
+    const learned = new Map((was?.ids ?? []).flatMap(m => m.efforts ? [[m.id, m.efforts] as const] : []));
+    // cleaned again so a merged row keeps the field order and the unchanged-list check below holds
+    const ids = cleanModels(cleanModels(list).map(m => m.efforts || !learned.has(m.id) ? m : { ...m, efforts: [...learned.get(m.id)!] }));
+    if (!ids.length || !ID.test(harness)) return;
     if (was && JSON.stringify(was.ids) === JSON.stringify(ids)) return;
     this.cache = { ...this.get(), [harness]: { ids, at: Date.now() } };
     try { fs.writeFileSync(this.file, JSON.stringify(this.cache)); } catch (e) {
