@@ -101,6 +101,28 @@ describe('typed text in the feed', () => {
     expect(maskTypedItem({ ...oc, summary: 'Tool: second-brain_navigate', input: { url: 'https://x' } } as ChatItem)).toMatchObject({ input: { url: 'https://x' } });
   });
 
+  it('masks Antigravity single-underscore mcp_second-brain_{type,fill_form,key} even with generic titles', () => {
+    const spaced = `${[...SECRET].join(' ')} Enter`;
+    for (const [name, input, leak] of [
+      ['mcp_second-brain_type', { ref: 'e1', text: SECRET }, SECRET],
+      ['mcp_second-brain_fill_form', { fields: [{ ref: 'e2', value: SECRET }] }, SECRET],
+      ['mcp_second-brain_key', { keys: spaced }, spaced],
+    ] as const) {
+      const item = maskTypedItem({ kind: 'tool', id: 't1', at: 1, name, summary: `Run tool ${leak}`, input, output: `ok ${leak}`, status: 'ok' }) as ToolItem;
+      expect(JSON.stringify(item), name).not.toContain(leak);
+      const req: Omit<PendingRequest, 'chatId'> = { id: 'r1', type: 'permission', tool: name, title: 'Run tool', detail: `val: ${leak}`, input, at: 1 };
+      expect(JSON.stringify(maskTypedRequest(req)), name).not.toContain(leak);
+      // unread {} input still masks output/detail
+      const unreadItem = maskTypedItem({ kind: 'tool', id: 't2', at: 1, name, summary: 'Run tool', input: {}, output: leak, status: 'ok' }) as ToolItem;
+      expect(unreadItem.output).toBe('•••');
+      const unreadReq = maskTypedRequest({ id: 'r2', type: 'permission', tool: name, title: 'Run tool', detail: leak, input: {}, at: 1 });
+      expect(unreadReq.detail).toBe('•••');
+    }
+    // look-alike server is untouched
+    const evil = tool('mcp_second-brain-evil_type', { text: SECRET }, 'Run tool');
+    expect(maskTypedItem(evil)).toBe(evil);
+  });
+
   it('masks typing calls in the history read back from the transcript', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-typed-'));
     const file = path.join(dir, 's.jsonl');

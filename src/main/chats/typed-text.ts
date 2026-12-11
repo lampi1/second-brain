@@ -13,9 +13,9 @@ type Obj = Record<string, unknown>;
 const MASK = '•••';
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {});
 
-/** The app's browser server under any engine's naming: mcp__second-brain__type (Claude, Codex), a plugin prefix, the
- *  demo's sb-browser, an optional browser_ tool prefix. */
-const TYPING_TOOL = /^mcp__[\w-]*?(?:second-brain|sb-browser)[\w-]*?__(?:browser_)?(type|fill_form|key)$/i;
+/** The app's browser server under any engine's naming: mcp__second-brain__type (Claude, Codex), a plugin prefix,
+ *  Antigravity's single-underscore mcp_second-brain_type, the demo's sb-browser, an optional browser_ tool prefix. */
+const TYPING_TOOL = /^(?:mcp__[\w-]*?(?:second-brain|sb-browser)[\w-]*?__|mcp_(?:second-brain|sb-browser)_)(?:browser_)?(type|fill_form|key)$/i;
 /** Cursor (ACP) names a tool by its kind and puts "<server>: <tool>" in the title; OpenCode writes "<server>_<tool>". */
 const TYPING_TITLE = /(?:^|[^\w-])(?:second-brain|sb-browser)(?:__|_|\W+)(?:browser_)?(type|fill_form|key)\b/i;
 /** A typing call's title or summary up to its tool's name: what comes after can be what it types. */

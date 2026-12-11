@@ -77,7 +77,7 @@ export function belowParent(role: AgentPolicy | null | undefined, parent: AgentP
  *  ACP kinds, Codex's command and file-change approvals, other MCP servers); null = not a class the policy names. */
 export function toolClassOf(tool: string): ToolClass | null {
   // the app's own servers already serve each chat only what its policy allows (browser/service.ts, appctl)
-  if (/^mcp__second-brain(?:-app)?__/.test(tool) || /^mcp_second-brain(?:-app)?_/.test(tool)) return null;
+  if (/^mcp__second-brain(?:-app)?__[A-Za-z0-9._:-]+$/.test(tool) || /^mcp_second-brain(?:-app)?_[A-Za-z0-9._:-]+$/.test(tool)) return null;
   if (/^mcp__/.test(tool) || /^mcp_/.test(tool)) return 'mcp';
   if (['Read', 'Grep', 'Glob', 'Search', 'LS'].includes(tool)) return 'read';
   if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Delete', 'Move', 'FileChange', 'ApplyPatch'].includes(tool)) return 'edit';

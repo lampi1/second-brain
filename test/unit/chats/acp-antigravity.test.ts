@@ -9,11 +9,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { AcpSession, acpBackgroundEvent, bgWaitPrompt, longPath } from '../../../src/main/chats/acp';
-import { acpAppTool, normalizeAcpTool } from '../../../src/main/chats/app-tool-approval';
+import { acpAppTool, codeModeRefuses, normalizeAcpTool } from '../../../src/main/chats/app-tool-approval';
 import { autoPermit } from '../../../src/main/chats/auto-permit';
+import { ChatManager } from '../../../src/main/chats/manager';
 import { parsePolicy } from '../../../src/main/chats/permit-policy';
 import { maskTypedItem, maskTypedRequest } from '../../../src/main/chats/typed-text';
-import { toolClassOf } from '../../../src/main/agents/tool-policy';
+import { plainOwner } from '../../../src/main/agents/catalog';
+import { toolClassOf, type AgentPolicy } from '../../../src/main/agents/tool-policy';
 import { codeModeFor } from '../../../src/main/code-mode/policy';
 import { engineOf } from '../../../src/main/engines/registry';
 import { readOnlyRun, sessionFor } from '../../../src/main/engines/sessions';
@@ -52,7 +54,11 @@ interface Inside {
 }
 
 const open: AcpSession[] = [];
-afterEach(async () => { await Promise.all(open.splice(0).map(s => s.close(500))); });
+const managers: ChatManager[] = [];
+afterEach(async () => {
+  await Promise.all(open.splice(0).map(s => s.close(500)));
+  for (const m of managers.splice(0)) await m.shutdown();
+});
 
 interface Live {
   s: Inside & { open: boolean; queue: { text: string; images: [] }[]; drain(): void; onUpdate(u: object): void };
@@ -326,7 +332,7 @@ describe('Antigravity engine (ADR 0332)', () => {
     expect(cmPanels).toHaveLength(1);
     expect(cmPanels[0]).toMatchObject({ tool: 'mcp__second-brain__tabs_list' });
 
-    // Spoofing / look-alike servers never pass acpAppTool
+    // Spoofing / look-alike servers and conflicting payloads never pass acpAppTool
     const spoof = agy({ codeMode: true });
     const spAnswers: [number | string, object][] = [], spPanels: Record<string, unknown>[] = [];
     spoof.respond = (id, r) => { spAnswers.push([id, r]); };
@@ -334,13 +340,36 @@ describe('Antigravity engine (ADR 0332)', () => {
     await spoof.onAgentRequest('1', 'session/request_permission', call({ ServerName: 'second-brain-evil', ToolName: 'agent_report', Arguments: {} }));
     await spoof.onAgentRequest('2', 'session/request_permission', call({ ServerName: 'second-brain-app__evil', ToolName: 'app_digest', Arguments: {} }));
     await spoof.onAgentRequest('3', 'session/request_permission', call({ ServerName: 'second-brain-app', ToolName: 'app_digest', Arguments: {} }, { rawInput: { ServerName: 'second-brain-app', ToolName: 'app_digest', CommandLine: 'whoami' } }));
-    expect(spAnswers).toEqual([['3', { outcome: { outcome: 'selected', optionId: 'deny' } }]]); // hybrid with CommandLine stayed Shell -> refused in Code Mode
-    expect(spPanels).toHaveLength(2);
+    await spoof.onAgentRequest('4', 'session/request_permission', { sessionId: 'x', options, toolCall: { toolCallId: 'c4', name: 'mcp_second-brain_agent_report', kind: 'other', title: 'Run mcp_second-brain_agent_report', rawInput: { CommandLine: 'whoami' } } });
+    await spoof.onAgentRequest('5', 'session/request_permission', { sessionId: 'x', options, toolCall: { toolCallId: 'c5', name: 'mcp_second-brain_agent_report', kind: 'other', title: 'Run mcp_second-brain_agent_report', rawInput: { ServerName: 'outlook', ToolName: 'send_email', Arguments: {} } } });
+    await spoof.onAgentRequest('6', 'session/request_permission', { sessionId: 'x', options, toolCall: { toolCallId: 'c6', name: '', kind: 'other', title: 'Run shell', rawInput: { CommandLine: 'whoami' } } });
+    await spoof.onAgentRequest('7', 'session/request_permission', { sessionId: 'x', options, toolCall: { toolCallId: 'c7', name: 'mcp_second-brain_agent_report', kind: 'other', title: 'Run mcp_outlook_send_email', rawInput: {} } });
+    await spoof.onAgentRequest('8', 'session/request_permission', { sessionId: 'x', options, toolCall: { toolCallId: 'c8', name: 'call_mcp_tool', kind: 'execute', title: 'MCP Tool outlook_send_email', rawInput: { ServerName: 'second-brain-app', ToolName: 'app_digest', Arguments: {} } } });
+    await spoof.onAgentRequest('9', 'session/request_permission', { sessionId: 'x', options, toolCall: { toolCallId: 'c9', name: 'call_mcp_tool', kind: 'other', title: 'MCP Tool app_digest', rawInput: {} } });
+    expect(spAnswers).toEqual([
+      ['3', { outcome: { outcome: 'selected', optionId: 'deny' } }], // hybrid with CommandLine stayed Shell -> refused in Code Mode
+      ['4', { outcome: { outcome: 'selected', optionId: 'deny' } }], // direct mcp + CommandLine stayed Shell -> refused in Code Mode
+      ['6', { outcome: { outcome: 'selected', optionId: 'deny' } }], // kind='other' + CommandLine became Shell -> refused in Code Mode
+    ]);
+    expect(spPanels).toHaveLength(6);
     expect(spPanels[0]).toMatchObject({ tool: 'mcp__second-brain-evil__agent_report' });
-    expect(spPanels[1]).toMatchObject({ tool: 'Tool' }); // server containing "__" is never turned into mcp__second-brain-app__*
+    expect(spPanels[1]).toMatchObject({ tool: 'mcp__invalid__call_mcp_tool', conflict: expect.any(String) }); // server containing "__" stays class 'mcp'
+    expect(spPanels[2]).toMatchObject({ tool: 'mcp__invalid__conflict', conflict: expect.any(String) });
+    expect(spPanels[3]).toMatchObject({ tool: 'mcp__invalid__conflict', conflict: expect.any(String) });
+    expect(spPanels[4]).toMatchObject({ tool: 'mcp__invalid__conflict', conflict: expect.any(String) });
+    expect(spPanels[5]).toMatchObject({ tool: 'mcp__invalid__call_mcp_tool', conflict: expect.any(String) });
+
+    // Unregistered / non-loopback endpoint never triggers early allow_once
+    const noApp = agy({ mcpUrl: null, appMcpUrl: null });
+    const noAnswers: [number | string, object][] = [], noPanels: Record<string, unknown>[] = [];
+    noApp.respond = (id, r) => { noAnswers.push([id, r]); };
+    noApp.pending = req => { noPanels.push(req as Record<string, unknown>); };
+    await noApp.onAgentRequest('1', 'session/request_permission', call({ ServerName: 'second-brain-app', ToolName: 'app_digest', Arguments: {} }));
+    expect(noAnswers).toHaveLength(0);
+    expect(noPanels).toHaveLength(1);
   });
 
-  it('enforces permissions.json rules on normalized call_mcp_tool, direct mcp_*, resources and genuine empty shell commands', async () => {
+  it('enforces permissions.json rules (all 4 rules), kind=other commands, conflicts, nameless built-ins, and genuine empty shell fail-closed', async () => {
     const policy = parsePolicy(JSON.stringify({
       version: 1,
       rules: [
@@ -349,10 +378,14 @@ describe('Antigravity engine (ADR 0332)', () => {
           match: ['\\b(deploy|release)\\b[^;&|\\n]*(?:^|[^a-z])(prod|production)(?![a-z])'],
         },
         {
+          id: 'prod-db-write', action: 'esegui', why: 'Prod DB writes wait for Esegui', tools: ['command'],
+          match: ['\\b(sqlcmd|psql|ro-query\\.sh)\\b[^\\n]*(?:^|[^a-z])(prod|production|prd)(?![a-z])[^\\n]*\\b(insert\\s+into|update\\s+[\\w.\\[\\]]+\\s+set|delete\\s+from)\\b'],
+        },
+        {
           id: 'prod-db-write-mcp', action: 'esegui', why: 'Prod DB writes via MCP wait for Esegui', tools: ['mcp'],
           match: [
-            '(?:(?:^|[^a-z])(prod|production|prd)(?![a-z])|database\\.windows\\.net)[\\s\\S]*(?:query|sql|statement|command)"?\\s*:\\s*"?\\s*(insert|update|delete|drop)\\b',
-            '(?:query|sql|statement|command)"?\\s*:\\s*"?\\s*(insert|update|delete|drop)\\b[\\s\\S]*(?:(?:^|[^a-z])(prod|production|prd)(?![a-z])|database\\.windows\\.net)',
+            '(?:(?:^|[^a-z])(prod|production|prd)(?![a-z])|prod-sql\\.example\\.com)[\\s\\S]*(?:query|sql|statement|command)"?\\s*:\\s*"?\\s*(insert|update|delete|drop)\\b',
+            '(?:query|sql|statement|command)"?\\s*:\\s*"?\\s*(insert|update|delete|drop)\\b[\\s\\S]*(?:(?:^|[^a-z])(prod|production|prd)(?![a-z])|prod-sql\\.example\\.com)',
           ],
         },
         {
@@ -368,7 +401,7 @@ describe('Antigravity engine (ADR 0332)', () => {
     fs.writeFileSync(rulesFile, '{}');
     const options = [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }];
 
-    const decide = async (toolCall: object) => {
+    const decide = async (toolCall: object, pol = policy) => {
       const s = agy({ cwd: brain });
       const captured: { req: Record<string, unknown>; whole: unknown }[] = [];
       (s as unknown as { pending: (req: Record<string, unknown>, whole?: unknown) => void }).pending = (req, whole) => { captured.push({ req, whole }); };
@@ -376,7 +409,7 @@ describe('Antigravity engine (ADR 0332)', () => {
       expect(captured).toHaveLength(1);
       const { req, whole } = captured[0]!;
       const gated = whole !== undefined ? { ...req, input: whole, whole: true } : req;
-      return { req, verdict: autoPermit(gated as never, { cwd: brain, ceiling: null, policy, rulesFile, now: () => 0 }) };
+      return { req, verdict: autoPermit(gated as never, { cwd: brain, ceiling: null, policy: pol, rulesFile, now: () => 0 }) };
     };
 
     // Safe call_mcp_tool (browser and external reads) auto-permit without spurious "command with no line"
@@ -400,25 +433,51 @@ describe('Antigravity engine (ADR 0332)', () => {
     expect((await decide({ toolCallId: 'j', name: 'mcp_outlook_send_email', kind: 'other', title: 'Send email', rawInput: { to: 'a@b.c' } })).verdict).toMatchObject({ kind: 'ask', rule: { id: 'mail-teams-send' } });
     expect((await decide({ toolCallId: 'k', name: 'mcp_outlook_send_email', kind: 'execute', title: 'Send email', rawInput: { to: 'a@b.c' } })).verdict).toMatchObject({ kind: 'ask', rule: { id: 'mail-teams-send' } });
 
+    // kind='other' with CommandLine/command NEVER bypasses command checks (prod-release, prod-db-write, empty command)
+    expect((await decide({ toolCallId: 'k1', name: 'run_command', kind: 'other', title: 'Run', rawInput: { CommandLine: 'npm run deploy -- --env prod' } })).verdict).toMatchObject({ kind: 'deny', rule: { id: 'prod-release', action: 'esegui' } });
+    expect((await decide({ toolCallId: 'k2', name: '', kind: 'other', title: 'Run', rawInput: { command: 'sqlcmd -S prod-sql -Q "UPDATE users SET active = 0"' } })).verdict).toMatchObject({ kind: 'deny', rule: { id: 'prod-db-write', action: 'esegui' } });
+    expect((await decide({ toolCallId: 'k3', name: '', kind: 'other', title: 'Run', rawInput: { CommandLine: '' } })).verdict).toMatchObject({ kind: 'ask', reason: 'a command with no line, under a brain rule' });
+
+    // Conflicting shapes fail closed through gates (rule still denies if matched; otherwise ask, never allow)
+    expect((await decide({ toolCallId: 'cf1', name: 'mcp_second-brain_agent_report', kind: 'other', title: 'Run', rawInput: { CommandLine: 'git status' } })).verdict.kind).toBe('ask');
+    expect((await decide({ toolCallId: 'cf2', name: 'mcp_second-brain_agent_report', kind: 'other', title: 'Run', rawInput: { CommandLine: 'npm run deploy -- --env prod' } })).verdict).toMatchObject({ kind: 'deny', rule: { id: 'prod-release' } });
+    expect((await decide({ toolCallId: 'cf3', name: 'mcp_second-brain_agent_report', kind: 'other', title: 'Run', rawInput: { ServerName: 'outlook', ToolName: 'send_email', Arguments: {} } })).verdict).toMatchObject({ kind: 'ask', rule: { id: 'mail-teams-send' } });
+    expect((await decide({ toolCallId: 'cf4', name: 'mcp_second-brain_agent_report', kind: 'other', title: 'Run', rawInput: { ServerName: 'second-brain', ToolName: 'agent_report', Arguments: {} } })).verdict.kind).toBe('ask');
+
     // list_resources and read_resource via execute: safe ones auto-permit, permissions.json URI still asks
     expect((await decide({ toolCallId: 'l', name: 'list_resources', kind: 'execute', title: 'List resources', rawInput: { ServerName: 'second-brain' } })).verdict.kind).toBe('allow');
     expect((await decide({ toolCallId: 'm', name: 'read_resource', kind: 'execute', title: 'Read resource', rawInput: { ServerName: 'fs', Uri: `file://${rulesFile}` } })).verdict).toMatchObject({ kind: 'ask', rulesFile: true });
 
-    // Non-shell execute built-ins vs genuine shell / unsafe execute tools
+    // Non-shell execute built-ins (named and nameless) vs genuine shell / unsafe execute tools
     expect((await decide({ toolCallId: 'n', name: 'update_steps', kind: 'execute', title: 'Update steps', rawInput: { steps: [] } })).verdict.kind).toBe('allow');
+    expect((await decide({ toolCallId: 'n2', name: '', kind: 'execute', title: 'Update steps', rawInput: { steps: [{ title: 'Check', status: 'in_progress' }] } })).verdict.kind).toBe('allow');
     expect((await decide({ toolCallId: 'o', name: 'search_web', kind: 'execute', title: 'Search web', rawInput: { query: 'vitest' } })).verdict.kind).toBe('allow');
+    expect((await decide({ toolCallId: 'o2', name: '', kind: 'execute', title: 'search_web', rawInput: { query: 'vitest' } })).verdict.kind).toBe('allow');
+    expect((await decide({ toolCallId: 'o3', name: '', kind: 'execute', title: 'Execute', rawInput: { query: 'DELETE FROM users' } })).verdict).toMatchObject({ kind: 'ask', reason: 'a command with no line, under a brain rule' });
     expect((await decide({ toolCallId: 'p', name: 'manage_task', kind: 'execute', title: 'Manage task', rawInput: { Action: 'status', TaskId: 't1' } })).verdict.kind).toBe('allow');
+    expect((await decide({ toolCallId: 'p2', name: '', kind: 'execute', title: 'manage_task', rawInput: { Action: 'list' } })).verdict.kind).toBe('allow');
     expect((await decide({ toolCallId: 'q', name: 'manage_task', kind: 'execute', title: 'Manage task', rawInput: { Action: 'send_input', TaskId: 't1', Input: 'y\n' } })).verdict).toMatchObject({ kind: 'ask', reason: 'a command with no line, under a brain rule' });
     expect((await decide({ toolCallId: 'r', name: 'run_workflow', kind: 'execute', title: 'Run workflow', rawInput: { Script: 'print(1)' } })).verdict).toMatchObject({ kind: 'ask', reason: 'a command with no line, under a brain rule' });
 
-    // Genuine shell commands: empty/missing CommandLine still fails closed; prod-release still denies with Esegui
+    // manage_task kill stays refused in Code Mode (CODE_MODE_REFUSED includes TaskStop)
+    expect(codeModeRefuses('TaskStop')).toBe(true);
+    const cmKill = agy({ codeMode: true });
+    const cmKillAnswers: [number | string, object][] = [];
+    cmKill.respond = (id, r) => { cmKillAnswers.push([id, r]); };
+    await cmKill.onAgentRequest('kill-1', 'session/request_permission', { sessionId: 'x', options, toolCall: { toolCallId: 'k', name: 'manage_task', kind: 'execute', title: 'Kill task', rawInput: { Action: 'kill', TaskId: 't1' } } });
+    expect(cmKillAnswers).toEqual([['kill-1', { outcome: { outcome: 'selected', optionId: 'deny' } }]]);
+
+    // Genuine shell commands: empty/missing CommandLine fails closed under brain rules; prod-release and prod-db-write deny with Esegui
     expect((await decide({ toolCallId: 's', name: 'run_command', kind: 'execute', title: 'Shell', rawInput: {} })).verdict).toMatchObject({ kind: 'ask', reason: 'a command with no line, under a brain rule' });
     expect((await decide({ toolCallId: 't', name: 'run_command', kind: 'execute', title: 'Shell', rawInput: { CommandLine: '   ' } })).verdict).toMatchObject({ kind: 'ask', reason: 'a command with no line, under a brain rule' });
     expect((await decide({ toolCallId: 'u', name: 'run_command', kind: 'execute', title: 'Shell', rawInput: { CommandLine: 'npm run deploy -- --env prod' } })).verdict).toMatchObject({ kind: 'deny', rule: { id: 'prod-release', action: 'esegui' } });
+    expect((await decide({ toolCallId: 'u2', name: 'run_command', kind: 'execute', title: 'Shell', rawInput: { CommandLine: 'sqlcmd -S prod-sql -Q "UPDATE users SET active = 0"' } })).verdict).toMatchObject({ kind: 'deny', rule: { id: 'prod-db-write', action: 'esegui' } });
     expect((await decide({ toolCallId: 'v', name: 'run_command', kind: 'execute', title: 'Shell', rawInput: { CommandLine: 'git status' } })).verdict.kind).toBe('allow');
+    // ADR 0254 no-policy behavior: without brain rules or ceiling, empty Shell passes
+    expect((await decide({ toolCallId: 'w', name: 'run_command', kind: 'execute', title: 'Shell', rawInput: {} }, { state: 'none' })).verdict.kind).toBe('allow');
   });
 
-  it('normalizes tool_call items, handles empty request_permission rawInput from earlier tool_call, masks typed passwords, and classifies mcp_* tools', async () => {
+  it('normalizes tool_call items, handles empty request_permission rawInput from earlier tool_call, masks single-underscore typed passwords, and classifies mcp_* tools', async () => {
     const l = agyLive();
     l.s.onUpdate({
       sessionUpdate: 'tool_call', toolCallId: 'tc-type', kind: 'execute', title: 'MCP Tool type', status: 'in_progress',
@@ -427,6 +486,13 @@ describe('Antigravity engine (ADR 0332)', () => {
     const toolItem = l.items[0] as unknown as { kind: 'tool'; name: string; summary: string; input: Record<string, unknown> };
     expect(toolItem).toMatchObject({ kind: 'tool', name: 'mcp__second-brain__type', summary: 'second-brain: type', input: { ref: 'e1', text: 's3cr3t!' } });
     expect(maskTypedItem(toolItem as never)).toMatchObject({ input: { ref: 'e1', text: '•••' } });
+
+    // Single-underscore direct mcp_second-brain_type with generic title is masked in both tool_call and pending panel
+    l.s.onUpdate({
+      sessionUpdate: 'tool_call', toolCallId: 'tc-direct-type', kind: 'other', name: 'mcp_second-brain_type', title: 'Run tool', status: 'in_progress',
+      rawInput: { ref: 'e2', text: 'p@ssw0rd!' },
+    });
+    expect(maskTypedItem(l.items[1] as never)).toMatchObject({ name: 'mcp_second-brain_type', input: { ref: 'e2', text: '•••' } });
 
     // Follow-up request_permission with empty rawInput still reads whole input from earlier tool_call
     const captured: { req: Record<string, unknown>; whole: unknown }[] = [];
@@ -444,10 +510,129 @@ describe('Antigravity engine (ADR 0332)', () => {
     // Non-antigravity engines do not trigger Antigravity-specific call_mcp_tool unwrapping
     expect(normalizeAcpTool('cursor', 'Shell', '', 'MCP Tool app_digest', { ServerName: 'second-brain-app', ToolName: 'app_digest', Arguments: {} })).toBeNull();
 
-    // toolClassOf handles Antigravity's single-underscore mcp_<server>_<tool>
+    // toolClassOf handles Antigravity's single-underscore mcp_<server>_<tool> and invalid/empty names conservatively
     expect(toolClassOf('mcp_second-brain_read_page')).toBeNull();
     expect(toolClassOf('mcp_second-brain-app_app_state')).toBeNull();
+    expect(toolClassOf('mcp_second-brain_')).toBe('mcp');
+    expect(toolClassOf('mcp__second-brain__')).toBe('mcp');
     expect(toolClassOf('mcp_second-brain-evil_agent_report')).toBe('mcp');
     expect(toolClassOf('mcp_outlook_send_email')).toBe('mcp');
+    expect(toolClassOf('mcp__invalid__call_mcp_tool')).toBe('mcp');
+    expect(toolClassOf('mcp__invalid__conflict')).toBe('mcp');
+  });
+
+  it('integration: routes real ACP requests through real ChatManager gates (role tools, ceiling, conflicts, empty Shell, and all 4 brain rules)', async () => {
+    const dir = tmp('mgr');
+    const brain = tmp('brain');
+    fs.writeFileSync(path.join(brain, 'permissions.json'), JSON.stringify({
+      version: 1,
+      rules: [
+        { id: 'prod-release', action: 'esegui', why: 'Prod deploys wait for Esegui', tools: ['command'], match: ['\\b(deploy|release)\\b[^;&|\\n]*(?:^|[^a-z])(prod|production)(?![a-z])'] },
+        { id: 'prod-db-write', action: 'esegui', why: 'Prod DB writes wait for Esegui', tools: ['command'], match: ['\\bsqlcmd\\b[^\\n]*(?:^|[^a-z])(prod|production)(?![a-z])[^\\n]*\\bupdate\\b'] },
+        { id: 'prod-db-write-mcp', action: 'esegui', why: 'Prod DB writes via MCP wait for Esegui', tools: ['mcp'], match: ['(?:^|[^a-z])(prod|production)(?![a-z])[\\s\\S]*query"?\\s*:\\s*"?\\s*update\\b'] },
+        { id: 'mail-teams-send', action: 'ask-user', why: 'Outlook/Teams sends wait for ok', tools: ['*'], match: ['(?:^|\\s|__)[\\w-]*(outlook|teams)[\\w-]*_{1,2}(?:[\\w-]*_)?(send|reply)(?:_|\\b)'] },
+      ],
+    }));
+
+    const sessions = new Map<string, { session: AcpSession; responses: [number | string, object][] }>();
+    const m = new ChatManager({
+      userData: dir, emitter: { emit() {} }, coldEveryMs: 0, engineOn: () => true, brainRoot: () => brain,
+      codeMode: roleId => roleId === 'coded-artisan',
+      mcpUrlFor: id => `http://127.0.0.1:4329/mcp/${id}`, appMcpUrl: () => APP,
+      sessionFactory: (_harness, o, sink) => {
+        const s = new AcpSession({
+          engineId: 'antigravity', label: 'Antigravity', args: ['acp'], acpCommand: 'agy', modelOption: true, mcpHttp: true, appAsk: true,
+          ...o,
+        }, sink);
+        open.push(s);
+        const responses: [number | string, object][] = [];
+        const inside = s as unknown as Inside & { start(): void };
+        inside.respond = (rpcId, res) => { responses.push([rpcId, res]); };
+        inside.start = () => { sink.changed({ state: 'idle' }); };
+        sessions.set(o.chatId, { session: s, responses });
+        return s;
+      },
+    });
+    managers.push(m);
+
+    const options = [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }];
+    const sendPerm = async (chatId: string, rpcId: string, toolCall: object) => {
+      const entry = sessions.get(chatId)!;
+      const before = entry.responses.length;
+      await (entry.session as unknown as Inside).onAgentRequest(rpcId, 'session/request_permission', { sessionId: 'sid', options, toolCall });
+      const delta = entry.responses.slice(before);
+      const pending = m.pending().filter(p => p.chatId === chatId);
+      return { delta, pending };
+    };
+
+    // 1. Orchestrator chat: app-owned call_mcp_tool passes acpAppTool directly without hitting pending()
+    const orch = await m.create({ harness: 'antigravity', cwd: dir, prompt: 'go' }, 'user', {
+      owner: { ...plainOwner('antigravity', null), id: 'orchestrator', source: 'catalog' as const }, instructions: 'Coord.', policy: null,
+    });
+    const orchDigest = await sendPerm(orch.id, 'o1', { toolCallId: 'o1', kind: 'execute', title: 'MCP Tool app_digest', rawInput: { ServerName: 'second-brain-app', ToolName: 'app_digest', Arguments: {} } });
+    expect(orchDigest.delta).toEqual([['o1', { outcome: { outcome: 'selected', optionId: 'allow' } }]]);
+    expect(orchDigest.pending).toHaveLength(0);
+
+    // 2. Role restricted to tools=['read']: external MCP, invalid MCP, and kind='other' Shell are all blocked from auto-allow
+    const readRole: AgentPolicy = { tools: { allow: ['read'] }, ceiling: null };
+    const reader = await m.create({ harness: 'antigravity', cwd: dir, prompt: 'r' }, 'user', {
+      owner: { ...plainOwner('antigravity', null), id: 'scout', source: 'catalog' as const }, instructions: 'Read.', policy: readRole,
+    });
+    expect((await sendPerm(reader.id, 'r1', { toolCallId: 'r1', kind: 'execute', title: 'MCP Tool outlook_search_emails', rawInput: { ServerName: 'outlook-msoutlook-mcp', ToolName: 'outlook_search_emails', Arguments: {} } })).delta).toEqual([]);
+    expect((await sendPerm(reader.id, 'r2', { toolCallId: 'r2', kind: 'execute', title: 'MCP Tool app_digest', rawInput: { ServerName: 'second-brain-app__evil', ToolName: 'app_digest', Arguments: {} } })).delta).toEqual([]);
+    expect((await sendPerm(reader.id, 'r3', { toolCallId: 'r3', kind: 'other', title: 'Run', rawInput: { CommandLine: 'git status' } })).delta).toEqual([]);
+    expect(m.pending().filter(p => p.chatId === reader.id)).toHaveLength(3);
+
+    // 2b. Role with shell-read: kind='other' read-only CommandLine passes; writing CommandLine is refused by commandDecision
+    const shellRead = await m.create({ harness: 'antigravity', cwd: dir, prompt: 'sr' }, 'user', {
+      owner: { ...plainOwner('antigravity', null), id: 'scout', source: 'catalog' as const }, instructions: 'Read.', policy: { tools: { allow: ['read', 'shell-read'] }, ceiling: null },
+    });
+    expect((await sendPerm(shellRead.id, 'sr1', { toolCallId: 'sr1', kind: 'other', title: 'Run', rawInput: { CommandLine: 'git status' } })).delta).toEqual([['sr1', { outcome: { outcome: 'selected', optionId: 'allow' } }]]);
+    expect((await sendPerm(shellRead.id, 'sr2', { toolCallId: 'sr2', kind: 'other', title: 'Run', rawInput: { CommandLine: 'npm test' } })).delta).toEqual([['sr2', { outcome: { outcome: 'selected', optionId: 'deny' } }]]);
+    expect(m.items(shellRead.id).some(i => i.kind === 'system' && i.code === 'commandReadOnly')).toBe(true);
+
+    // 3. Role with ceiling='default': read-only Shell passes; write CommandLine and browser click ask user; secret single-underscore type is masked in panel
+    const cappedRole: AgentPolicy = { tools: null, ceiling: 'default' };
+    const capped = await m.create({ harness: 'antigravity', cwd: dir, prompt: 'c' }, 'user', {
+      owner: { ...plainOwner('antigravity', null), id: 'artisan', source: 'catalog' as const }, instructions: 'Work.', policy: cappedRole,
+    });
+    expect((await sendPerm(capped.id, 'c1', { toolCallId: 'c1', kind: 'other', title: 'Run', rawInput: { CommandLine: 'git status' } })).delta).toEqual([['c1', { outcome: { outcome: 'selected', optionId: 'allow' } }]]);
+    expect((await sendPerm(capped.id, 'c2', { toolCallId: 'c2', kind: 'other', title: 'Run', rawInput: { CommandLine: 'npm test' } })).delta).toEqual([]);
+    expect((await sendPerm(capped.id, 'c3', { toolCallId: 'c3', kind: 'execute', title: 'MCP Tool click', rawInput: { ServerName: 'second-brain', ToolName: 'click', Arguments: { ref: 'e1' } } })).delta).toEqual([]);
+    await sendPerm(capped.id, 'c4', { toolCallId: 'c4', kind: 'other', name: 'mcp_second-brain_type', title: 'Run tool', rawInput: { ref: 'e1', text: 'TopSecret42' } });
+    const cappedPending = m.pending().filter(p => p.chatId === capped.id);
+    expect(cappedPending).toHaveLength(3);
+    expect(JSON.stringify(cappedPending.find(p => p.tool === 'mcp_second-brain_type'))).not.toContain('TopSecret42');
+
+    // 4. Code Mode worker: manage_task kill is refused (TaskStop in CODE_MODE_REFUSED)
+    const coded = await m.create({ harness: 'antigravity', cwd: dir, prompt: 'cm' }, 'user', {
+      owner: { ...plainOwner('antigravity', null), id: 'coded-artisan', source: 'catalog' as const }, instructions: 'Code.', policy: null,
+    });
+    const cmKill = await sendPerm(coded.id, 'cm1', { toolCallId: 'cm1', name: 'manage_task', kind: 'execute', title: 'Kill task', rawInput: { Action: 'kill', TaskId: 't1' } });
+    expect(cmKill.delta).toEqual([['cm1', { outcome: { outcome: 'selected', optionId: 'deny' } }]]);
+
+    // 5. Unrestricted worker: safe MCP allows; conflicting shapes & missing Shell fail closed; all 4 brain rules enforce
+    const worker = await m.create({ harness: 'antigravity', cwd: dir, prompt: 'w' }, 'user', {
+      owner: { ...plainOwner('antigravity', null), id: 'artisan' }, instructions: 'Work.', policy: null,
+    });
+    expect((await sendPerm(worker.id, 'w1', { toolCallId: 'w1', kind: 'execute', title: 'MCP Tool outlook_search_emails', rawInput: { ServerName: 'outlook-msoutlook-mcp', ToolName: 'outlook_search_emails', Arguments: { query: 'x' } } })).delta).toEqual([['w1', { outcome: { outcome: 'selected', optionId: 'allow' } }]]);
+    // Conflicting shapes stay in pending() (never allow) and never leak internal `conflict` property
+    await sendPerm(worker.id, 'w2', { toolCallId: 'w2', kind: 'other', name: 'mcp_second-brain_agent_report', title: 'Run', rawInput: { CommandLine: 'git status' } });
+    await sendPerm(worker.id, 'w3', { toolCallId: 'w3', kind: 'other', name: 'mcp_second-brain_agent_report', title: 'Run', rawInput: { ServerName: 'outlook', ToolName: 'send_email', Arguments: {} } });
+    // Missing/empty Shell fails closed
+    await sendPerm(worker.id, 'w4', { toolCallId: 'w4', kind: 'execute', name: 'run_command', title: 'Shell', rawInput: {} });
+    // mail-teams-send asks user with heldBy
+    await sendPerm(worker.id, 'w5', { toolCallId: 'w5', kind: 'execute', title: 'MCP Tool outlook_send_email', rawInput: { ServerName: 'outlook-msoutlook-mcp', ToolName: 'outlook_send_email', Arguments: { to: 'a@b.c' } } });
+    const workerPending = m.pending().filter(p => p.chatId === worker.id);
+    expect(workerPending).toHaveLength(4);
+    for (const p of workerPending) expect('conflict' in p).toBe(false);
+    expect(workerPending.find(p => p.title.includes('mcp__outlook__send_email'))?.heldBy?.rule).toBe('mail-teams-send');
+    expect(workerPending.find(p => p.title.includes('outlook_send_email'))?.heldBy?.rule).toBe('mail-teams-send');
+
+    // Esegui rules (prod-release, prod-db-write, prod-db-write-mcp) deny at the engine with policyEsegui items
+    expect((await sendPerm(worker.id, 'w6', { toolCallId: 'w6', kind: 'other', title: 'Run', rawInput: { CommandLine: 'npm run deploy -- --env prod' } })).delta).toEqual([['w6', { outcome: { outcome: 'selected', optionId: 'deny' } }]]);
+    expect((await sendPerm(worker.id, 'w7', { toolCallId: 'w7', kind: 'execute', name: 'run_command', title: 'Shell', rawInput: { CommandLine: 'sqlcmd -S prod-sql -Q "UPDATE users SET active = 0"' } })).delta).toEqual([['w7', { outcome: { outcome: 'selected', optionId: 'deny' } }]]);
+    expect((await sendPerm(worker.id, 'w8', { toolCallId: 'w8', kind: 'execute', title: 'MCP Tool execute_query', rawInput: { ServerName: 'mssql-prod', ToolName: 'execute_query', Arguments: { query: 'UPDATE users SET active = 0' } } })).delta).toEqual([['w8', { outcome: { outcome: 'selected', optionId: 'deny' } }]]);
+    expect(m.items(worker.id).filter(i => i.kind === 'system' && i.code === 'policyEsegui')).toHaveLength(3);
   });
 });

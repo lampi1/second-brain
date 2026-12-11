@@ -90,11 +90,16 @@ uses for OpenCode and the catalog engines (`src/main/chats/acp.ts`). It differs 
   refused it as a native `Shell`, and `autoPermit` failed closed on every call with `"a command with no line, under a
   brain rule"`. `normalizeAcpTool` (`src/main/chats/app-tool-approval.ts`) now normalizes Antigravity's `call_mcp_tool`,
   `list_resources` and `read_resource` (and direct `mcp_*` calls) to `mcp__<ServerName>__<ToolName>` with unwrapped
-  `Arguments` (only when no `CommandLine`/`command` is present and `ServerName` is safe and free of `__`), plus
-  non-shell `execute` built-ins (`update_steps` → `TodoWrite`, `search_web` → `WebSearch`, read/kill `manage_task` →
-  `TaskOutput`/`TaskStop`, leaving `send_input` and genuine empty shell commands fail-closed). App-owned tools pass
-  `acpAppTool` under its `uiOnly` and `codeMode` bounds; browser and external MCP tools flow through `autoPermit` and
-  `permissions.json` (`prod-db-write-mcp`, `mail-teams-send`, `namesRules`) and `maskTypedRequest`/`maskTypedItem`.
+  `Arguments` (only when no `CommandLine`/`command` or conflicting direct/title metadata is present and `ServerName` is
+  safe and free of `__`), plus non-shell `execute` built-ins (`update_steps` → `TodoWrite`, `search_web` → `WebSearch`,
+  read/kill `manage_task` → `TaskOutput`/`TaskStop`, with `TaskStop` kept in `CODE_MODE_REFUSED` and `send_input` /
+  genuine empty shell commands kept fail-closed). Conflicting or invalid MCP payloads route to `mcp__invalid__*` or
+  `Shell` with `conflict` so `acpAppTool` never triggers early and `autoPermit` fails closed while preserving
+  `toolClassOf` = `'mcp'` / `'shell'`. `kind: "other"` carrying `CommandLine`/`command` also normalizes to `Shell` so
+  command gates cannot be bypassed. App-owned tools pass `acpAppTool` under its `uiOnly` and `codeMode` bounds;
+  browser and external MCP tools flow through `autoPermit` and `permissions.json` (`prod-release`, `prod-db-write`,
+  `prod-db-write-mcp`, `mail-teams-send`, `namesRules`) and `maskTypedRequest`/`maskTypedItem` (including
+  single-underscore `mcp_second-brain_*` typing calls).
 - An ACP engine's models are known only after its first `session/new`: a chat created with a model before that is
   refused, as for the other catalog engines. Amended 2026-11-22 (owner: «fix it directly»): that left Antigravity with
   no first chat, because the Orchestrator can open one only with a listed model. Antigravity's list now comes from

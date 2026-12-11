@@ -1479,7 +1479,7 @@ export class AcpSession implements HarnessSession {
       const rawName = stripAnsi(s(tc.name)).trim();
       const rawTitle = stripAnsi(s(tc.title)).trim();
       const wholeRaw = acpWhole(tc, this.wholeInputs.get(s(tc.toolCallId)));
-      const effectiveRaw = o(tc.rawInput && Object.keys(o(tc.rawInput)).length ? tc.rawInput : wholeRaw ?? known?.input ?? tc.rawInput ?? tc);
+      const effectiveRaw = o(tc.rawInput && Object.keys(o(tc.rawInput)).length ? tc.rawInput : wholeRaw ?? known?.input ?? tc.rawInput ?? {});
       const norm = normalizeAcpTool(this.engine, baseKind, rawName, rawTitle, effectiveRaw);
       const kindName = norm ? norm.tool : baseKind;
       // the app's own tools (agent_*, its MCP) on its own loopback endpoints are already granted to the chat, as Claude's
@@ -1488,7 +1488,7 @@ export class AcpSession implements HarnessSession {
       // wraps lazy MCP calls in call_mcp_tool ({ ServerName, ToolName, Arguments }, often with kind "execute")
       const tool = norm ? norm.appTool : (rawName || rawTitle);
       const once = options.find(x => x.kind === 'allow_once');
-      if ((norm?.isMcp || kindName === 'Tool') && tool && once && acpAppTool(tool, this.opts.mcpUrl, this.opts.appMcpUrl, !!this.opts.readOnly, !!this.opts.codeMode)) {
+      if (!norm?.conflict && (norm?.isMcp || kindName === 'Tool') && tool && once && acpAppTool(tool, this.opts.mcpUrl, this.opts.appMcpUrl, !!this.opts.readOnly, !!this.opts.codeMode)) {
         log.info('chats', 'acp app tool allowed', { chat: this.opts.chatId, data: { engine: this.engine, tool } });
         return this.respond(id, { outcome: { outcome: 'selected', optionId: once.optionId } });
       }
@@ -1500,7 +1500,7 @@ export class AcpSession implements HarnessSession {
       }
       const asInput = norm?.unwrapInput
         ? (v: unknown): Obj => norm.unwrapInput!(o(v))
-        : this.engine === 'antigravity' && kindName === 'Shell' ? antigravityShellInput : o;
+        : norm?.useShellInput || (this.engine === 'antigravity' && kindName === 'Shell') ? antigravityShellInput : o;
       const view = permissionView(norm?.title ? { ...tc, title: norm.title } : tc, known, kindName, asInput);
       this.asks.set(rid, { rpcId: id, method, options });
       this.pending({
@@ -1510,9 +1510,10 @@ export class AcpSession implements HarnessSession {
         // the permission's locations from the path/role gates. Keep all locations even with raw input.
         // an empty rawInput (OpenCode's shape) falls back to the earlier tool call's input: the rules must read the arguments
         input: trimInput({ ...asInput(effectiveRaw), ...(tc.locations !== undefined ? { locations: tc.locations } : {}) }), at, noAlways: true,
+        ...(norm?.conflict ? { conflict: norm.conflict } : {}),
         // the whole input beside the copy shortened for the screen: the request's own, or the earlier tool call's kept
         // whole (OpenCode's request comes with an empty rawInput). The app's own answer reads what will run (ADR 0294)
-      }, wholeRaw && { ...asInput(wholeRaw), ...(tc.locations !== undefined ? { locations: tc.locations } : {}) });
+      } as Omit<PendingRequest, 'chatId'>, wholeRaw && { ...asInput(wholeRaw), ...(tc.locations !== undefined ? { locations: tc.locations } : {}) });
       return;
     }
     if (method === 'cursor/ask_question') {

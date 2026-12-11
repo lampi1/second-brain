@@ -22,7 +22,7 @@ import { policyCovers, policyRead, type BrainPolicy, type PolicyRead, type Polic
 /** title: the engine's one line; an ACP engine names an MCP tool only there (its tool is «Tool») */
 /** whole: the input is as the engine sent it (Claude, ADR 0290), not a copy an engine or the app shortened: the signs
  *  of a cut (a string ending «… (+N)», a list of 200) are then plain content */
-export interface PermitRequest { type: string; tool: string; input?: unknown; title?: string; whole?: boolean }
+export interface PermitRequest { type: string; tool: string; input?: unknown; title?: string; whole?: boolean; /** conflicting or unverifiable engine metadata: fail closed to the user */ conflict?: string }
 export interface PermitContext {
   /** the chat's folder: relative paths are read from here */
   cwd: string;
@@ -255,6 +255,8 @@ export function autoPermit(req: PermitRequest, ctx: PermitContext): PermitVerdic
   // no rule in what they read, but they did not read it all (longer than their limit, or too slow to read): what they
   // did not see may be what they hold. Only for a tool some rule could hold
   if (unread && covered) return slow ? { kind: 'ask', reason: 'a request the brain rules could not read in time', slow: true } : ask('a request the brain rules could not read whole');
+  // conflicting or unverifiable tool metadata never auto-allows, even if read-only or with no matching brain rule
+  if (req.conflict) return ask(req.conflict);
   // looking never asks, whatever the role's limit (ADR 0278: the quick-answer role, limited to «Solo piano», asked the
   // user for Read, Glob and Grep)
   const reads = command ? readOnlyCommand(raw, ctx.readScripts, shellOfTool(req.tool)) : READ_TOOLS.has(req.tool);

@@ -229,9 +229,12 @@ export abstract class ManagerSink extends ManagerLadder {
         const toUser = (): void => {
           if (!live()) return;
           // what the gates marked on the request (no «always», the rule that holds it) stays; its input is the short one again
-          let q = whole !== undefined ? { ...gated, input: shown } : gated;
+          const restored = whole !== undefined ? { ...gated, input: shown } : gated;
+          const clean = 'conflict' in restored
+            ? (({ conflict: _c, ...rest }) => rest)(restored as Omit<PendingRequest, 'chatId'> & { conflict?: unknown })
+            : restored;
           // decided on the real input above; parked for night mode, shown and kept masked from here (ADR 0237)
-          q = maskTypedRequest(q);
+          const q = maskTypedRequest(clean);
           if (this.heldAsRepeat(r, q) || this.heldAsTwin(r, q)) return;
           this.exposeRequest(r, q);
         };

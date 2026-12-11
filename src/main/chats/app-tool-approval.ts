@@ -65,19 +65,24 @@ export function acpAppTool(name: string, mcpUrl?: string | null, appMcpUrl?: str
  *  Codex) does its work through run_code instead (ADR 0331, per role since 2026-11-23): the app refuses their permission
  *  requests. Only what the engine asks for reaches the app, so a native call the engine runs without asking (Cursor's
  *  reads in its own workspace) still runs: the level shown on the role card is «parziale» there. */
-export const CODE_MODE_REFUSED = ['Shell', 'Read', 'Edit', 'Delete', 'Move', 'Search'] as const;
+export const CODE_MODE_REFUSED = ['Shell', 'Read', 'Edit', 'Delete', 'Move', 'Search', 'TaskStop'] as const;
 export function codeModeRefuses(kindName: string): boolean { return (CODE_MODE_REFUSED as readonly string[]).includes(kindName); }
 
 const SAFE_MCP_SERVER = /^[A-Za-z0-9._-]+$/;
 const SAFE_MCP_TOOL = /^[A-Za-z0-9._:-]+$/;
+const APP_MCP_SERVERS = new Set(['second-brain', 'second-brain-app']);
 
 export interface NormalizedAcpTool {
-  /** Normalized PendingRequest.tool / ToolItem.name (e.g. mcp__<server>__<tool>, Tool, TodoWrite, WebSearch, TaskOutput) */
+  /** Normalized PendingRequest.tool / ToolItem.name (e.g. mcp__<server>__<tool>, mcp__invalid__*, Shell, TodoWrite, WebSearch, TaskOutput, TaskStop) */
   tool: string;
   /** Tool name eligible for acpAppTool; empty string when the request must never bypass the permission gates */
   appTool: string;
   /** True for MCP calls (never refused as native tools in Code Mode) */
   isMcp: boolean;
+  /** True when Shell CommandLine/Cwd normalization should run on rawInput */
+  useShellInput?: boolean;
+  /** Non-empty when conflicting or unverifiable fields were seen: gates must fail closed (never auto-allow) */
+  conflict?: string;
   /** Optional display title when the engine's title omits the MCP server name */
   title?: string;
   /** Unwraps call_mcp_tool's { ServerName, ToolName, Arguments } payload into the inner arguments (idempotent) */
@@ -93,10 +98,34 @@ const unwrapCallMcpInput = (raw: Record<string, unknown>): Record<string, unknow
   return { ...loc };
 };
 
+function directMcpParts(name: string): { server: string; tool: string } | null {
+  if (name.startsWith('mcp__')) {
+    const rest = name.slice(5);
+    const sep = rest.indexOf('__');
+    if (sep <= 0) return null;
+    const server = rest.slice(0, sep), tool = rest.slice(sep + 2);
+    return server && tool ? { server, tool } : null;
+  }
+  if (name.startsWith('mcp_')) {
+    const rest = name.slice(4);
+    for (const s of ['second-brain-app', 'second-brain']) {
+      if (rest.startsWith(`${s}_`)) {
+        const tool = rest.slice(s.length + 1);
+        return tool ? { server: s, tool } : null;
+      }
+    }
+    const sep = rest.indexOf('_');
+    if (sep <= 0) return null;
+    const server = rest.slice(0, sep), tool = rest.slice(sep + 1);
+    return server && tool ? { server, tool } : null;
+  }
+  return null;
+}
+
 /** Normalizes ACP tool calls whose wire kind misclassifies non-shell tools as Shell (Antigravity agy 1.5.29 sends
  *  kind "execute" for lazy call_mcp_tool, list_resources and read_resource calls, ADR 0332) or carries a direct
- *  mcp_<server>_<tool> name apart from the display title. Any call carrying CommandLine or command stays untouched so
- *  real shell commands (including empty ones) keep fail-closed command gating. */
+ *  mcp_<server>_<tool> name apart from the display title, and fails closed on conflicting/ambiguous payloads or
+ *  kind="other" requests carrying shell command fields. */
 export function normalizeAcpTool(
   engine: string,
   kindName: string,
@@ -104,37 +133,127 @@ export function normalizeAcpTool(
   title: string,
   rawInput: Record<string, unknown>,
 ): NormalizedAcpTool | null {
-  if (kindName === 'Shell' && (rawInput.CommandLine !== undefined || rawInput.command !== undefined)) return null;
-  if ((kindName === 'Shell' || kindName === 'Tool') && (name.startsWith('mcp__') || name.startsWith('mcp_'))) {
-    return { tool: name, appTool: name, isMcp: true };
+  const hasCommandLine = rawInput.CommandLine !== undefined;
+  const hasCommand = rawInput.command !== undefined;
+  const hasCmd = hasCommandLine || hasCommand;
+  const hasMcpWrapper = rawInput.ServerName !== undefined || rawInput.ToolName !== undefined;
+  const isMcpPrefix = name.startsWith('mcp__') || name.startsWith('mcp_');
+  const direct = isMcpPrefix ? directMcpParts(name) : null;
+  const isMcpWrapperName = name === 'call_mcp_tool' || name === 'list_resources' || name === 'read_resource';
+
+  if (hasCmd) {
+    if (isMcpPrefix || hasMcpWrapper || isMcpWrapperName) {
+      // External MCP tools on Cursor/OpenCode may legitimately carry an argument named `command` (e.g. SQL `command`);
+      // app-owned tools, CommandLine, Shell kind, or wrapper fields alongside command fields are conflicts.
+      if (!hasCommandLine && !hasMcpWrapper && !isMcpWrapperName && kindName === 'Tool' && direct && !APP_MCP_SERVERS.has(direct.server)) {
+        return { tool: name, appTool: '', isMcp: true };
+      }
+      return {
+        tool: 'Shell', appTool: '', isMcp: false, useShellInput: true,
+        conflict: 'conflicting MCP and command fields',
+        ...(name || title ? { title: [name, title].filter(Boolean).join(': ') } : {}),
+      };
+    }
+    if (kindName !== 'Shell') {
+      return { tool: 'Shell', appTool: '', isMcp: false, useShellInput: true };
+    }
+    return null;
   }
+
+  if (isMcpPrefix) {
+    if (!direct) {
+      return { tool: 'mcp__invalid__malformed', appTool: '', isMcp: true, conflict: 'malformed MCP tool name', ...(title ? { title } : {}) };
+    }
+    if (hasMcpWrapper) {
+      const s = typeof rawInput.ServerName === 'string' ? rawInput.ServerName.trim() : '';
+      const t = typeof rawInput.ToolName === 'string' ? rawInput.ToolName.trim() : '';
+      const wrapped = s && t && SAFE_MCP_SERVER.test(s) && !s.includes('__') && SAFE_MCP_TOOL.test(t) ? `mcp__${s}__${t}` : '';
+      return {
+        tool: 'mcp__invalid__conflict', appTool: '', isMcp: true,
+        title: [name, wrapped].filter(Boolean).join(' vs ') || title || name,
+        conflict: 'conflicting direct MCP name and wrapper fields',
+      };
+    }
+    const titleMcp = /\b(mcp__?[A-Za-z0-9._:-]+)\b/.exec(title)?.[1];
+    if (titleMcp && titleMcp !== name) {
+      return {
+        tool: 'mcp__invalid__conflict', appTool: '', isMcp: true,
+        title: `${name} vs ${titleMcp}`,
+        conflict: 'conflicting MCP name and title',
+      };
+    }
+    if (kindName === 'Shell' || kindName === 'Tool') {
+      return { tool: name, appTool: name, isMcp: true };
+    }
+    return null;
+  }
+
   if (engine !== 'antigravity') return null;
-  if (kindName === 'Shell' || kindName === 'Tool') {
+
+  const isMcpOrMetaKind = kindName === 'Shell' || kindName === 'Tool' || kindName.startsWith('mcp__') || kindName.startsWith('mcp_');
+  if (isMcpOrMetaKind) {
     const server = typeof rawInput.ServerName === 'string' ? rawInput.ServerName.trim() : '';
     const tool = typeof rawInput.ToolName === 'string' ? rawInput.ToolName.trim() : '';
     if (server && tool && (!name || name === 'call_mcp_tool')) {
       const safe = SAFE_MCP_SERVER.test(server) && !server.includes('__') && SAFE_MCP_TOOL.test(tool);
       const display = `${server}: ${tool}`;
-      if (!safe) return { tool: 'Tool', appTool: '', isMcp: true, title: display };
+      const titleTool = /^MCP Tool\s+([A-Za-z0-9._:-]+)$/i.exec(title)?.[1];
+      if (titleTool && titleTool !== tool) {
+        return {
+          tool: 'mcp__invalid__conflict', appTool: '', isMcp: true,
+          title: `${display} vs ${titleTool}`,
+          conflict: 'conflicting call_mcp_tool title and ToolName',
+          unwrapInput: unwrapCallMcpInput,
+        };
+      }
+      if (!safe) {
+        return {
+          tool: 'mcp__invalid__call_mcp_tool', appTool: '', isMcp: true, title: display,
+          conflict: 'invalid MCP server or tool name', unwrapInput: unwrapCallMcpInput,
+        };
+      }
       const mcpName = `mcp__${server}__${tool}`;
       return { tool: mcpName, appTool: mcpName, isMcp: true, title: display, unwrapInput: unwrapCallMcpInput };
     }
-    if (server && rawInput.ToolName === undefined) {
+    if (server && rawInput.ToolName === undefined && (!name || name === 'read_resource' || name === 'list_resources')) {
       const isRead = name === 'read_resource' || (!name && typeof rawInput.Uri === 'string');
       const isList = !isRead && (name === 'list_resources' || (!name && /\blist_resources\b|MCP Resource/i.test(title) && Object.keys(rawInput).every(k => k === 'ServerName' || k === 'toolSummary')));
       if (isRead || isList) {
         const op = isRead ? 'read_resource' : 'list_resources';
         const safe = SAFE_MCP_SERVER.test(server) && !server.includes('__');
-        return { tool: safe ? `mcp__${server}__${op}` : 'Tool', appTool: '', isMcp: true, title: `${server}: ${op}` };
+        return {
+          tool: safe ? `mcp__${server}__${op}` : `mcp__invalid__${op}`,
+          appTool: '', isMcp: true, title: `${server}: ${op}`,
+          ...(safe ? {} : { conflict: 'invalid MCP server name' }),
+        };
       }
     }
+    if (hasMcpWrapper || isMcpWrapperName || (!name && /^MCP Tool\b/i.test(title))) {
+      return {
+        tool: 'mcp__invalid__call_mcp_tool', appTool: '', isMcp: true,
+        ...(title || name ? { title: title || name } : {}),
+        conflict: 'incomplete or conflicting MCP wrapper payload',
+      };
+    }
   }
+
   if (kindName === 'Shell') {
-    if (name === 'update_steps') return { tool: 'TodoWrite', appTool: '', isMcp: false };
-    if (name === 'search_web') return { tool: 'WebSearch', appTool: '', isMcp: false };
-    if (name === 'manage_task') {
+    const keys = Object.keys(rawInput);
+    const steps = rawInput.steps;
+    const stepsPayload = Array.isArray(steps)
+      && keys.every(k => k === 'steps' || k === 'toolSummary')
+      && steps.every(x => !!x && typeof x === 'object' && !Array.isArray(x)
+        && typeof (x as Record<string, unknown>).title === 'string'
+        && typeof (x as Record<string, unknown>).status === 'string');
+    if (name === 'update_steps' || (!name && Array.isArray(steps) && stepsPayload && (steps.length > 0 || /\bupdate[_\s-]?steps\b/i.test(title)))) {
+      return { tool: 'TodoWrite', appTool: '', isMcp: false };
+    }
+    if (name === 'search_web' || (!name && /\bsearch[_\s-]?web\b/i.test(title) && typeof rawInput.query === 'string' && keys.every(k => k === 'query' || k === 'domain' || k === 'toolSummary'))) {
+      return { tool: 'WebSearch', appTool: '', isMcp: false };
+    }
+    if (name === 'manage_task' || (!name && /\bmanage[_\s-]?task\b/i.test(title) && keys.every(k => k === 'Action' || k === 'TaskId' || k === 'Input' || k === 'toolSummary'))) {
       const action = typeof rawInput.Action === 'string' ? rawInput.Action.trim().toLowerCase() : '';
-      if (action === 'list' || action === 'status') return { tool: 'TaskOutput', appTool: '', isMcp: false };
+      if ((action === 'list' || action === 'status') && rawInput.Input === undefined) return { tool: 'TaskOutput', appTool: '', isMcp: false };
       if (action === 'kill') return { tool: 'TaskStop', appTool: '', isMcp: false };
     }
   }
