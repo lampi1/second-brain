@@ -74,6 +74,9 @@ export function maskTypedInput(name: string, input: unknown, title = ''): unknow
 
 const isPlainObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 const isAcpWrapper = (i: Obj): boolean => typeof i.ServerName === 'string' && (i.Arguments !== undefined || typeof i.ToolName === 'string');
+const hasUnstructuredWrap = (i: Obj): boolean =>
+  (i.arguments !== undefined && !isPlainObj(i.arguments))
+  || (isAcpWrapper(i) && i.Arguments !== undefined && !isPlainObj(i.Arguments));
 
 const maskWrappedVal = (inner: Typing, val: unknown): unknown => {
   if (isPlainObj(val)) return maskArgs(inner, val);
@@ -116,23 +119,22 @@ function valuesOf(kind: Typing, input: unknown): string[] {
   const i = obj(input);
   const found: string[] = [];
   if (isPlainObj(i.arguments)) found.push(...typedValues(typeof i.tool === 'string' ? typingTool(i.tool) || kind : kind, i.arguments));
-  if (isAcpWrapper(i) && isPlainObj(i.Arguments)) {
-    const inner = (typeof i.ToolName === 'string' ? ACP_WRAPPER_TOOL.exec(i.ToolName.trim())?.[1]?.toLowerCase() as Typing | undefined : undefined) || kind;
-    found.push(...typedValues(inner, i.Arguments));
+  else found.push(...rawStrings(i.arguments));
+  if (isAcpWrapper(i)) {
+    if (isPlainObj(i.Arguments)) {
+      const inner = (typeof i.ToolName === 'string' ? ACP_WRAPPER_TOOL.exec(i.ToolName.trim())?.[1]?.toLowerCase() as Typing | undefined : undefined) || kind;
+      found.push(...typedValues(inner, i.Arguments));
+    } else found.push(...rawStrings(i.Arguments));
   }
   return [...found, ...typedValues(kind, i)];
 }
 
-/** A typing call whose input does not carry what it types (type without text, fill_form without fields, key without
- *  keys, unstructured string/array arguments, or a non-string value): output/detail must be redacted. */
+/** A typing call whose input carries unreadable or unstructured arguments (missing fields, non-string value,
+ *  or unstructured string/array/primitive Arguments/arguments): output/detail must be redacted even when mixed
+ *  with valid top-level fields. */
 function unread(kind: Typing, input: unknown): boolean {
   const raw = obj(input);
-  const hasWrapArgs = isPlainObj(raw.arguments) || isPlainObj(raw.Arguments);
-  if (!hasWrapArgs && (raw.arguments !== undefined || (isAcpWrapper(raw) && raw.Arguments !== undefined))) {
-    // Also fail closed unless valid structured fields exist directly at top level
-    const topTyped = typeof raw.text === 'string' || typeof raw.keys === 'string' || Array.isArray(raw.fields);
-    if (!topTyped) return true;
-  }
+  if (hasUnstructuredWrap(raw)) return true;
   const i = isPlainObj(raw.arguments)
     ? raw.arguments
     : isAcpWrapper(raw) ? obj(raw.Arguments) : raw;
@@ -145,20 +147,15 @@ function unread(kind: Typing, input: unknown): boolean {
   return typeof i.text !== 'string' && typeof i.keys !== 'string' && !Array.isArray(i.fields);
 }
 
-const unreadExtras = (input: unknown): string[] => {
-  const i = obj(input);
-  return [...rawStrings(i.arguments), ...(isAcpWrapper(i) ? rawStrings(i.Arguments) : [])];
-};
-
 /** A feed item with what a typing call wrote masked in its input, summary and output; any other item as it is. */
 export function maskTypedItem(item: ChatItem): ChatItem {
   if (item.kind !== 'tool') return item;
   const kind = typingTool(item.name, item.summary, item.input);
   if (!kind) return item;
   const values = valuesOf(kind, item.input);
-  // the arguments are not readable (empty rawInput, unstructured string/array Arguments): cut summary at tool, mask extra copies & output
-  if (!values.length && unread(kind, item.input)) {
-    const summary = scrub(upToTool(item.summary), unreadExtras(item.input));
+  // unreadable or unstructured arguments: cut summary at tool, scrub captured copies & redact output
+  if (unread(kind, item.input)) {
+    const summary = scrub(upToTool(item.summary), values);
     return { ...item, input: maskArgs(kind, item.input), summary, ...(typeof item.output === 'string' ? { output: MASK } : {}) };
   }
   if (!values.length) return item;   // nothing typed (only named keys, or another tool of the browser server)
@@ -171,8 +168,8 @@ export function maskTypedRequest<T extends Omit<PendingRequest, 'chatId'>>(req: 
   const kind = typingTool(req.tool, req.title, req.input);
   if (!kind) return req;
   const values = valuesOf(kind, req.input);
-  if (!values.length && unread(kind, req.input)) {
-    const title = scrub(upToTool(req.title), unreadExtras(req.input));
+  if (unread(kind, req.input)) {
+    const title = scrub(upToTool(req.title), values);
     return { ...req, input: maskArgs(kind, req.input), title, detail: MASK };
   }
   if (!values.length) return req;

@@ -174,6 +174,29 @@ describe('typed text in the feed', () => {
       expect(JSON.stringify(req), label).not.toContain(leak);
       expect(req.detail, label).toBe('•••');
     }
+
+    // Mixed payload: top-level structured typing field PLUS unstructured Arguments / arguments leaks zero bytes
+    const topSecret = `top-${SECRET}`, rawSecret = `raw-${SECRET}`;
+    for (const [label, name, title, input] of [
+      ['mixed-acp', 'mcp__invalid__conflict', 'Run tool', { ServerName: 'second-brain', ToolName: 'type', text: topSecret, Arguments: rawSecret }],
+      ['mixed-codex', 'mcp__second-brain__type', 'second-brain: type', { server: 'second-brain', tool: 'mcp__second-brain__type', text: topSecret, arguments: [rawSecret, 987654] }],
+    ] as const) {
+      const item = maskTypedItem({
+        kind: 'tool', id: label, at: 1, name,
+        summary: `${title} ${topSecret} ${rawSecret}`, input, output: `out ${rawSecret} 987654`, status: 'ok',
+      }) as ToolItem;
+      const req = maskTypedRequest({
+        id: label, type: 'permission', tool: name,
+        title: `${title} ${topSecret} ${rawSecret}`, detail: `detail ${topSecret} ${rawSecret} 987654`, input, at: 1,
+      });
+      for (const serialized of [JSON.stringify(item), JSON.stringify(req)]) {
+        expect(serialized, label).not.toContain(topSecret);
+        expect(serialized, label).not.toContain(rawSecret);
+        expect(serialized, label).not.toContain('987654');
+      }
+      expect(item.output, label).toBe('•••');
+      expect(req.detail, label).toBe('•••');
+    }
   });
 
   it('masks typing calls in the history read back from the transcript', () => {
