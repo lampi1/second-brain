@@ -83,9 +83,14 @@ const COMPACT_TOOL_DESC = 180;
 const COMPACT_PROP_DESC = 80;
 /** the tools a chat cannot finish without (#463, ADR 0356): agy drops the LARGEST tools first when over its budget, so
  *  required chat-endpoint and Orchestrator app-control tools get the shortest metadata */
-const CORE_TOOLS: ReadonlySet<string> = new Set([...ALL_REQUIRED_TOOLS, ...ORCHESTRATOR_APP_REQUIRED]);
+const CORE_TOOLS: ReadonlySet<string> = new Set([...ALL_REQUIRED_TOOLS, ...ORCHESTRATOR_APP_REQUIRED, 'send_to_chat']);
 const CORE_PROP_DESC = 40;
 const CORE_TOOL_DESC = 140;
+/** Optional chat-endpoint tools kept in a compact list when shown (send_to_chat for Strategist/work chats on Antigravity, #511). */
+export const COMPACT_KEEP_TOOLS: readonly string[] = ['send_to_chat'];
+export function compactProtected(required: readonly string[]): Set<string> {
+  return new Set([...required, ...COMPACT_KEEP_TOOLS]);
+}
 /** what a compact engine's list never carries (ADR 0356): the largest optional tools of the chat endpoint (#476's cause:
  *  agy dropped a large optional tool, then agent_report, the two largest, in the brain folder). They stay reachable through
  *  the fallback command (chats/tool-cli.ts) and Code Mode's run_code */

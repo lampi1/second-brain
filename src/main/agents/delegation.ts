@@ -271,6 +271,15 @@ export function delegationTools(d: DelegationDeps): McpTool[] {
       const ask = stepAsk(presetAskOf(t, `tasks[${i}]`), step === null ? undefined : plan!.steps[step]!.preset);
       const pickOpts = treeExclude.length || excludeAuthor || taskRouting ? { ...(treeExclude.length ? { exclude: treeExclude } : {}), ...(excludeAuthor ? { excludeAuthor } : {}), ...(taskRouting ? { taskRouting } : {}) } : undefined;
       const cap = (pickOpts ? d.presetChoice?.(role, ask, delegator, pickOpts) : d.presetChoice?.(role, ask, delegator)) ?? null;
+      // fail closed before Promise.allSettled starts any sibling chat when review/tree constraints leave no usable engine (#511)
+      if (cap && !cap.engine) {
+        if (excludeAuthor) {
+          const fam = familyLabel(strictModelFamily(excludeAuthor.engine, excludeAuthor.model), excludeAuthor.engine);
+          throw new Error(`tasks[${i}]: no usable model of another family than the author (${fam}) is available for ${profile.name}.`);
+        }
+        const fallbackEngine = taskRouting?.engine ?? profile.engine;
+        if (treeExclude.includes(fallbackEngine)) throw new Error(`tasks[${i}]: ${fallbackEngine} is excluded for this work tree.`);
+      }
       // the engine its level starts on now (ADR 0347: the first model of the level that is on and has room); none = every
       // engine of that level is off or refused to agents
       // (none usable: the start itself refuses, with each model and why)

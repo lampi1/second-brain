@@ -6,6 +6,7 @@
 // Problem 1 of 2026-11-25 (agy dropped agent_report in the brain folder) is the compact case. No engine runs.
 import { describe, expect, it } from 'vitest';
 import { delegationTools } from '../../../src/main/agents/delegation';
+import { browserTools } from '../../../src/main/browser/tools';
 import { strategyTools } from '../../../src/main/agents/strategy-tools';
 import { workDecisionTools } from '../../../src/main/agents/work-decisions';
 import { agentCatalogTool } from '../../../src/main/agents/discovery';
@@ -18,7 +19,7 @@ import { brainQueriesTool, chatQueryAddTool } from '../../../src/main/brain/quer
 import { brainScriptsTool, chatScriptAddTool } from '../../../src/main/brain/scripts-tools';
 import { showUiTool } from '../../../src/main/genui/artifacts';
 import { QuestionRelay } from '../../../src/main/chats/relay';
-import { COMPACT_BUDGET, COMPACT_LEFT_OUT, compactMcpTool, fitCompact, toolListSize, toolShownToChat } from '../../../src/main/chats/tool-visibility';
+import { COMPACT_BUDGET, COMPACT_LEFT_OUT, compactMcpTool, compactProtected, fitCompact, toolListSize, toolShownToChat } from '../../../src/main/chats/tool-visibility';
 import { appAsks, engines } from '../../../src/main/engines/registry';
 import { ALL_REQUIRED_TOOLS, QUESTION_TOOL, ROLE_REQUIRED_TOOLS, missingTools, requiredTools } from '../../../src/shared/role-tools';
 import type { McpTool } from '../../../src/main/mcp/server';
@@ -82,6 +83,19 @@ describe.each(engines().map(e => [e.id, e] as const))('%s', (_id, engine) => {
       }
     });
   }
+});
+
+describe('Antigravity compact list with browser tools (#511)', () => {
+  it('strategist keeps send_to_chat and list_chats alongside browser tools under COMPACT_BUDGET', () => {
+    const bTools = browserTools(d, d, d);
+    const s = summary('strategist', 'plan');
+    const need = compactProtected(requiredTools({ role: 'strategist', isOrchestrator: false, child: false, plan: true, appAsks: true }));
+    const shown = [...bTools, ...ALL.filter(t => toolShownToChat(s, undefined, t.name, true))];
+    const fit = fitCompact(shown.map(compactMcpTool), need);
+    expect(toolListSize(fit.tools)).toBeLessThanOrEqual(COMPACT_BUDGET);
+    expect(fit.tools.map(t => t.name)).toContain('send_to_chat');
+    expect(fit.tools.map(t => t.name)).toContain('list_chats');
+  });
 });
 
 describe('problem 1 of 2026-11-25: Antigravity dropped agent_report (red before ADR 0356)', () => {

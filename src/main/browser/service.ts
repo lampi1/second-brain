@@ -22,7 +22,7 @@ import { browserTools, type Scope } from './tools';
 import { SHOW_UI_HINT } from '../genui/artifacts';
 import { SCREENSHOT_HINT } from '../ask-image';
 import { BROWSER_READ_TOOLS, type BrowserAccess } from '../agents/tool-policy';
-import { compactMcpTool, fitCompact, toolListSize } from '../chats/tool-visibility';
+import { compactMcpTool, compactProtected, fitCompact, toolListSize } from '../chats/tool-visibility';
 
 export { mcpPortFromEnv } from '../mcp/server';
 
@@ -114,7 +114,7 @@ ${SCREENSHOT_HINT}`;
       const id = params.chatId ?? '';
       const list = chatToolsFor(id);
       if (!chatToolCompact(id)) { chatToolsServed(id, list.map(t => t.name)); return list; }
-      const fit = fitCompact(list.map(compactMcpTool), new Set(chatToolRequired(id)));
+      const fit = fitCompact(list.map(compactMcpTool), compactProtected(chatToolRequired(id)));
       const compact = fit.tools;
       chatToolsServed(id, compact.map(t => t.name));
       // what an engine with a tight schema budget was offered, once per chat (#463: which tools it could have dropped)

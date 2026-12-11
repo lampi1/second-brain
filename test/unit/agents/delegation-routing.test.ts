@@ -153,4 +153,70 @@ describe('agent_delegate routing validation and forwarding', () => {
     });
     expect(h.created.at(-1)).toMatchObject({ harness: 'codex', reviewOf: 'r-impl' });
   });
+
+  it('refuses the whole multi-task call before creating sibling chats when reviewOf or exclude leaves no usable candidate', async () => {
+    // Antigravity only has claude-opus-4-6 here, while r-impl was written by claude
+    const sameFamModels: AgentModelChoice[] = [
+      MODELS[0]!,
+      { ...MODELS[3]!, models: [{ id: 'claude-opus-4-6', name: 'Opus 4.6' }] },
+    ];
+    const dir = tmpDir();
+    const cat = new AgentCatalogService({ userData: dir, models: () => sameFamModels, tierModel: () => 'claude-sonnet-4-6' });
+    const created: NewChat[] = [];
+    const parent = {
+      id: 'strat', title: 'Plan', harness: 'claude', cwd: dir, state: 'running', isOrchestrator: false,
+      agent: { id: 'strategist', source: 'catalog', version: 1, revision: 1 },
+      run: { runId: 'r-strat', chatId: 'strat' },
+    } as unknown as ChatSummary;
+    const childImpl = {
+      id: 'impl1', title: 'Impl', harness: 'claude', model: 'claude-sonnet-4-6', cwd: dir, parentId: 'strat', state: 'idle', isOrchestrator: false,
+      agent: { id: 'artisan', source: 'catalog', version: 1, revision: 1 },
+      run: { runId: 'r-impl', chatId: 'impl1', model: 'claude-sonnet-4-6' },
+    } as unknown as ChatSummary;
+    const runs: AgentRun[] = [{ runId: 'r-impl', chatId: 'impl1', agentId: 'artisan', version: 1, goal: '', startedBy: 'orchestrator', startedAt: 1, model: 'claude-sonnet-4-6' } as AgentRun];
+    const delegate = delegationTools({
+      chats: {
+        list: () => [parent, childImpl],
+        create: async req => { created.push(req); return { id: 'kid', title: req.title ?? '', harness: req.harness, model: req.model ?? null, cwd: req.cwd, state: 'idle' } as unknown as ChatSummary; },
+        agentPolicy: () => null,
+        reportDelegation: () => ({ parentId: 'strat', delivered: true }),
+        limitNotice: () => {},
+        send: async () => {},
+        ladderAsk: () => ({ asked: 'q1' }),
+        ladderReply: async () => ({ answered: 'q1', askUser: false }),
+      },
+      roles: () => cat.list(),
+      settings: () => DELEGATION_DEFAULTS,
+      engineRefusal: () => null,
+      label: 'Delegated',
+      runs: () => runs,
+      presetChoice: (roleId, ask, delegator, opts) => cat.presetChoice(roleId, ask, delegator, opts),
+    }).find(t => t.name === 'agent_delegate')!;
+
+    await expect(delegate.run({
+      tasks: [
+        { role: 'scout', title: 'Scout · ok', contract },
+        { role: 'sentinel', title: 'Rev · no cross-family', contract, reviewOf: 'r-impl', routing: { engine: 'antigravity' } },
+      ],
+    }, { params: { chatId: 'strat' } } as never)).rejects.toThrow(/another family|other family|same or unverified/i);
+    expect(created).toHaveLength(0);
+
+    await expect(delegate.run({
+      tasks: [
+        { role: 'scout', title: 'Scout · ok', contract },
+        { role: 'sentinel', title: 'Rev · no cross-family card', contract, reviewOf: 'r-impl' },
+      ],
+    }, { params: { chatId: 'strat' } } as never)).rejects.toThrow(/another family|other family|same or unverified/i);
+    expect(created).toHaveLength(0);
+
+    // treeExclude excluding the only available engine refuses the whole batch before starting tasks[0]
+    (parent as unknown as { routing?: { exclude?: string[] } }).routing = { exclude: ['claude', 'antigravity'] };
+    await expect(delegate.run({
+      tasks: [
+        { role: 'scout', title: 'Scout · blocked by tree', contract },
+        { role: 'artisan', title: 'Artisan · ok if alone', contract },
+      ],
+    }, { params: { chatId: 'strat' } } as never)).rejects.toThrow(/excluded for this work tree/i);
+    expect(created).toHaveLength(0);
+  });
 });
