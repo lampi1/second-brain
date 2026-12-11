@@ -2,7 +2,7 @@
 // native question, with nothing written to the chat since, recent or still in the turn it started (the owner,
 // 2026-11-01: «ti devo sempre scrivere in chat le parole esatte»); a no, free text, app news and agents' mail never.
 import { describe, expect, it } from 'vitest';
-import { ownItem, saysYes, userAsked, type AskProof } from '../../src/main/appctl/user-words';
+import { answeredText, noteUserAnswered, ownItem, saysYes, userAsked, userWords, type AskProof } from '../../src/main/appctl/user-words';
 import type { PendingRequest } from '../../src/shared/contract';
 
 const MIN = 60_000, now = 1_000 * MIN;
@@ -80,5 +80,30 @@ describe('#492 point 1: his own direct message is the ask for a role card (ADR 0
     expect(ask({ typed: now - 3 * MIN, lastOwnItem: now - 3 * MIN + 9_000, lastUserItem: now - MIN, strict: true })).toBe(false);
     expect(ask({ answered: now - 2 * MIN, lastOwnItem: now - 5 * MIN, lastUserItem: now - MIN, strict: true })).toBe(false);
     expect(ask({ typed: now - 3 * MIN, lastOwnItem: now - 3 * MIN + 9_000, lastUserItem: now - 3 * MIN + 9_000, strict: true })).toBe(true);
+  });
+});
+
+describe('ADR 0390: the words of his «Sì» hold until his own next words', () => {
+  it('app news or an agent\'s mail after the yes do not end it; his own later words, PC or phone, do', () => {
+    const at = Date.now() - 2 * MIN;
+    noteUserAnswered('uw-1', at, 'Prova il connettore «Air»?');
+    // wordsAt = his latest own item: before the yes (or none), so news and mail after it change nothing
+    expect(answeredText('uw-1', at - 10 * MIN, at - 3 * MIN)?.text).toBe('Prova il connettore «Air»?');
+    expect(answeredText('uw-1', at - 10 * MIN, undefined)?.text).toBe('Prova il connettore «Air»?');
+    expect(answeredText('uw-1', at - 10 * MIN, at + MIN)).toBeNull();
+    // older than the window: none
+    expect(answeredText('uw-1', at + 1, undefined)).toBeNull();
+  });
+  it('his words: typed on the PC or sent from the phone; never app news nor an agent\'s mail', () => {
+    expect(userWords({ kind: 'user', text: 'aspetta' })).toBe(true);
+    expect(userWords({ kind: 'user', text: 'no fermo', via: 'phone' })).toBe(true);
+    expect(userWords({ kind: 'user', text: '[evento app] una chat ha finito' })).toBe(false);
+    expect(userWords({ kind: 'user', text: 'Fatto', from: 'Artisan' })).toBe(false);
+    expect(userWords({ kind: 'assistant', text: 'ok' })).toBe(false);
+  });
+  it('one yes, one action: spent, it is gone', () => {
+    noteUserAnswered('uw-2', Date.now(), 'Togli il connettore «Air»?');
+    answeredText('uw-2', 0)!.used();
+    expect(answeredText('uw-2', 0)).toBeNull();
   });
 });

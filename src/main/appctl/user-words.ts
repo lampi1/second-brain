@@ -6,7 +6,9 @@
 // restart forgets it: the user asks again). ADR 0371: a delivery that waited for the engine still counts, and in the
 // first minutes app news or an agent's mail landing after his ask does not void it, except for a change that widens
 // what agents may do (strict: permissions, autonomy, protected settings, connectors, role text): then nothing but his own
-// words since, as before. Used by main/ipc-handlers/chats.ts (note) and appctl/tools.ts (configAsk).
+// words since, as before. ADR 0390: a «Sì» whose card names the exact action is not voided by app news or an agent's mail
+// either, only by his own later words (userWords: typed on the PC or from the phone). Used by main/ipc-handlers/chats.ts
+// (note) and appctl/tools.ts (configAsk).
 import { isNativeQuestion } from '../../shared/yes-no';
 import type { Answer, PendingRequest } from '../../shared/contract';
 
@@ -41,11 +43,14 @@ export function noteUserAnswered(chatId: string, at = Date.now(), about = ''): v
   if (answeredAbout.size > 200) answeredAbout.delete(answeredAbout.keys().next().value!);
 }
 /** What the user said yes to in this chat since `since`: the card's own words, or null. A change those words name exactly
- *  needs no other proof, whatever reached the chat after the yes: news held while the panel was open lands right after
- *  it (2026-11-24: two yeses in a row lost 0,1 s after the click). */
-export function answeredText(chatId: string, since: number): { text: string; used(): void } | null {
+ *  needs no other proof, whatever the app or an agent wrote to the chat after the yes: news held while the panel was open
+ *  lands right after it (2026-11-24: two yeses in a row lost 0,1 s after the click; ADR 0390: a connector test refused
+ *  three times). Only his own later words void it (`wordsAt`, the time of his latest userWords item): he may have changed
+ *  his mind. */
+export function answeredText(chatId: string, since: number, wordsAt?: number): { text: string; used(): void } | null {
   const a = answeredAbout.get(chatId);
-  return a && a.at >= since && a.text ? { text: a.text, used: () => { if (answeredAbout.get(chatId) === a) answeredAbout.delete(chatId); } } : null;
+  if (!a || a.at < since || !a.text || (wordsAt !== undefined && wordsAt > a.at)) return null;
+  return { text: a.text, used: () => { if (answeredAbout.get(chatId) === a) answeredAbout.delete(chatId); } };
 }
 /** What a yes was about: the question, the «Sì» option's own words and the brief's «Se Sì» on this very question. What the
  *  card says about the «No» is no part of it. */
@@ -77,6 +82,11 @@ export const TYPED_DELIVERY_MS = 2 * 60_000;
  *  phone is a clarification, never an ok), not the app's news or resume ("[…", unless a mode prefix). */
 export function ownItem(i: { kind: string; text?: string; from?: string; via?: string }, isMode: (t: string) => boolean = () => false): boolean {
   return i.kind === 'user' && !i.from && i.via !== 'phone' && (!(i.text ?? '').startsWith('[') || isMode(i.text ?? ''));
+}
+/** Words the user wrote himself, on the PC (ownItem) or from the phone: never an ok on their own, but they end a «Sì»
+ *  given before them (ADR 0390). App news and agents' mail are not his words. */
+export function userWords(i: { kind: string; text?: string; from?: string; via?: string }, isMode: (t: string) => boolean = () => false): boolean {
+  return ownItem(i, isMode) || (i.kind === 'user' && !i.from && i.via === 'phone');
 }
 /** Is this the user's ask? Their own typed message or their yes. In the first freshMs (10 minutes) it holds whatever
  *  app news or an agent's mail landed after it: the Orchestrator works on his behalf (the owner, 2026-11-27, ADR 0371);

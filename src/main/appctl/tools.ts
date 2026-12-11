@@ -82,7 +82,7 @@ import { CONFIG_ASK_MIN, CONFIG_TURN_MIN, configTool, type ConfigDeps } from './
 import { PLACE_SCHEMA, placeOf } from '../agents/delegation';
 import { folderProblem, sameFolder } from '../agents/worktrees';
 import type { TaskAssignmentOptions } from '../../shared/delegation';
-import { answeredText, lastAnswered, lastTyped, ownItem, userAsked } from './user-words';
+import { answeredText, lastAnswered, lastTyped, ownItem, userAsked, userWords } from './user-words';
 import { recordingTools, type RecordingsRead } from './recordings';
 import { newsTools, type NewsControl } from './news';
 import { activityTools, type ActivitiesControl } from './activities';
@@ -280,7 +280,7 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
   const tools: ToolDef[] = [
     guideTool(guideDeps),
     ...(authed() ? [{ name: 'app_voice_diagnostics', description: 'Read local content-free voice diagnostics: rolling recognition/synthesis timing samples, stale events, cancellations and failures. No audio or transcript content. Coverage explicitly excludes end-to-end latency and accuracy. Unknown values stay null; small-sample p95 is not a reliability claim.', inputSchema: obj(), annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, run: () => { if (!authed()) throw new Error('Authenticated Orchestrator required'); return { diagnostics: voiceDiagnostics() }; } }] : []),
-    ...(d.config && authed() ? [configTool({ ...d.config, brain: d.brain, callerId: callerId!, userAsked: strict => configAsked(callerId!, strict === true), saidYesTo: () => answeredText(callerId!, Date.now() - CONFIG_ASK_MIN * 60_000) })] : []),
+    ...(d.config && authed() ? [configTool({ ...d.config, brain: d.brain, callerId: callerId!, userAsked: strict => configAsked(callerId!, strict === true), saidYesTo: () => answeredText(callerId!, Date.now() - CONFIG_ASK_MIN * 60_000, userWordsAt(callerId!)) })] : []),
     ...(d.workflows && authed() ? workflowTools(d.workflows, id => d.chats.list().some(c => c.id === id && !c.parentId && !c.isOrchestrator), id => d.chats.list().find(c => c.id === id), d.away) : []),
     ...(d.agentLearning ? [learnTool(d, callerId, authed())] : []),
     ...(d.agentLearning && authed() ? [toolDef(lessonReviewTool(d.agentLearning))] : []),
@@ -942,6 +942,11 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
     const chat = d.chats.list().find(c => c.id === orchestratorId);
     // his own latest item, told apart from the app's news and agents' mail (ADR 0371): 0 = none of his yet
     return userAsked({ typed, answered, lastUserItem: last?.at, lastOwnItem: own?.at ?? 0, lastResult: chat?.lastResult?.at, now: Date.now(), freshMs: CONFIG_ASK_MIN * 60_000, turnMs: CONFIG_TURN_MIN * 60_000, strict });
+  }
+  /** When the user last wrote to this Orchestrator himself (PC or phone, not app news nor an agent's mail): a «Sì» before
+   *  it no longer stands for the action it named (ADR 0390) */
+  function userWordsAt(orchestratorId: string): number | undefined {
+    return d.chats.items(orchestratorId).filter(i => userWords(i, t => splitMode(t).mode !== null)).at(-1)?.at;
   }
 
   /** Fast mode (ADR 0296): the Orchestrator's latest message is a «[fast]» one, so this turn answers alone: no chat is

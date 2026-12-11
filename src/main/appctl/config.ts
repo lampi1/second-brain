@@ -20,7 +20,9 @@
 // devo sempre scrivere in chat le parole esatte»). In its first minutes app news or an agent's mail after it do not void
 // it (ADR 0371); a strict change (STRICT_AGENT_KEYS, a protected setting, connectors, undo, the profile: what widens
 // what agents may do) holds only with nothing but his own words since, so neither app news, an agent's mail, quoted
-// text nor a turn they woke can make it; the Orchestrator's own tools and permission ceiling stay the user's click. Secrets are never read or written.
+// text nor a turn they woke can make it; the Orchestrator's own tools and permission ceiling stay the user's click. ADR
+// 0390: his recent «Sì» to a card that names the exact action (one canonical sentence per action) is not voided by app
+// news or an agent's mail, only by his own later words, and is spent with that one action. Secrets are never read or written.
 // Mounted only on the authenticated Orchestrator endpoint by appctl/tools.ts.
 import type { ChangeBy, SettingChange, SettingDef, SettingRequestResult, Settings } from '../../shared/contract';
 import type { AgentCatalog, AgentDraft, AgentProfile, AgentVersion } from '../../shared/agents';
@@ -200,11 +202,17 @@ const roleView = (p: AgentProfile, presets: FullPresets, levels?: FullLevels) =>
   ...(p.engineOrder?.length ? { engineOrder: p.engineOrder } : {}), instructions: p.instructions.length > 400 ? `${p.instructions.slice(0, 400)}… (${p.instructions.length} chars)` : p.instructions });
 
 export function configTool(d: ConfigDeps): ToolDef {
-  const asked = (what: string, strict = false) => {
+  /** The user's ask for this action: his own words (userAsked), or (ADR 0390) his recent «Sì» to a card that names this
+   *  very action (`words`), whatever the app or an agent wrote after it; his own later words end that «Sì», and it is
+   *  spent with the action (one yes, one action). An action without words keeps only userAsked. */
+  const asked = (what: string, strict = false, words?: ChangeWords) => {
     if (d.userAsked(strict)) return;
+    const yes = words ? d.saidYesTo?.() ?? null : null;
+    if (yes !== null && words && names(yes.text, words)) { yes.used(); return; }
+    const named = words ? ` Vale anche un suo «Sì», negli ultimi ${CONFIG_ASK_MIN} minuti e senza un suo messaggio dopo, a una tua domanda Sì/No che contenga questa frase esatta: «${words.text}» (le notizie dell'app e i messaggi degli agenti arrivati dopo non lo annullano).` : '';
     throw new Error(strict
-      ? `bloccato: cambia ${what} solo quando l'utente te lo chiede, senza nessun altro messaggio dopo (né di agenti né dell'app), perché questa modifica allarga ciò che gli agenti possono fare: un suo messaggio o un suo «Sì» a una tua domanda, negli ultimi ${CONFIG_ASK_MIN} minuti o nello stesso turno; chiediglielo con una domanda Sì/No`
-      : `bloccato: cambia ${what} solo quando l'utente te lo chiede: un suo messaggio o un suo «Sì» a una tua domanda, negli ultimi ${CONFIG_ASK_MIN} minuti (anche se dopo sono arrivati messaggi di agenti o dell'app) o nello stesso turno senza altri messaggi dopo; chiediglielo con una domanda Sì/No`);
+      ? `bloccato: cambia ${what} solo quando l'utente te lo chiede, perché questa modifica allarga ciò che gli agenti possono fare: un suo messaggio o un suo «Sì» a una tua domanda, negli ultimi ${CONFIG_ASK_MIN} minuti o nello stesso turno, senza nessun altro messaggio dopo (né di agenti né dell'app).${named} Chiediglielo con una domanda Sì/No`
+      : `bloccato: cambia ${what} solo quando l'utente te lo chiede: un suo messaggio o un suo «Sì» a una tua domanda, negli ultimi ${CONFIG_ASK_MIN} minuti (anche se dopo sono arrivati messaggi di agenti o dell'app) o nello stesso turno senza altri messaggi dopo.${named} Chiediglielo con una domanda Sì/No`);
   };
   const role = (id: unknown): AgentProfile => {
     const p = d.agents?.list().profiles.find(x => x.id === id);
@@ -262,8 +270,9 @@ export function configTool(d: ConfigDeps): ToolDef {
       }
       case 'add': {
         if (!m.agentSave) throw new Error('non disponibile');
-        asked('i connettori', true);
+        // parsed first, so the proof can name it (a pasted token is already redacted and dropped here)
         const draft = draftFrom();
+        asked('i connettori', true, { text: `Aggiungi il connettore «${draft.def.label ?? draft.def.id}».` });
         const r = m.agentSave(held(draft.def));
         const s = m.state().servers.find(x => x.id === r.id);
         const runs = s ? runsOf(s) : '';
@@ -275,7 +284,7 @@ export function configTool(d: ConfigDeps): ToolDef {
       case 'remove': {
         if (!m.agentRemove) throw new Error('non disponibile');
         const s = find(a.server);
-        asked('i connettori', true);
+        asked('i connettori', true, { text: `Togli il connettore «${s.label}».` });
         const r = m.agentRemove(s.id);
         log.info('appctl', 'Orchestrator removed an MCP server', { chat: d.callerId, data: { server: s.id } });
         tell(`L’Orchestrator ha tolto il server MCP «${s.label}»`, 'tolto con i suoi token e gli accessi dei ruoli: «Annulla» lo rimette com’era', r.undo);
@@ -283,7 +292,7 @@ export function configTool(d: ConfigDeps): ToolDef {
       }
       case 'undo': {
         if (!m.undo) throw new Error('non disponibile');
-        asked('i connettori', true);
+        asked('i connettori', true, { text: `Annulla la modifica ${String(a.changeId ?? '')} dei connettori.` });
         m.undo(String(a.changeId ?? ''));
         log.info('appctl', 'Orchestrator undid a connector change', { chat: d.callerId });
         return { undone: a.changeId };
@@ -293,15 +302,17 @@ export function configTool(d: ConfigDeps): ToolDef {
         const s = find(a.server);
         // a test starts the server's command: the user's ask, like a change, and never before their «Attiva»
         if (s.awaiting) throw new Error(`«${s.label}» aspetta «Attiva»: ${ACTIVATE}`);
-        asked('i connettori', true);
+        asked('i connettori', true, { text: `Prova il connettore «${s.label}».` });
         const after = (await m.test(s.id)).servers.find(x => x.id === s.id);
         const t = after?.lastTest;
         return t ? (t.ok ? { server: s.id, ok: true, tools: t.tools.length, reading: t.tools.filter(x => x.readOnly).length, ms: t.ms } : { server: s.id, ok: false, error: t.error }) : { server: s.id, ok: false };
       }
       case 'set': {
         const s = find(a.server);
-        asked('i connettori', true);
         const key = String(a.key ?? '');
+        // env and headers by their names only: a card never carries a value that may be a secret
+        const named = key === 'env' || key === 'headers' ? Object.keys(a.value && typeof a.value === 'object' ? a.value : {}).join(', ') || 'nessuno' : shown(a.value);
+        asked('i connettori', true, { text: key === 'access' ? `Connettore «${s.label}», accesso di ${String(a.role ?? '')}: ${named}.` : `Connettore «${s.label}», ${key}: ${named}.` });
         if (key === 'access') {
           const v = a.value;
           const ok = v === 'all' || v === 'read' || v === 'none' || (!!v && typeof v === 'object' && Array.isArray((v as { tools?: unknown }).tools) && (v as { tools: unknown[] }).tools.every(x => typeof x === 'string'));
@@ -338,7 +349,7 @@ export function configTool(d: ConfigDeps): ToolDef {
   };
   return {
     name: 'app_config',
-    description: `Read and change the app's configuration for the user, exactly as their own click in the app would (every change is logged with its Annulla). action "get" (read, optional query), "set", "undo", "history"; for connectors also "add", "remove", "test", "form". area: "setting" (every key of Impostazioni and more: key + value; get lists key, label, description, type, current value), "view" (key density, value comfortable|compact; the app is dark only, there is no theme), "agent" (a role's card in Brain → Agenti: agentId + key = one of ${AGENT_FIELDS.join('|')} + value; codeMode = true|false, the role's chats work through run_code (not the Orchestrator; full on Claude, partial elsewhere); fast = true|false (Cursor only); presets = the role's Minimo/Base/Massimo (its page, ADR 0336), value {min?, base, max?} each {model, effort?}: base must be the card's current model and effort (change them with key model|effort), min and max only models of the role's one engine, omitted = the same as Base, {base} alone clears them; get returns each role's presets and levels; levels = the role's ordered model lists per level (ADR 0347, the page's «Modelli per livello»), value {min?, base?, max?} each an ordered list (first = best, at most 8, no engine + model twice) of {engine, model (null = the engine's default), effort?} from ANY engine: this is how to put models of several engines in one level; a level left out keeps its list, [] sends min/max back to following base, and the head of base becomes the card's engine, model and effort; engineOrder = this role's exception to the one engine order (a list of engine ids, [] = none: the one order is the setting engineOrder, with engineThresholds the % past which the next engine starts; to put an engine first or last for every role set that setting, never every role's lists); the Orchestrator has base only (its chat starts on the first model of the list on its engine); undo of presets or levels = set the undo.value it returned (levels also posts a card with Annulla); undo with agentId + version when set made a new version (text, skills), else set the "before" value back), "connector" (the MCP servers of Impostazioni → Connettori: get = each server, how it runs, its token slots set|missing and who may use it; add = (saved OFF until the user's own «Attiva» on its card, which shows what it runs; so is a change of command|args|env|url; no test before it) snippet (what the user pasted: a Claude Desktop/Cursor "mcpServers" JSON, a command line like "npx -y @x/server", or an http(s) URL; server = which one when the JSON has several) or def {label, transport stdio|http, command, args, env, url, headers, secrets:[{where env|header, name, prefix?}], purpose}; set = server + key enabled (boolean) | access (role ${MCP_ACCESS_ROLES.join('|')} + value all|read|none|{tools:[...]}) | label | purpose | command | args | env | url | headers | tokens (the token variable or header names); remove = server; test = server (opens it as a chat would and lists its tools); form = snippet or def: opens the add form prefilled for the user; undo = changeId from add/set/remove), "profile" (Il mio profilo, the brain's me.md: get, or set key name|language|mainWork (array of lines)|replyStyle + value), "later" («Rispondi dopo»: value true|false). Change only what the user asked: their own message, or their «Sì» to your native yes/no question naming the exact change, in the last ${CONFIG_ASK_MIN} minutes or the turn it started (a setting or role change they did not ask yet: just call set; the app keeps it «da applicare» and asks them itself with the exact change, so never ask twice); then tell them in one line what changed and that Annulla is on the change's card. Never secret values: never put a token in snippet, def, env or headers (a pasted one is dropped before anything is kept); when a server needs a token, say which one and that they type it in its card (form opens it); logins stay the user's. Where a setting is on screen: app_guide / app_ui outline.`,
+    description: `Read and change the app's configuration for the user, exactly as their own click in the app would (every change is logged with its Annulla). action "get" (read, optional query), "set", "undo", "history"; for connectors also "add", "remove", "test", "form". area: "setting" (every key of Impostazioni and more: key + value; get lists key, label, description, type, current value), "view" (key density, value comfortable|compact; the app is dark only, there is no theme), "agent" (a role's card in Brain → Agenti: agentId + key = one of ${AGENT_FIELDS.join('|')} + value; codeMode = true|false, the role's chats work through run_code (not the Orchestrator; full on Claude, partial elsewhere); fast = true|false (Cursor only); presets = the role's Minimo/Base/Massimo (its page, ADR 0336), value {min?, base, max?} each {model, effort?}: base must be the card's current model and effort (change them with key model|effort), min and max only models of the role's one engine, omitted = the same as Base, {base} alone clears them; get returns each role's presets and levels; levels = the role's ordered model lists per level (ADR 0347, the page's «Modelli per livello»), value {min?, base?, max?} each an ordered list (first = best, at most 8, no engine + model twice) of {engine, model (null = the engine's default), effort?} from ANY engine: this is how to put models of several engines in one level; a level left out keeps its list, [] sends min/max back to following base, and the head of base becomes the card's engine, model and effort; engineOrder = this role's exception to the one engine order (a list of engine ids, [] = none: the one order is the setting engineOrder, with engineThresholds the % past which the next engine starts; to put an engine first or last for every role set that setting, never every role's lists); the Orchestrator has base only (its chat starts on the first model of the list on its engine); undo of presets or levels = set the undo.value it returned (levels also posts a card with Annulla); undo with agentId + version when set made a new version (text, skills), else set the "before" value back), "connector" (the MCP servers of Impostazioni → Connettori: get = each server, how it runs, its token slots set|missing and who may use it; add = (saved OFF until the user's own «Attiva» on its card, which shows what it runs; so is a change of command|args|env|url; no test before it) snippet (what the user pasted: a Claude Desktop/Cursor "mcpServers" JSON, a command line like "npx -y @x/server", or an http(s) URL; server = which one when the JSON has several) or def {label, transport stdio|http, command, args, env, url, headers, secrets:[{where env|header, name, prefix?}], purpose}; set = server + key enabled (boolean) | access (role ${MCP_ACCESS_ROLES.join('|')} + value all|read|none|{tools:[...]}) | label | purpose | command | args | env | url | headers | tokens (the token variable or header names); remove = server; test = server (opens it as a chat would and lists its tools); form = snippet or def: opens the add form prefilled for the user; undo = changeId from add/set/remove), "profile" (Il mio profilo, the brain's me.md: get, or set key name|language|mainWork (array of lines)|replyStyle + value), "later" («Rispondi dopo»: value true|false). Change only what the user asked: their own message, or their «Sì» to your native yes/no question naming the exact change, in the last ${CONFIG_ASK_MIN} minutes or the turn it started (when a refusal gives an exact sentence, put it as one sentence in your question: that «Sì» then holds even if news or agents' mail arrive after it; a setting or role change they did not ask yet: just call set; the app keeps it «da applicare» and asks them itself with the exact change, so never ask twice); then tell them in one line what changed and that Annulla is on the change's card. Never secret values: never put a token in snippet, def, env or headers (a pasted one is dropped before anything is kept); when a server needs a token, say which one and that they type it in its card (form opens it); logins stay the user's. Where a setting is on screen: app_guide / app_ui outline.`,
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     inputSchema: { type: 'object', additionalProperties: false, required: ['action', 'area'], properties: {
       action: { type: 'string', enum: ['get', 'set', 'undo', 'history', 'add', 'remove', 'test', 'form'] }, area: { type: 'string', enum: [...AREAS] },
@@ -361,7 +372,7 @@ export function configTool(d: ConfigDeps): ToolDef {
         // one yes, one change: the proof is spent with it
         if (yes !== null && names(yes.text, words)) { yes.used(); return; }
         const why = 'serviva un tuo messaggio, o un tuo Sì a un pannello che nomina questa modifica';
-        if (!d.held) { asked(what, strict); return; }
+        if (!d.held) { asked(what, strict, words); return; }
         const h = d.held.hold({ ...c, chatId: d.callerId, text: words.text, ...(words.full !== undefined ? { full: words.full } : {}), why, ...(reason ? { reason } : {}) });
         throw new ToolRefusal(`bloccato: ${why}. Non persa: è «da applicare» (${h.id}) su un pannello dell'app, il suo Sì la applica da solo. Non richiederla e non fargli un'altra domanda; digli in una riga che il pannello lo aspetta.`);
       };
@@ -383,7 +394,7 @@ export function configTool(d: ConfigDeps): ToolDef {
           }
           if (action === 'history') return d.brain.settingsHistory(20).map(c => ({ id: c.id, at: new Date(c.at).toISOString(), by: c.by, key: c.key, before: c.before, after: c.after, ...(c.undone ? { undone: true } : {}) }));
           if (action === 'undo') {
-            asked('le impostazioni', true);
+            asked('le impostazioni', true, { text: `Annulla la modifica ${String(a.changeId ?? '')} delle impostazioni.` });
             const ch = d.brain.undoSetting(String(a.changeId ?? ''), 'agent', { chatId: d.callerId, direct: true });
             log.info('appctl', 'Orchestrator undid a setting change', { chat: d.callerId, data: { key: ch.key } });
             return { undone: a.changeId, change: { id: ch.id, key: ch.key, value: ch.after } };
@@ -394,7 +405,7 @@ export function configTool(d: ConfigDeps): ToolDef {
           const held: HeldChange = { area: 'setting', key, value: ok.value };
           // folders where Codex runs on its own are checked as they are now, at his own click in Impostazioni: never held
           // a protected key (autonomy, budgets, the brain's folder, the rules to the chats…) is strict (ADR 0371)
-          if (defOf(key)?.type === 'repo-paths') asked('le impostazioni', true);
+          if (defOf(key)?.type === 'repo-paths') asked('le impostazioni', true, settingWords(key, ok.value, d.agents?.list()));
           else proven(held, 'le impostazioni', settingWords(key, ok.value, d.agents?.list()), defOf(key)?.protected === true);
           const r = d.brain.requestSetting(key, a.value, { by: 'agent', chatId: d.callerId, ...(reason ? { reason } : {}), direct: true });
           // refused by its own check after the proof: it stays «da applicare» with the reason (ADR 0361 point 8)
@@ -425,8 +436,9 @@ export function configTool(d: ConfigDeps): ToolDef {
           if (action === 'get') return (a.agentId ? [role(a.agentId)] : ag.list().profiles).map(p => roleView(p, presetsOf(p), ag.levelsOf?.(p)));
           if (action === 'history') return d.agents.history(role(a.agentId).id).slice(-10).map(v => ({ version: v.version, at: new Date(v.at).toISOString(), author: v.author, reason: v.reason, state: v.state, ...(v.changed ? { changed: v.changed } : {}), ...(v.amended ? { amended: v.amended.map(x => x.reason) } : {}) }));
           if (action === 'undo') {
-            asked('i ruoli', true);
-            const p = d.agents.restore(role(a.agentId).id, Number(a.version));
+            const r0 = role(a.agentId);
+            asked('i ruoli', true, { text: `${r0.name}: torna alla versione ${Number(a.version)}.` });
+            const p = d.agents.restore(r0.id, Number(a.version));
             log.info('appctl', 'Orchestrator restored a role version', { chat: d.callerId, data: { role: p.id, version: p.activeVersion } });
             return { agentId: p.id, activeVersion: p.activeVersion };
           }
@@ -478,7 +490,7 @@ export function configTool(d: ConfigDeps): ToolDef {
           if (p.locked.includes(key as (typeof PROFILE_FIELDS)[number])) throw new Error(`il campo ${key} di me.md ha una forma che l'app non cambia da sola: usa la skill brain-edit`);
           const ok = key === 'mainWork' ? Array.isArray(a.value) && a.value.every(x => typeof x === 'string') : typeof a.value === 'string';
           if (!ok) throw new Error(key === 'mainWork' ? 'mainWork: array of lines' : `${key}: text`);
-          asked('il profilo', true);
+          asked('il profilo', true, { text: `Il mio profilo, ${key}: ${Array.isArray(a.value) ? a.value.join(', ') : shown(a.value)}.` });
           const after = await d.profile.save({ revision: p.revision, fields: { [key]: a.value } });
           log.info('appctl', 'Orchestrator changed the profile', { chat: d.callerId, data: { key } });
           return { changed: key, before: (fields as Record<string, unknown>)[key], after: (after as unknown as Record<string, unknown>)[key], undo: 'set it back with the "before" value' };

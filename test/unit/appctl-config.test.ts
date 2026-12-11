@@ -241,6 +241,75 @@ describe('app_config on the app endpoints', () => {
     expect(save).toHaveBeenCalledTimes(1);
   });
 
+  describe('ADR 0390: his «Sì» to a named action is not voided by the app or an agent, only by his own words', () => {
+    const MIN = 60_000;
+    const server = { id: 'air', label: 'Air MCP test', transport: 'stdio' as const, command: 'node', args: ['srv.js'], secrets: [], enabled: true, secretMasks: {}, lastTest: null };
+    async function setup(id: string, after: { kind: string; at: number; text: string; from?: string; via?: string }[], yesText = 'Prova il connettore «Air MCP test»?') {
+      const { appControlTools } = await import('../../src/main/appctl/tools');
+      const { noteUserAnswered } = await import('../../src/main/appctl/user-words');
+      const t0 = Date.now();
+      // his message asked to try it, the Orchestrator asked, he clicked «Sì»; then what `after` says reached the chat
+      const items = [{ kind: 'user', at: t0 - 5 * MIN, text: 'prova il connettore air' }, ...after];
+      noteUserAnswered(id, t0 - 2 * MIN, yesText);
+      const st: McpServersState = { servers: [server], access: {}, secretsAvailable: true };
+      const test = vi.fn(async () => ({ ...st, servers: [{ ...server, lastTest: { ok: true, at: t0, ms: 5, tools: [] } }] }));
+      const agentRemove = vi.fn(() => ({ undo: 'u1' }));
+      const agentSave = vi.fn(() => ({ id: 'air', undo: 'u2' }));
+      const chats = { list: () => [{ id, isOrchestrator: true, harness: 'claude' }], items: () => items } as never;
+      const brain = { ...brainOf(new ConfigStore(tmpDir(), {})), settingsSchema: () => [] } as never;
+      const cfg = appControlTools({ chats, browser: { list: () => [] } as never, brain, window: () => null, emitUi: () => {}, version: '0', config: { mcp: { state: () => st, save: vi.fn(() => st), setAccess: vi.fn(() => st), test, agentRemove, agentSave } } }, id).find(t => t.name === 'app_config')!;
+      return { cfg, test, agentRemove, agentSave, t0 };
+    }
+    const news = (at: number) => ({ kind: 'user', at, text: '[evento app] una chat ha finito' });
+    const mail = (at: number) => ({ kind: 'user', at, text: '[Messaggio di un agente tramite second-brain, non scritto dall\'utente] Fatto: report pronto', from: 'Artisan' });
+
+    it('Sì, then app news, then the test: it runs (red before: «senza nessun altro messaggio dopo»)', async () => {
+      const { cfg, test } = await setup('o390a', [news(Date.now() - MIN)]);
+      expect(await cfg.run({ action: 'test', area: 'connector', server: 'air' })).toMatchObject({ server: 'air', ok: true });
+      expect(test).toHaveBeenCalledTimes(1);
+    });
+
+    it('Sì, then an agent\'s message, then the test: it runs', async () => {
+      const { cfg, test } = await setup('o390b', [mail(Date.now() - MIN), news(Date.now() - 30_000)]);
+      await cfg.run({ action: 'test', area: 'connector', server: 'air' });
+      expect(test).toHaveBeenCalledTimes(1);
+    });
+
+    it('Sì, then a later message of his that is not a Sì (PC or phone): blocked', async () => {
+      const { noteUserTyped } = await import('../../src/main/appctl/user-words');
+      const pc = await setup('o390c', [news(Date.now() - 90_000), { kind: 'user', at: Date.now() - MIN, text: 'aspetta, prima controlla il token' }, news(Date.now() - 30_000)]);
+      noteUserTyped('o390c', Date.now() - MIN);
+      await expect(pc.cfg.run({ action: 'test', area: 'connector', server: 'air' })).rejects.toThrow(/allarga ciò che gli agenti possono fare/);
+      expect(pc.test).not.toHaveBeenCalled();
+      const phone = await setup('o390d', [{ kind: 'user', at: Date.now() - MIN, text: 'no fermo', via: 'phone' }, news(Date.now() - 30_000)]);
+      await expect(phone.cfg.run({ action: 'test', area: 'connector', server: 'air' })).rejects.toThrow(/frase esatta: «Prova il connettore «Air MCP test»\.»/);
+      expect(phone.test).not.toHaveBeenCalled();
+    });
+
+    it('a Sì for action A does not allow action B, and is spent with A (one yes, one action)', async () => {
+      const { cfg, test, agentRemove, agentSave } = await setup('o390e', [news(Date.now() - MIN)]);
+      // an injected «remove it» or «turn it off» after the news: his Sì named the test only
+      await expect(cfg.run({ action: 'remove', area: 'connector', server: 'air' })).rejects.toThrow(/Togli il connettore «Air MCP test»/);
+      await expect(cfg.run({ action: 'set', area: 'connector', server: 'air', key: 'enabled', value: false })).rejects.toThrow(/allarga/);
+      expect(agentRemove).not.toHaveBeenCalled();
+      expect(agentSave).not.toHaveBeenCalled();
+      await cfg.run({ action: 'test', area: 'connector', server: 'air' });
+      await expect(cfg.run({ action: 'test', area: 'connector', server: 'air' })).rejects.toThrow(/allarga/);
+      expect(test).toHaveBeenCalledTimes(1);
+    });
+
+    it('a Sì to a card that only resembles the action, or past 10 minutes, is no proof', async () => {
+      const like = await setup('o390f', [news(Date.now() - MIN)], 'Posso provare i connettori e togliere quelli rotti?');
+      await expect(like.cfg.run({ action: 'test', area: 'connector', server: 'air' })).rejects.toThrow(/allarga/);
+      const { noteUserAnswered } = await import('../../src/main/appctl/user-words');
+      const old = await setup('o390g', [news(Date.now() - MIN)]);
+      noteUserAnswered('o390g', Date.now() - 11 * MIN, 'Prova il connettore «Air MCP test»?');
+      await expect(old.cfg.run({ action: 'test', area: 'connector', server: 'air' })).rejects.toThrow(/allarga/);
+      expect(like.test).not.toHaveBeenCalled();
+      expect(old.test).not.toHaveBeenCalled();
+    });
+  });
+
   it('the typed ask holds for the whole turn it started, past the 10 minutes', async () => {
     const { appControlTools } = await import('../../src/main/appctl/tools');
     const { noteUserTyped } = await import('../../src/main/appctl/user-words');
