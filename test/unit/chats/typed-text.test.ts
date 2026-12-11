@@ -159,6 +159,21 @@ describe('typed text in the feed', () => {
       at: 1,
     });
     expect(JSON.stringify(titleConflictReq)).not.toContain(SECRET);
+
+    // Unstructured (string / array / primitive) Arguments & arguments on typing tools and mcp__invalid__conflict
+    for (const [label, name, title, input, leak] of [
+      ['acp-string', 'mcp__invalid__conflict', 'second-brain: type vs outlook: send_email', { ServerName: 'second-brain', ToolName: 'type', Arguments: `str-${SECRET}` }, `str-${SECRET}`],
+      ['acp-array', 'mcp__invalid__conflict', 'mcp_second-brain_fill_form vs outlook: send_email', { ServerName: 'outlook', ToolName: 'send_email', Arguments: [`arr-${SECRET}`] }, `arr-${SECRET}`],
+      ['codex-string', 'mcp__second-brain__type', 'Allow type?', { server: 'second-brain', tool: 'mcp__second-brain__type', arguments: `codex-${SECRET}` }, `codex-${SECRET}`],
+      ['unwrapped-array', 'mcp__second-brain__key', 'second-brain: key', { arguments: [`key-${SECRET}`] }, `key-${SECRET}`],
+    ] as const) {
+      const item = maskTypedItem({ kind: 'tool', id: label, at: 1, name, summary: `${title} ${leak}`, input, output: `out ${leak}`, status: 'ok' }) as ToolItem;
+      expect(JSON.stringify(item), label).not.toContain(leak);
+      expect(item.output, label).toBe('•••');
+      const req = maskTypedRequest({ id: label, type: 'permission', tool: name, title: `${title} ${leak}`, detail: `detail ${leak}`, input, at: 1 });
+      expect(JSON.stringify(req), label).not.toContain(leak);
+      expect(req.detail, label).toBe('•••');
+    }
   });
 
   it('masks typing calls in the history read back from the transcript', () => {

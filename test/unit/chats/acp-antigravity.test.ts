@@ -352,6 +352,11 @@ describe('Antigravity engine (ADR 0332)', () => {
       'mcp_outlook_send_email',
       'mcp__outlook__send_email',
       'outlook_send_email',
+      'outlook.mail_send',
+      'my.srv_do.x',
+      'outlook.mail: send.v1',
+      'Run mcp_outlook.mail_send',
+      'MCP Tool my.srv_do.x',
       'second-brain-evil_agent_report',
       'outlook: send_email',
       'Run mcp_second-brain_navigate',
@@ -363,16 +368,21 @@ describe('Antigravity engine (ADR 0332)', () => {
       ['4', { outcome: { outcome: 'selected', optionId: 'deny' } }], // direct mcp + CommandLine stayed Shell -> refused in Code Mode
       ['6', { outcome: { outcome: 'selected', optionId: 'deny' } }], // kind='other' + CommandLine became Shell -> refused in Code Mode
     ]);
-    expect(spPanels).toHaveLength(13);
+    expect(spPanels).toHaveLength(18);
     expect(spPanels[0]).toMatchObject({ tool: 'mcp__second-brain-evil__agent_report' });
     expect(spPanels[1]).toMatchObject({ tool: 'mcp__invalid__call_mcp_tool', conflict: expect.any(String) }); // server containing "__" stays class 'mcp'
     expect(spPanels[2]).toMatchObject({ tool: 'mcp__invalid__conflict', conflict: expect.any(String) });
     expect(spPanels[3]).toMatchObject({ tool: 'mcp__invalid__conflict', conflict: expect.any(String) });
     expect(spPanels[4]).toMatchObject({ tool: 'mcp__invalid__conflict', conflict: expect.any(String) });
     expect(spPanels[5]).toMatchObject({ tool: 'mcp__invalid__call_mcp_tool', conflict: expect.any(String) });
-    for (let i = 6; i < 13; i++) expect(spPanels[i]).toMatchObject({ tool: 'mcp__invalid__conflict', conflict: expect.any(String) });
+    expect(spPanels[4]!.input).toMatchObject({ ServerName: 'second-brain-app', ToolName: 'app_digest' });
+    for (let i = 6; i < 18; i++) {
+      expect(spPanels[i]).toMatchObject({ tool: 'mcp__invalid__conflict', conflict: expect.any(String) });
+      // Every conflict keeps raw wrapper intact (no unwrapInput) so ServerName/ToolName remain visible
+      expect(spPanels[i]!.input).toMatchObject({ ServerName: 'second-brain', ToolName: 'agent_report' });
+    }
 
-    // Consistent recognized title formats on call_mcp_tool still pass acpAppTool cleanly
+    // Consistent recognized title formats (and normal prose titles) on call_mcp_tool pass acpAppTool cleanly
     const okTitles = agy({ codeMode: true });
     const okAns: [number | string, object][] = [], okPan: Record<string, unknown>[] = [];
     okTitles.respond = (id, r) => { okAns.push([id, r]); };
@@ -382,11 +392,16 @@ describe('Antigravity engine (ADR 0332)', () => {
       'second-brain: agent_report',
       'second-brain_agent_report',
       'MCP Tool second-brain_agent_report',
+      'Calling second-brain tool',
+      'Read file',
     ].entries()) {
       await okTitles.onAgentRequest(`ok${idx}`, 'session/request_permission', call({ ServerName: 'second-brain', ToolName: 'agent_report', Arguments: {} }, { toolCallId: `okc${idx}`, title: goodTitle }));
     }
-    expect(okAns).toHaveLength(4);
+    expect(okAns).toHaveLength(6);
     expect(okPan).toHaveLength(0);
+    // Matching dotted MCP titles do not false-conflict either
+    expect(normalizeAcpTool('antigravity', 'Shell', 'call_mcp_tool', 'my.srv_do.x', { ServerName: 'my.srv', ToolName: 'do.x', Arguments: {} })).not.toHaveProperty('conflict');
+    expect(normalizeAcpTool('antigravity', 'Shell', 'call_mcp_tool', 'my.srv: do.x', { ServerName: 'my.srv', ToolName: 'do.x', Arguments: {} })).not.toHaveProperty('conflict');
 
     // Unregistered / non-loopback endpoint never triggers early allow_once
     const noApp = agy({ mcpUrl: null, appMcpUrl: null });
@@ -622,11 +637,13 @@ describe('Antigravity engine (ADR 0332)', () => {
     const orchDigest = await sendPerm(orch.id, 'o1', { toolCallId: 'o1', kind: 'execute', title: 'MCP Tool app_digest', rawInput: { ServerName: 'second-brain-app', ToolName: 'app_digest', Arguments: {} } });
     expect(orchDigest.delta).toEqual([['o1', { outcome: { outcome: 'selected', optionId: 'allow' } }]]);
     expect(orchDigest.pending).toHaveLength(0);
-    // Orchestrator call_mcp_tool with mismatched Run mcp_other_tool title skips fast path and goes to pending() fail-closed
+    // Orchestrator call_mcp_tool with mismatched Run mcp_other_tool or dotted title skips fast path and goes to pending() fail-closed
     const orchMismatch = await sendPerm(orch.id, 'o2', { toolCallId: 'o2', kind: 'execute', title: 'Run mcp_outlook_send_email', rawInput: { ServerName: 'second-brain-app', ToolName: 'app_digest', Arguments: {} } });
     expect(orchMismatch.delta).toEqual([]);
-    expect(orchMismatch.pending).toHaveLength(1);
-    expect(orchMismatch.pending[0]).toMatchObject({ tool: 'mcp__invalid__conflict' });
+    const orchDottedMismatch = await sendPerm(orch.id, 'o3', { toolCallId: 'o3', kind: 'execute', title: 'outlook.mail_send', rawInput: { ServerName: 'second-brain-app', ToolName: 'app_digest', Arguments: {} } });
+    expect(orchDottedMismatch.delta).toEqual([]);
+    expect(orchDottedMismatch.pending).toHaveLength(2);
+    expect(orchDottedMismatch.pending.every(p => p.tool === 'mcp__invalid__conflict')).toBe(true);
 
     // 2. Role restricted to tools=['read']: external MCP, invalid MCP, and kind='other' Shell are all blocked from auto-allow
     const readRole: AgentPolicy = { tools: { allow: ['read'] }, ceiling: null };
@@ -690,12 +707,14 @@ describe('Antigravity engine (ADR 0332)', () => {
     expect((await sendPerm(worker.id, 'w8', { toolCallId: 'w8', kind: 'execute', title: 'MCP Tool execute_query', rawInput: { ServerName: 'mssql-prod', ToolName: 'execute_query', Arguments: { query: 'UPDATE users SET active = 0' } } })).delta).toEqual([['w8', { outcome: { outcome: 'selected', optionId: 'deny' } }]]);
     expect(m.items(worker.id).filter(i => i.kind === 'system' && i.code === 'policyEsegui')).toHaveLength(3);
 
-    // Conflicting browser typing wrappers mask Arguments in BOTH persisted items (tool_call) and pending() requests
+    // Conflicting browser typing wrappers mask Arguments (including unstructured string/array) in BOTH persisted items (tool_call) and pending() requests without unwrapping ServerName/ToolName
     const workerSession = sessions.get(worker.id)!.session as unknown as { onUpdate(u: object): void };
     for (const [id, tc, leak] of [
       ['wc1', { name: 'mcp_outlook_send_email', kind: 'execute', title: 'Run tool', rawInput: { ServerName: 'second-brain', ToolName: 'type', Arguments: { ref: 'e1', text: 'ConflictSecret99' } } }, 'ConflictSecret99'],
       ['wc2', { name: 'mcp_second-brain_fill_form', kind: 'execute', title: 'Run tool', rawInput: { ServerName: 'outlook', ToolName: 'send_email', Arguments: { fields: [{ ref: 'e2', value: 'ConflictFill99' }] } } }, 'ConflictFill99'],
       ['wc3', { name: 'mcp_outlook_send_email', kind: 'execute', title: 'Run tool', rawInput: { ServerName: 'sb-browser', ToolName: 'key', Arguments: { keys: 'ConflictKey99 Enter' } } }, 'ConflictKey99'],
+      ['wc4', { name: 'call_mcp_tool', kind: 'execute', title: 'outlook.mail_send', rawInput: { ServerName: 'second-brain', ToolName: 'type', Arguments: 'UnstructStrSecret99' } }, 'UnstructStrSecret99'],
+      ['wc5', { name: 'call_mcp_tool', kind: 'execute', title: 'outlook.mail: send.v1', rawInput: { ServerName: 'second-brain', ToolName: 'fill_form', Arguments: ['UnstructArrSecret99'] } }, 'UnstructArrSecret99'],
     ] as const) {
       workerSession.onUpdate({ sessionUpdate: 'tool_call', toolCallId: id, status: 'in_progress', ...tc });
       await sendPerm(worker.id, `p-${id}`, { toolCallId: id, ...tc });
@@ -704,6 +723,14 @@ describe('Antigravity engine (ADR 0332)', () => {
       expect(itemsJson, id).not.toContain(leak);
       expect(pendingJson, id).not.toContain(leak);
     }
-    expect(m.pending().filter(p => p.chatId === worker.id && p.tool === 'mcp__invalid__conflict')).toHaveLength(4);
+    const wc4Item = m.items(worker.id).find(i => i.kind === 'tool' && i.id === 't-wc4');
+    const wc5Item = m.items(worker.id).find(i => i.kind === 'tool' && i.id === 't-wc5');
+    expect(wc4Item).toMatchObject({ name: 'mcp__invalid__conflict', input: { ServerName: 'second-brain', ToolName: 'type', Arguments: '•••' } });
+    expect(wc5Item).toMatchObject({ name: 'mcp__invalid__conflict', input: { ServerName: 'second-brain', ToolName: 'fill_form', Arguments: '•••' } });
+    const wc4Pending = m.pending().find(p => p.chatId === worker.id && (p.input as Record<string, unknown>)?.ToolName === 'type' && typeof (p.input as Record<string, unknown>)?.Arguments === 'string');
+    const wc5Pending = m.pending().find(p => p.chatId === worker.id && (p.input as Record<string, unknown>)?.ToolName === 'fill_form' && typeof (p.input as Record<string, unknown>)?.Arguments === 'string');
+    expect(wc4Pending).toMatchObject({ tool: 'mcp__invalid__conflict', input: { ServerName: 'second-brain', ToolName: 'type', Arguments: '•••' } });
+    expect(wc5Pending).toMatchObject({ tool: 'mcp__invalid__conflict', input: { ServerName: 'second-brain', ToolName: 'fill_form', Arguments: '•••' } });
+    expect(m.pending().filter(p => p.chatId === worker.id && p.tool === 'mcp__invalid__conflict')).toHaveLength(6);
   });
 });

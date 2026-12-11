@@ -68,8 +68,10 @@ export function acpAppTool(name: string, mcpUrl?: string | null, appMcpUrl?: str
 export const CODE_MODE_REFUSED = ['Shell', 'Read', 'Edit', 'Delete', 'Move', 'Search', 'TaskStop'] as const;
 export function codeModeRefuses(kindName: string): boolean { return (CODE_MODE_REFUSED as readonly string[]).includes(kindName); }
 
-const SAFE_MCP_SERVER = /^[A-Za-z0-9._-]+$/;
-const SAFE_MCP_TOOL = /^[A-Za-z0-9._:-]+$/;
+const MCP_SERVER_CHARS = 'A-Za-z0-9._-';
+const MCP_TOOL_CHARS = 'A-Za-z0-9._:-';
+const SAFE_MCP_SERVER = new RegExp(`^[${MCP_SERVER_CHARS}]+$`);
+const SAFE_MCP_TOOL = new RegExp(`^[${MCP_TOOL_CHARS}]+$`);
 const APP_MCP_SERVERS = new Set(['second-brain', 'second-brain-app']);
 
 export interface NormalizedAcpTool {
@@ -123,30 +125,35 @@ function directMcpParts(name: string): { server: string; tool: string } | null {
 }
 
 const GENERIC_TITLE_LABELS = new Set(['tool', 'strumento', 'mcp', 'run', 'running']);
+const TITLE_MCP_TOKEN_RE = new RegExp(`\\b(mcp__?[${MCP_TOOL_CHARS}]*)`, 'i');
+const TITLE_MCP_TOOL_RE = new RegExp(`^MCP Tool\\s+([${MCP_TOOL_CHARS}]+)$`, 'i');
+const TITLE_COLON_RE = new RegExp(`^(?:(?:Tool|Strumento):\\s+)?([${MCP_SERVER_CHARS}]+):\\s+([${MCP_TOOL_CHARS}]+)(?:\\s|$)`, 'i');
+const TITLE_BARE_ID_RE = new RegExp(`^(?:(?:Run|Strumento)\\s+|Tool:\\s+)?([${MCP_SERVER_CHARS}]+_[${MCP_TOOL_CHARS}]+)$`, 'i');
 
 /** Reconciles an ACP display title against an expected MCP server/tool identity across all recognized ACP title
- *  spellings (Run mcp_*, mcp_*, mcp__*, MCP Tool *, <server>: <tool>, <server>_<tool>). Returns a conflict
- *  description when the title names a different or malformed MCP identity; null when consistent or generic. */
+ *  spellings (Run mcp_*, mcp_*, mcp__*, MCP Tool *, <server>: <tool>, <server>_<tool>) using the exact MCP
+ *  server/tool identifier alphabet. Returns a conflict token when the title names a different or malformed
+ *  MCP identity; null when consistent or generic. */
 function titleMcpConflict(title: string, expectedServer: string, expectedTool: string): string | null {
   if (!title) return null;
-  const mcpToken = /\b(mcp__?[A-Za-z0-9._:-]*)\b/i.exec(title)?.[1];
+  const mcpToken = TITLE_MCP_TOKEN_RE.exec(title)?.[1];
   if (mcpToken) {
     const parts = directMcpParts(mcpToken);
     if (!parts || parts.server !== expectedServer || parts.tool !== expectedTool) return mcpToken;
     return null;
   }
-  const mcpToolTitle = /^MCP Tool\s+([A-Za-z0-9._:-]+)$/i.exec(title)?.[1];
+  const mcpToolTitle = TITLE_MCP_TOOL_RE.exec(title)?.[1];
   if (mcpToolTitle) {
     if (mcpToolTitle === expectedTool || mcpToolTitle === `${expectedServer}_${expectedTool}`) return null;
     return mcpToolTitle;
   }
-  const colonMatch = /^(?:(?:Tool|Strumento):\s+)?([A-Za-z0-9._-]+):\s+([A-Za-z0-9._:-]+)(?:\s|$)/i.exec(title);
+  const colonMatch = TITLE_COLON_RE.exec(title);
   if (colonMatch && !GENERIC_TITLE_LABELS.has(colonMatch[1]!.toLowerCase())) {
     const [, s, t] = colonMatch;
     if (s !== expectedServer || t !== expectedTool) return `${s}: ${t}`;
     return null;
   }
-  const bareId = /^(?:(?:Run|Strumento)\s+|Tool:\s+)?([A-Za-z0-9-]+_[A-Za-z0-9_-]+)$/i.exec(title)?.[1];
+  const bareId = TITLE_BARE_ID_RE.exec(title)?.[1];
   if (bareId) {
     if (bareId === 'call_mcp_tool' || bareId === expectedTool || bareId === `${expectedServer}_${expectedTool}`) return null;
     return bareId;
@@ -244,13 +251,12 @@ export function normalizeAcpTool(
           tool: 'mcp__invalid__conflict', appTool: '', isMcp: true,
           title: `${display} vs ${titleMismatch}`,
           conflict: 'conflicting call_mcp_tool title and wrapper',
-          unwrapInput: unwrapCallMcpInput,
         };
       }
       if (!safe) {
         return {
           tool: 'mcp__invalid__call_mcp_tool', appTool: '', isMcp: true, title: display,
-          conflict: 'invalid MCP server or tool name', unwrapInput: unwrapCallMcpInput,
+          conflict: 'invalid MCP server or tool name',
         };
       }
       const mcpName = `mcp__${server}__${tool}`;
