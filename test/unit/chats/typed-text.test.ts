@@ -236,6 +236,25 @@ describe('typed text in the feed', () => {
       expect(item.output, label).toBe('•••');
       expect(req.detail, label).toBe('•••');
     }
+
+    // TYPING_TOOL-matching toolName containing a secret prefix/suffix must not leak into unread summary/title
+    const prefixLeak = 'prefixleak77', suffixLeak = 'suffixleak88';
+    const leakyTool = `mcp__${prefixLeak}second-brain${suffixLeak}__type`;
+    for (const [label, input] of [
+      ['toolname-empty', {}],
+      ['toolname-mixed', { ServerName: 'second-brain', ToolName: 'type', text: topSecret, Arguments: rawSecret }],
+    ] as const) {
+      const item = maskTypedItem({ kind: 'tool', id: label, at: 1, name: leakyTool, summary: `Run ${leakyTool}`, input, output: 'out', status: 'ok' }) as ToolItem;
+      const req = maskTypedRequest({ id: label, type: 'permission', tool: leakyTool, title: `Run ${leakyTool}`, detail: 'det', input, at: 1 });
+      expect(item.summary, label).toBe('second-brain: type');
+      expect(req.title, label).toBe('second-brain: type');
+      for (const labelText of [item.summary, req.title]) {
+        expect(labelText, label).not.toContain(prefixLeak);
+        expect(labelText, label).not.toContain(suffixLeak);
+      }
+      expect(item.output, label).toBe('•••');
+      expect(req.detail, label).toBe('•••');
+    }
   });
 
   it('masks typing calls in the history read back from the transcript', () => {

@@ -22,17 +22,17 @@ const CANON_SERVERS = ['second-brain', 'sb-browser'] as const;
 const CANON_TOOLS = ['type', 'fill_form', 'key'] as const;
 const OPENCODE_UNREAD = /^Strumento\s+(second-brain|sb-browser)_(?:browser_)?(type|fill_form|key)\b/i;
 
-/** Returns a purely canonical fixed label when typing arguments are unreadable or unstructured: never copies
- *  any character or separator from raw summary/title text. */
-function unreadLabel(text: string, toolName: string, kind: Typing): string {
-  if (TYPING_TOOL.test(toolName)) return toolName;
+/** Returns a purely closed-set canonical literal when typing arguments are unreadable or unstructured: never
+ *  returns raw toolName or copies any character or separator from raw summary/title text. */
+function unreadLabel(text: string, kind: Typing): string {
   const oc = OPENCODE_UNREAD.exec(text);
   if (oc) {
     const srv = CANON_SERVERS.find(s => s === oc[1]!.toLowerCase()) ?? CANON_SERVERS[0];
     const op = CANON_TOOLS.find(t => t === oc[2]!.toLowerCase());
     if (op) return `Strumento ${srv}_${op}`;
   }
-  return kind === 'any' ? MASK : `second-brain: ${kind}`;
+  const op = CANON_TOOLS.find(t => t === kind);
+  return op ? `second-brain: ${op}` : MASK;
 }
 
 /** The app's browser server named without its tool: Codex's panel when two of its calls run at once (codex.ts). */
@@ -173,9 +173,9 @@ export function maskTypedItem(item: ChatItem): ChatItem {
   const kind = typingTool(item.name, item.summary, item.input);
   if (!kind) return item;
   const values = valuesOf(kind, item.input);
-  // unreadable or unstructured arguments: use purely canonical label (never copy raw text) & redact output
+  // unreadable or unstructured arguments: use closed-set canonical label (never raw text/toolName) & redact output
   if (unread(kind, item.input)) {
-    return { ...item, input: maskArgs(kind, item.input), summary: unreadLabel(item.summary, item.name, kind), ...(typeof item.output === 'string' ? { output: MASK } : {}) };
+    return { ...item, input: maskArgs(kind, item.input), summary: unreadLabel(item.summary, kind), ...(typeof item.output === 'string' ? { output: MASK } : {}) };
   }
   if (!values.length) return item;   // nothing typed (only named keys, or another tool of the browser server)
   return { ...item, input: maskArgs(kind, item.input), summary: scrub(item.summary, values),
@@ -188,7 +188,7 @@ export function maskTypedRequest<T extends Omit<PendingRequest, 'chatId'>>(req: 
   if (!kind) return req;
   const values = valuesOf(kind, req.input);
   if (unread(kind, req.input)) {
-    return { ...req, input: maskArgs(kind, req.input), title: unreadLabel(req.title, req.tool, kind), detail: MASK };
+    return { ...req, input: maskArgs(kind, req.input), title: unreadLabel(req.title, kind), detail: MASK };
   }
   if (!values.length) return req;
   return { ...req, input: maskArgs(kind, req.input), title: scrub(req.title, values),
