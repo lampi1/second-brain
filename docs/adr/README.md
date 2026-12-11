@@ -168,7 +168,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0172](0172-engines-below-normal-priority.md) Engines run below normal CPU priority; stalls say whether the app was working or waiting — accepted
 - [0173](0173-working-line-shows-real-activity.md) The working line shows what the chat really does — accepted
 - [0174](0174-classifiers-calibrated-under-approval.md) Classifiers learn from confirmed outcomes, under the user's approval — accepted
-- [0175](0175-shared-routine-runtime-package.md) One routine runtime for the app and the terminal: `packages/routine-runtime` — amended, partly superseded by 0179, 0325; amended by 0324
+- [0175](0175-shared-routine-runtime-package.md) One routine runtime for the app and the terminal: `packages/routine-runtime` — amended, partly superseded by 0179, 0325, 0385; amended by 0324
 - [0176](0176-routine-package-embedded-secrets.md) Routine packages carry their secrets in clear text (exception to AGENTS.md rule 2) — accepted, partly superseded by 0179, 0325
 - [0177](0177-bounded-routine-polling.md) Bound routine polling to the records it needs — accepted, partly superseded by 0179
 - [0178](0178-mcp-form-and-report-compatibility.md) Accept supported MCP forms and recover harmless report shape errors — accepted
@@ -300,7 +300,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0321](0321-a-routine-step-can-leave-the-login-page-unsigned.md) A routine step can leave the login page as it is (`relogin: false`) — accepted
 - [0323](0323-artifacts-light-paged-and-cleaned.md) Artifacts: twenty at a time, light pictures, and a daily cleanup of old screenshots — the, partly superseded by 0328
 - [0324](0324-retrigger-tags-and-entries-for-routine-packages.md) A routine package can run a work item again: retrigger tags and entries — accepted
-- [0325](0325-routines-leave-the-app.md) Routines leave the app — accepted
+- [0325](0325-routines-leave-the-app.md) Routines leave the app — accepted; completed by 0385
 - [0327](0327-one-question-one-row-one-answer.md) One question, one row, one answer — accepted
 - [0328](0328-artifacts-only-what-the-user-asked-for.md) Artifacts: only what the user asked for, one list, all opened in the app, and a real full screen — accepted
 - [0329](0329-an-open-card-takes-the-orchestrators-field.md) An open card takes what he writes in the Orchestrator's field — accepted
@@ -352,6 +352,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0382](0382-question-visuals-choices-and-sticky-fast.md) Question visuals, short choices, no last message, and sticky Fast mode — accepted
 - [0383](0383-retire-orchestrator-topics.md) The Orchestrator's topics are retired; its context rollover stays, with a general brief — accepted
 - [0384](0384-tracked-orchestrator-requests.md) Tracked Orchestrator requests, transition notices, thread jump, and `app_requests` — accepted
+- [0385](0385-routine-engine-leaves-the-repository.md) The routine engine leaves the repository — accepted
 - [0386](0386-daily-opening-card.md) Daily opening card from a brain-configured file — accepted
 - [0389](0389-acp-ends-without-an-engine-fault.md) An ACP engine's end that is no engine fault (a close during its start, a Windows outside end) is not logged as an error — accepted
 - [0390](0390-a-named-yes-outlives-app-news.md) The user's «Sì» to a named action is not voided by app news or agents' mail, only by his own words — accepted

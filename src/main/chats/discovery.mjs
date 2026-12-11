@@ -104,8 +104,7 @@ export function discoverClaude({ override, release = null, starts = [process.cwd
 
 /** The installed Claude Code the app can start without a shell. On Windows a claude.exe (native installer, WinGet);
  * an npm install's claude.cmd shim cannot be spawned without a shell (Node refuses .cmd since CVE-2024-27980, and the
- * chat arguments are not shell-safe), so its package's cli.js runs instead with the user's node (claudeScriptCommand; as
- * packages/routine-runtime resolveClaudeCommand); a shim without cli.js or node counts as not installed. */
+ * chat arguments are not shell-safe), so its package's cli.js runs instead with the user's node (claudeScriptCommand); a shim without cli.js or node counts as not installed. */
 function installedClaude(env, platform) {
   if (platform !== 'win32') return findCli('claude', env, platform);
   const exe = findCli('claude.exe', env, platform);

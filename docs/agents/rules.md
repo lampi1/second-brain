@@ -58,8 +58,8 @@ the Cursor CLI.
 ## 5. No production from agents or routines
 
 No agent, tool or routine runner ever runs a prod command (prod DB, ops scripts, write `az`). The app has no routine
-section (ADR 0325): it never prepares, starts or reads a routine. The terminal runtime's production boundary
-(`packages/routine-runtime`) remains unchanged.
+section (ADR 0325) and the repository holds no routine engine (ADR 0385): it never prepares, starts or reads a
+routine.
 
 ## 6. Coexistence
 

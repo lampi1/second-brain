@@ -13,7 +13,7 @@
 // level, scope, chat, text, since). Used by every main-process module: `import { log } from './log'`.
 import fs from 'node:fs';
 import path from 'node:path';
-import { redact } from '../../packages/routine-runtime/src/mask';
+import { redact } from './mask';
 import { DIGEST_KEEP_DAYS, digestedDays, JOURNAL_DIR, updateDigest } from './log-digest';
 
 export type Level = 'debug' | 'info' | 'warn' | 'error';
@@ -26,9 +26,8 @@ export interface Entry { t: string; lvl: Level; scope: string; msg: string; chat
 /** Raw log files are kept this many days (their summary lives on in the digest, log-digest.ts). */
 export const LOG_KEEP_DAYS = 14;
 
-// The masking itself lives in the shared routine runtime (ADR 0175): the app log and the routine run folders use one
-// list of secret shapes and one set of registered values.
-export { addRedaction, redact } from '../../packages/routine-runtime/src/mask';
+// The masking itself lives in mask.ts (ADR 0385), re-exported for the rest of the app.
+export { addRedaction, redact } from './mask';
 
 class Logger {
   private dir: string | null = null;

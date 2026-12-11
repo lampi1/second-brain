@@ -210,8 +210,8 @@ export function pickTests(changed, testFiles, read, { helpers = [], hooks = new 
   const picked = new Set(changed.filter(f => TEST_FILE.test(f) && testFiles.includes(f)));
   const covered = new Set();
   for (const t of testFiles) {
-    // a same-name test runs, but covers the source only from one of its folders (chats/claude.test.ts is not
-    // packages/routine-runtime/src/claude.ts's test)
+    // a same-name test runs, but covers the source only from one of its folders (chats/claude.test.ts is not the test
+    // of a claude.ts in another folder)
     const same = byName.get(path.posix.basename(t).replace(TEST_FILE, '')) ?? [];
     const hits = sources.length ? reach(t) : [];
     if (same.length || hits.length) picked.add(t);
