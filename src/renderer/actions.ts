@@ -7,7 +7,7 @@
 // in a new one, the brain pages' bridge ("Discuti"), the quote of a selected text on a right click (startQuote, ADR 0300) and the ui:command event from main.
 // Used by App.tsx (keyboard), the command palette, the sidebar, the notification center, the top bar and the tiles.
 import { openMcpDraft } from './lib/mcp-servers';
-import type { EventMap, Harness, MorningNext, PendingRequest, TrackedRequest } from '@shared/contract';
+import type { EventMap, Harness, MorningNext, PendingRequest, RequestStateNotice, TrackedRequest } from '@shared/contract';
 import { notify } from './lib/notice';
 import { activeElementChatId, noticeMuteKindForRequest, noticeToneForRequest, shouldShowRequestToast } from './lib/request-notice';
 import { nextPriority } from '@shared/morning';
@@ -25,7 +25,7 @@ import { touch } from './lib/autoclose';
 import { hubRedirect } from './lib/memory-hub';
 import { trendRedirect } from './lib/andamento';
 import { isBusy } from './store/state';
-import { app, closeChat, closeTab, continueChat, createRoutedChat, dispatch, markRequestSeen, onRequestNotice, setChat, stop, stopAll } from './store/store';
+import { app, closeChat, closeTab, continueChat, createRoutedChat, dispatch, markRequestSeen, setChat, stop, stopAll } from './store/store';
 import { orchestratorIdOf } from './lib/orchestrator-route';
 import { answerLater, openQueue, showQueue } from './lib/later';
 import { planAskKeys, planAskOf, withPlans, type PlanAsk } from './lib/plan-ask';
@@ -826,7 +826,8 @@ export function jumpNextNeedsYou(currentChatId?: string): void {
   openTrackedRequest(pick);
 }
 
-onRequestNotice?.(notice => {
+/** Route a tracked-request state-transition notice into the unified toast system, respecting chat focus (ADR 0384). */
+export function handleRequestNotice(notice: RequestStateNotice): void {
   if (!shouldShowRequestToast(notice, ui.get(), activeElementChatId())) return;
   const labelKey = notice.state === 'needs_you' ? 'chat.req.notice.needs_you' : notice.state === 'blocked' ? 'chat.req.notice.blocked' : 'chat.req.notice.finished';
   notify({
@@ -845,4 +846,4 @@ onRequestNotice?.(notice => {
       },
     },
   });
-});
+}

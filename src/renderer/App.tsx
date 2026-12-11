@@ -13,10 +13,10 @@ import { relayToasts } from './brain/components/ui';
 import { goSequence, resolveShortcut } from './lib/keys';
 import { schedule, setBlocked, setKnownTabs } from './lib/viewports';
 import { sameList } from './store/state';
-import { useApp } from './store/store';
+import { onRequestNotice, useApp } from './store/store';
 import { openModal, closeModal, pageLabel, setFullOrch, setPrefs, toast, ui } from './store/ui';
 import {
-  back, brainBridge, closeViewer, escapeOne, toggleViewerFull, viewerStep, focusTile, forward, go, goTarget, nextThing, openLink, stopAllAsk, stopFocused, closeFocused, toggleCenter, toggleFocusMode, toggleMaximize, toggleOrchestrator, askRenewOrchestrator, newRequest,
+  back, brainBridge, closeViewer, escapeOne, handleRequestNotice, toggleViewerFull, viewerStep, focusTile, forward, go, goTarget, nextThing, openLink, stopAllAsk, stopFocused, closeFocused, toggleCenter, toggleFocusMode, toggleMaximize, toggleOrchestrator, askRenewOrchestrator, newRequest,
   openPlans } from './actions';
 import { TopBar } from './components/TopBar';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -226,7 +226,8 @@ export function App() {
     window.addEventListener('paste', onPaste);
     window.addEventListener('mousedown', onSideButton);
     window.addEventListener('mouseup', onSideButton);
-    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('paste', onPaste); window.removeEventListener('mousedown', onSideButton); window.removeEventListener('mouseup', onSideButton); };
+    const offNotices = onRequestNotice(handleRequestNotice);
+    return () => { offNotices(); window.removeEventListener('keydown', onKey); window.removeEventListener('paste', onPaste); window.removeEventListener('mousedown', onSideButton); window.removeEventListener('mouseup', onSideButton); };
   }, []);
   useHighlight();
   useBrainToastRelay();
