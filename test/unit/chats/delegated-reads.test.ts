@@ -52,7 +52,7 @@ const HELD = ['sqlcmd -S srv -Q "update t set a=1"', './deploy.sh --env producti
 const TOOLS: (ToolClass[] | undefined)[] = [undefined, ['read'], ['read', 'shell-read', 'web'], ['read', 'edit', 'shell']];
 
 describe('a delegated chat (#472)', () => {
-  it.each(['claude', 'codex', 'cursor', 'opencode'] as Harness[])('%s: allows all commands by default without a brain policy, whatever the contract names, shared or isolated', async harness => {
+  it.each(['claude', 'codex', 'cursor', 'opencode', 'antigravity'] as Harness[])('%s: allows all commands by default without a brain policy, whatever the contract names, shared or isolated', async harness => {
     for (const tools of TOOLS) for (const own of [false, true]) {
       const isolated = own ? tmp() : undefined;
       const f = fixture(isolated ? { prepareDelegation: async p => ({ cwd: isolated, parentRunId: p.run?.runId, parentTaskVersion: p.run?.taskVersion }) } : {});
@@ -60,7 +60,7 @@ describe('a delegated chat (#472)', () => {
       expect(c.cwd).toBe(isolated ?? f.dir);
       const where = `${tools ?? 'role'} ${own ? 'own copy' : 'shared'}`;
       expect(f.m.agentPolicy(c.id)?.tools ?? null, where).toBeNull();
-      for (const tool of ['Bash', 'Command']) {
+      for (const tool of ['Bash', 'Command', 'Shell']) {
         for (const r of [...READS, ...HELD]) expect(f.ask(r, tool), `${where}: ${r}`).toBe('allow');
       }
       expect(f.m.pending().filter(p => p.chatId === c.id)).toHaveLength(0);
