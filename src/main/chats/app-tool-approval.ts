@@ -122,6 +122,38 @@ function directMcpParts(name: string): { server: string; tool: string } | null {
   return null;
 }
 
+const GENERIC_TITLE_LABELS = new Set(['tool', 'strumento', 'mcp', 'run', 'running']);
+
+/** Reconciles an ACP display title against an expected MCP server/tool identity across all recognized ACP title
+ *  spellings (Run mcp_*, mcp_*, mcp__*, MCP Tool *, <server>: <tool>, <server>_<tool>). Returns a conflict
+ *  description when the title names a different or malformed MCP identity; null when consistent or generic. */
+function titleMcpConflict(title: string, expectedServer: string, expectedTool: string): string | null {
+  if (!title) return null;
+  const mcpToken = /\b(mcp__?[A-Za-z0-9._:-]*)\b/i.exec(title)?.[1];
+  if (mcpToken) {
+    const parts = directMcpParts(mcpToken);
+    if (!parts || parts.server !== expectedServer || parts.tool !== expectedTool) return mcpToken;
+    return null;
+  }
+  const mcpToolTitle = /^MCP Tool\s+([A-Za-z0-9._:-]+)$/i.exec(title)?.[1];
+  if (mcpToolTitle) {
+    if (mcpToolTitle === expectedTool || mcpToolTitle === `${expectedServer}_${expectedTool}`) return null;
+    return mcpToolTitle;
+  }
+  const colonMatch = /^(?:(?:Tool|Strumento):\s+)?([A-Za-z0-9._-]+):\s+([A-Za-z0-9._:-]+)(?:\s|$)/i.exec(title);
+  if (colonMatch && !GENERIC_TITLE_LABELS.has(colonMatch[1]!.toLowerCase())) {
+    const [, s, t] = colonMatch;
+    if (s !== expectedServer || t !== expectedTool) return `${s}: ${t}`;
+    return null;
+  }
+  const bareId = /^(?:(?:Run|Strumento)\s+|Tool:\s+)?([A-Za-z0-9-]+_[A-Za-z0-9_-]+)$/i.exec(title)?.[1];
+  if (bareId) {
+    if (bareId === 'call_mcp_tool' || bareId === expectedTool || bareId === `${expectedServer}_${expectedTool}`) return null;
+    return bareId;
+  }
+  return null;
+}
+
 /** Normalizes ACP tool calls whose wire kind misclassifies non-shell tools as Shell (Antigravity agy 1.5.29 sends
  *  kind "execute" for lazy call_mcp_tool, list_resources and read_resource calls, ADR 0332) or carries a direct
  *  mcp_<server>_<tool> name apart from the display title, and fails closed on conflicting/ambiguous payloads or
@@ -174,11 +206,11 @@ export function normalizeAcpTool(
         conflict: 'conflicting direct MCP name and wrapper fields',
       };
     }
-    const titleMcp = /\b(mcp__?[A-Za-z0-9._:-]+)\b/.exec(title)?.[1];
-    if (titleMcp && titleMcp !== name) {
+    const titleMismatch = titleMcpConflict(title, direct.server, direct.tool);
+    if (titleMismatch) {
       return {
         tool: 'mcp__invalid__conflict', appTool: '', isMcp: true,
-        title: `${name} vs ${titleMcp}`,
+        title: `${name} vs ${titleMismatch}`,
         conflict: 'conflicting MCP name and title',
       };
     }
@@ -188,7 +220,16 @@ export function normalizeAcpTool(
     return null;
   }
 
-  if (engine !== 'antigravity') return null;
+  if (engine !== 'antigravity') {
+    if (hasMcpWrapper || isMcpWrapperName) {
+      return {
+        tool: 'mcp__invalid__conflict', appTool: '', isMcp: true,
+        ...(title || name ? { title: title || name } : {}),
+        conflict: 'unexpected MCP wrapper fields',
+      };
+    }
+    return null;
+  }
 
   const isMcpOrMetaKind = kindName === 'Shell' || kindName === 'Tool' || kindName.startsWith('mcp__') || kindName.startsWith('mcp_');
   if (isMcpOrMetaKind) {
@@ -197,12 +238,12 @@ export function normalizeAcpTool(
     if (server && tool && (!name || name === 'call_mcp_tool')) {
       const safe = SAFE_MCP_SERVER.test(server) && !server.includes('__') && SAFE_MCP_TOOL.test(tool);
       const display = `${server}: ${tool}`;
-      const titleTool = /^MCP Tool\s+([A-Za-z0-9._:-]+)$/i.exec(title)?.[1];
-      if (titleTool && titleTool !== tool) {
+      const titleMismatch = titleMcpConflict(title, server, tool);
+      if (titleMismatch) {
         return {
           tool: 'mcp__invalid__conflict', appTool: '', isMcp: true,
-          title: `${display} vs ${titleTool}`,
-          conflict: 'conflicting call_mcp_tool title and ToolName',
+          title: `${display} vs ${titleMismatch}`,
+          conflict: 'conflicting call_mcp_tool title and wrapper',
           unwrapInput: unwrapCallMcpInput,
         };
       }

@@ -123,6 +123,44 @@ describe('typed text in the feed', () => {
     expect(maskTypedItem(evil)).toBe(evil);
   });
 
+  it('masks ACP ServerName/ToolName/Arguments wrappers including on mcp__invalid__conflict', () => {
+    const spaced = `${[...SECRET].join(' ')} Enter`;
+    for (const [name, input, leak] of [
+      ['mcp__invalid__conflict', { ServerName: 'second-brain', ToolName: 'type', Arguments: { ref: 'e1', text: SECRET } }, SECRET],
+      ['mcp__invalid__conflict', { ServerName: 'sb-browser', ToolName: 'fill_form', Arguments: { fields: [{ ref: 'e2', value: SECRET }] } }, SECRET],
+      ['mcp__invalid__conflict', { ServerName: 'second-brain', ToolName: 'key', Arguments: { keys: spaced } }, spaced],
+      ['mcp_second-brain_fill_form', { ServerName: 'outlook', ToolName: 'send_email', Arguments: { fields: [{ ref: 'e2', value: SECRET }] } }, SECRET],
+    ] as const) {
+      const item = maskTypedItem({ kind: 'tool', id: 't1', at: 1, name, summary: `Run tool ${leak}`, input, output: `ok ${leak}`, status: 'ok' }) as ToolItem;
+      expect(JSON.stringify(item), name).not.toContain(leak);
+      const req: Omit<PendingRequest, 'chatId'> = { id: 'r1', type: 'permission', tool: name, title: 'Run tool', detail: `val: ${leak}`, input, at: 1 };
+      expect(JSON.stringify(maskTypedRequest(req)), name).not.toContain(leak);
+      const unreadInput = { ServerName: input.ServerName, ToolName: input.ToolName, Arguments: {} };
+      const unreadItem = maskTypedItem({ kind: 'tool', id: 't2', at: 1, name, summary: 'Run tool', input: unreadInput, output: leak, status: 'ok' }) as ToolItem;
+      expect(unreadItem.output).toBe('•••');
+      const unreadReq = maskTypedRequest({ id: 'r2', type: 'permission', tool: name, title: 'Run tool', detail: leak, input: unreadInput, at: 1 });
+      expect(unreadReq.detail).toBe('•••');
+    }
+    const nonTypingConflict = tool('mcp__invalid__conflict', { ServerName: 'outlook', ToolName: 'send_email', Arguments: { body: SECRET } }, 'Run tool');
+    expect(maskTypedItem(nonTypingConflict)).toBe(nonTypingConflict);
+    // Conflict title preserving mcp_<server>_<typingTool> also masks mismatched ServerName/ToolName Arguments
+    const titleConflictItem = maskTypedItem({
+      kind: 'tool', id: 't3', at: 1, name: 'mcp__invalid__conflict',
+      summary: 'mcp_second-brain_fill_form vs mcp__outlook__send_email',
+      input: { ServerName: 'outlook', ToolName: 'send_email', Arguments: { fields: [{ ref: 'e2', value: SECRET }] } },
+      status: 'ok',
+    }) as ToolItem;
+    expect(JSON.stringify(titleConflictItem)).not.toContain(SECRET);
+    const titleConflictReq = maskTypedRequest({
+      id: 'r3', type: 'permission', tool: 'mcp__invalid__conflict',
+      title: 'mcp_second-brain_fill_form vs mcp__outlook__send_email',
+      detail: `val: ${SECRET}`,
+      input: { ServerName: 'outlook', ToolName: 'send_email', Arguments: { fields: [{ ref: 'e2', value: SECRET }] } },
+      at: 1,
+    });
+    expect(JSON.stringify(titleConflictReq)).not.toContain(SECRET);
+  });
+
   it('masks typing calls in the history read back from the transcript', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-typed-'));
     const file = path.join(dir, 's.jsonl');

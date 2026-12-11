@@ -16,20 +16,28 @@ const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v
 /** The app's browser server under any engine's naming: mcp__second-brain__type (Claude, Codex), a plugin prefix,
  *  Antigravity's single-underscore mcp_second-brain_type, the demo's sb-browser, an optional browser_ tool prefix. */
 const TYPING_TOOL = /^(?:mcp__[\w-]*?(?:second-brain|sb-browser)[\w-]*?__|mcp_(?:second-brain|sb-browser)_)(?:browser_)?(type|fill_form|key)$/i;
-/** Cursor (ACP) names a tool by its kind and puts "<server>: <tool>" in the title; OpenCode writes "<server>_<tool>". */
-const TYPING_TITLE = /(?:^|[^\w-])(?:second-brain|sb-browser)(?:__|_|\W+)(?:browser_)?(type|fill_form|key)\b/i;
+/** Cursor (ACP) names a tool by its kind and puts "<server>: <tool>" in the title; OpenCode writes "<server>_<tool>"; conflicts include "mcp_<server>_<tool>". */
+const TYPING_TITLE = /(?:^|[^\w-]|mcp__?)(?:second-brain|sb-browser)(?:__|_|\W+)(?:browser_)?(type|fill_form|key)\b/i;
 /** A typing call's title or summary up to its tool's name: what comes after can be what it types. */
 const upToTool = (text: string): string => text.replace(/^(.*?(?:second-brain|sb-browser)(?:__|_|\W+)(?:browser_)?(?:type|fill_form|key)\b).*$/is, '$1');
 
 /** The app's browser server named without its tool: Codex's panel when two of its calls run at once (codex.ts). */
 const BROWSER_SERVER = /^mcp__(?:(?!__)[\w-])*(?:second-brain|sb-browser)(?:(?!__)[\w-])*$/i;   // no "__<tool>" after it
+const ACP_WRAPPER_SERVER = /^(?:second-brain|sb-browser)$/i;
+const ACP_WRAPPER_TOOL = /^(?:browser_)?(type|fill_form|key)$/i;
 
 /** Which typing tool a call is ('' for any other tool; 'any' for a call of the browser server whose tool is unknown). */
 export type Typing = 'type' | 'fill_form' | 'key' | 'any';
-export function typingTool(name: string, title = ''): Typing | '' {
+export function typingTool(name: string, title = '', input?: unknown): Typing | '' {
   const m = TYPING_TOOL.exec(name) ?? TYPING_TITLE.exec(title);
   if (m) return m[1]!.toLowerCase() as Typing;
-  return BROWSER_SERVER.test(name) ? 'any' : '';
+  if (BROWSER_SERVER.test(name)) return 'any';
+  const i = obj(input);
+  if (typeof i.ServerName === 'string' && ACP_WRAPPER_SERVER.test(i.ServerName.trim()) && typeof i.ToolName === 'string') {
+    const w = ACP_WRAPPER_TOOL.exec(i.ToolName.trim());
+    if (w) return w[1]!.toLowerCase() as Typing;
+  }
+  return '';
 }
 
 /** The values a typing call writes into the page. */
@@ -60,19 +68,35 @@ export function scrub(text: string, values: string[]): string {
 
 /** The input of a typing call with its values masked; any other input as it is. */
 export function maskTypedInput(name: string, input: unknown, title = ''): unknown {
-  const kind = typingTool(name, title);
+  const kind = typingTool(name, title, input);
   return kind ? maskArgs(kind, input) : input;
 }
 
+const isAcpWrapper = (i: Obj): boolean => typeof i.ServerName === 'string' && (i.Arguments !== undefined || typeof i.ToolName === 'string');
+
 /** The arguments of a typing call of a known kind with what it types masked. Codex's panel wraps them as
- *  { server, tool, arguments } (codex.ts): the arguments inside are masked. */
+ *  { server, tool, arguments } (codex.ts) and Antigravity's raw/conflicting wrapper wraps them as
+ *  { ServerName, ToolName, Arguments }: the arguments inside (plus any top-level fields) are masked. */
 export function maskArgs(kind: Typing, input: unknown): unknown {
   const i = obj(input);
   if (i.arguments && typeof i.arguments === 'object' && typeof i.server === 'string') {
     const inner = typeof i.tool === 'string' ? typingTool(i.tool) || kind : kind;
     return { ...i, arguments: maskArgs(inner, i.arguments) };
   }
-  if (kind === 'any') return (['type', 'fill_form', 'key'] as const).reduce<unknown>((x, k) => maskArgs(k, x), input);
+  if (isAcpWrapper(i)) {
+    const inner = (typeof i.ToolName === 'string' ? ACP_WRAPPER_TOOL.exec(i.ToolName.trim())?.[1]?.toLowerCase() as Typing | undefined : undefined) || kind;
+    const maskedArgs = i.Arguments && typeof i.Arguments === 'object' && !Array.isArray(i.Arguments)
+      ? maskArgs(inner, i.Arguments)
+      : i.Arguments !== undefined && i.Arguments !== '' ? MASK : i.Arguments;
+    const top = maskFlatArgs(kind, i);
+    return { ...(top as Obj), ...(i.Arguments !== undefined ? { Arguments: maskedArgs } : {}) };
+  }
+  return maskFlatArgs(kind, input);
+}
+
+function maskFlatArgs(kind: Typing, input: unknown): unknown {
+  const i = obj(input);
+  if (kind === 'any') return (['type', 'fill_form', 'key'] as const).reduce<unknown>((x, k) => maskFlatArgs(k, x), input);
   // a value that is not text (a PIN as a number) is masked too
   if (kind === 'type') return i.text !== undefined && i.text !== '' ? { ...i, text: MASK } : input;
   if (kind === 'key') return typeof i.keys === 'string' ? (maskKeys(i.keys) !== i.keys.trim() ? { ...i, keys: maskKeys(i.keys) } : input) : i.keys !== undefined ? { ...i, keys: MASK } : input;
@@ -80,27 +104,38 @@ export function maskArgs(kind: Typing, input: unknown): unknown {
   return { ...i, fields: i.fields.map(f => (f && typeof f === 'object' && 'value' in f ? { ...(f as Obj), value: MASK } : f)) };
 }
 
-/** The values typed, read through Codex's { server, tool, arguments } wrapper too. */
+/** The values typed, read through Codex's { server, tool, arguments } and Antigravity's { ServerName, ToolName, Arguments } wrappers too. */
 function valuesOf(kind: Typing, input: unknown): string[] {
   const i = obj(input);
   if (i.arguments && typeof i.arguments === 'object' && typeof i.server === 'string') return typedValues(typeof i.tool === 'string' ? typingTool(i.tool) || kind : kind, i.arguments);
+  if (isAcpWrapper(i)) {
+    const inner = (typeof i.ToolName === 'string' ? ACP_WRAPPER_TOOL.exec(i.ToolName.trim())?.[1]?.toLowerCase() as Typing | undefined : undefined) || kind;
+    const wrapped = i.Arguments && typeof i.Arguments === 'object' && !Array.isArray(i.Arguments) ? typedValues(inner, i.Arguments) : [];
+    return [...wrapped, ...typedValues(kind, i)];
+  }
   return typedValues(kind, input);
 }
 
 /** A typing call whose input does not carry what it types (type without text, fill_form without fields, key without
  *  keys, or a value that is not text): the text is somewhere the masking cannot read, or not as a string. */
 function unread(kind: Typing, input: unknown): boolean {
-  const i = obj(obj(input).arguments && typeof obj(input).server === 'string' ? obj(input).arguments : input);
-  if (kind === 'key') return typeof i.keys !== 'string';
-  if (kind === 'type') return typeof i.text !== 'string';
-  if (kind === 'fill_form') return !Array.isArray(i.fields) || i.fields.some(f => obj(f).value !== undefined && typeof obj(f).value !== 'string');
+  const raw = obj(input);
+  const i = raw.arguments && typeof raw.arguments === 'object' && typeof raw.server === 'string'
+    ? obj(raw.arguments)
+    : isAcpWrapper(raw) ? obj(raw.Arguments) : raw;
+  const eff = isAcpWrapper(raw) && typeof raw.ToolName === 'string'
+    ? (ACP_WRAPPER_TOOL.exec(raw.ToolName.trim())?.[1]?.toLowerCase() as Typing | undefined) || kind
+    : kind;
+  if (eff === 'key') return typeof i.keys !== 'string';
+  if (eff === 'type') return typeof i.text !== 'string';
+  if (eff === 'fill_form') return !Array.isArray(i.fields) || i.fields.some(f => obj(f).value !== undefined && typeof obj(f).value !== 'string');
   return typeof i.text !== 'string' && typeof i.keys !== 'string' && !Array.isArray(i.fields);
 }
 
 /** A feed item with what a typing call wrote masked in its input, summary and output; any other item as it is. */
 export function maskTypedItem(item: ChatItem): ChatItem {
   if (item.kind !== 'tool') return item;
-  const kind = typingTool(item.name, item.summary);
+  const kind = typingTool(item.name, item.summary, item.input);
   if (!kind) return item;
   const values = valuesOf(kind, item.input);
   // the arguments are not in the input (an ACP engine's empty rawInput, Cursor's args only as content text): what was
@@ -113,10 +148,11 @@ export function maskTypedItem(item: ChatItem): ChatItem {
 
 /** A permission panel for a typing call with its input, title and detail masked. */
 export function maskTypedRequest<T extends Omit<PendingRequest, 'chatId'>>(req: T): T {
-  const kind = typingTool(req.tool, req.title);
+  const kind = typingTool(req.tool, req.title, req.input);
   if (!kind) return req;
   const values = valuesOf(kind, req.input);
   if (!values.length && unread(kind, req.input)) return { ...req, input: maskArgs(kind, req.input), title: upToTool(req.title), detail: MASK };
   if (!values.length) return req;
-  return { ...req, input: maskArgs(kind, req.input), title: scrub(req.title, values), detail: scrub(req.detail, values) };
+  return { ...req, input: maskArgs(kind, req.input), title: scrub(req.title, values),
+    ...(typeof req.detail === 'string' ? { detail: scrub(req.detail, values) } : {}) };
 }
