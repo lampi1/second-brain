@@ -35,7 +35,7 @@ const written = (stdin: PassThrough): { id: number; method: string }[] => {
   return raw.split('\n').filter(Boolean).map(l => JSON.parse(l) as { id: number; method: string });
 };
 
-const errorLines = (spy: ReturnType<typeof vi.spyOn>): unknown[] => spy.mock.calls.map(c => c[1]);
+const errorLines = (spy: { mock: { calls: unknown[][] } }): unknown[] => spy.mock.calls.map(c => c[1]);
 const setPlatform = (p: NodeJS.Platform): void => { Object.defineProperty(process, 'platform', { value: p, configurable: true }); };
 const realPlatform = process.platform;
 
