@@ -104,11 +104,16 @@ export const APP_COMPACT_BUDGET = 32_000;
 /** The compact list an engine with a tight schema budget gets (ADR 0332, 0356): the tools COMPACT_LEFT_OUT names out,
  *  then the largest optional tools out until the list fits `budget`. Required tools are never removed (agy drops
  *  the largest first only when over its budget: a list under it keeps them all). `dropped` = what was left out. */
-export function fitCompact(list: readonly McpTool[], required: ReadonlySet<string>, budget = COMPACT_BUDGET): { tools: McpTool[]; dropped: string[] } {
-  const sized = list.filter(t => required.has(t.name) || !COMPACT_LEFT_OUT.has(t.name)).map(t => ({ t, size: toolListSize([t]) }));
+export function fitCompact(
+  list: readonly McpTool[],
+  required: ReadonlySet<string>,
+  budget = COMPACT_BUDGET,
+  params?: Record<string, string>,
+): { tools: McpTool[]; dropped: string[] } {
+  const sized = list.filter(t => required.has(t.name) || !COMPACT_LEFT_OUT.has(t.name)).map(t => ({ t, size: toolListSize([t], params) }));
   const dropped = list.filter(t => !required.has(t.name) && COMPACT_LEFT_OUT.has(t.name)).map(t => t.name);
   const total = () => sized.reduce((n, x) => n + x.size, 0);
-    const dropLargest = (): boolean => {
+  const dropLargest = (): boolean => {
     const big = [...sized].sort((a, b) => b.size - a.size).find(x => !required.has(x.t.name));
     if (!big) return false;
     sized.splice(sized.indexOf(big), 1);
@@ -117,6 +122,21 @@ export function fitCompact(list: readonly McpTool[], required: ReadonlySet<strin
   };
   while (total() > budget && dropLargest());
   return { tools: sized.map(x => x.t), dropped };
+}
+
+/** Compacts a chat endpoint's tool list for a tight-budget engine (Antigravity, ADR 0332, 0356), keeping required role
+ *  tools, protected optional tools (`send_to_chat`), and, when Code Mode is on, `run_code` (which carries external
+ *  connectors and would otherwise be evicted first as the largest optional tool). Measures per-caller schemas
+ *  (`inputSchemaFor`) against `budget`. */
+export function compactChatTools(
+  list: readonly McpTool[],
+  required: readonly string[],
+  chatId: string,
+  budget = COMPACT_BUDGET,
+): { tools: McpTool[]; dropped: string[] } {
+  const keep = compactProtected(required);
+  if (list.some(t => t.name === RUN_CODE)) keep.add(RUN_CODE);
+  return fitCompact(list.map(compactMcpTool), keep, budget, { chatId });
 }
 
 const clipDesc = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`);
@@ -131,9 +151,14 @@ function compactSchemaNode(node: unknown, max = COMPACT_PROP_DESC): unknown {
   return out;
 }
 
-/** The size of a tool list as an engine reads it (name, description, schema): the log line of a compact chat (#463). */
-export function toolListSize(tools: readonly McpTool[]): number {
-  return tools.reduce((n, t) => n + JSON.stringify({ name: t.name, description: t.description, inputSchema: t.inputSchema }).length, 0);
+/** The size of a tool list as an engine reads it (name, description, schema): the log line of a compact chat (#463).
+ *  When `params` is given, `inputSchemaFor(params)` is measured, matching what `McpServer.toolListEntry` sends. */
+export function toolListSize(tools: readonly McpTool[], params?: Record<string, string>): number {
+  return tools.reduce((n, t) => n + JSON.stringify({
+    name: t.name,
+    description: t.description,
+    inputSchema: (params ? t.inputSchemaFor?.(params) : undefined) ?? t.inputSchema,
+  }).length, 0);
 }
 
 /** Compact MCP tool metadata for engines with a tight eager schema budget (Antigravity agy acp, ADR 0332): trims long

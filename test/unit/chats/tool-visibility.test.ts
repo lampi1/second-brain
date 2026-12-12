@@ -2,9 +2,24 @@
 // two tools only for the research, the Orchestrator's own endpoint tools hidden; the compact tool metadata of an engine
 // with a tight MCP schema budget (Antigravity, compactMcpTool).
 import { describe, expect, it } from 'vitest';
-import { compactMcpTool, needView, toolListSize, toolShownToChat, toolShownToUnknown, toolShownToWarm } from '../../../src/main/chats/tool-visibility';
+import { COMPACT_BUDGET, compactChatTools, compactMcpTool, fitCompact, needView, toolListSize, toolShownToChat, toolShownToUnknown, toolShownToWarm } from '../../../src/main/chats/tool-visibility';
 import { appAsks } from '../../../src/main/engines/registry';
 import { requiredTools } from '../../../src/shared/role-tools';
+import { browserTools } from '../../../src/main/browser/tools';
+import { delegationTools } from '../../../src/main/agents/delegation';
+import { strategyTools } from '../../../src/main/agents/strategy-tools';
+import { workDecisionTools } from '../../../src/main/agents/work-decisions';
+import { agentCatalogTool } from '../../../src/main/agents/discovery';
+import { askTools } from '../../../src/main/chats/ask-tool';
+import { mailTools } from '../../../src/main/chats/mail';
+import { artifactSaveTool } from '../../../src/main/library/tools';
+import { brainSearchTool } from '../../../src/main/search/hybrid/tool';
+import { memoryTools } from '../../../src/main/rules/memory-tool';
+import { brainQueriesTool, chatQueryAddTool } from '../../../src/main/brain/queries-tools';
+import { brainScriptsTool, chatScriptAddTool } from '../../../src/main/brain/scripts-tools';
+import { showUiTool } from '../../../src/main/genui/artifacts';
+import { runCodeTool } from '../../../src/main/code-mode/tool';
+import type { McpTool } from '../../../src/main/mcp/server';
 
 const chat = (o: Record<string, unknown> = {}): Parameters<typeof toolShownToChat>[0] => ({ isOrchestrator: false, parentId: null, ...o }) as never;
 
@@ -121,6 +136,69 @@ describe('needView: agent_report of a root chat', () => {
   });
   it('a child still requires it through its own rule', () => {
     expect(needs(root('parent', { parentId: 'p' }))).toContain('agent_report');
+  });
+});
+
+describe('compactChatTools keeps run_code and measures per-caller schemas (#502)', () => {
+  const d = { chats: { list: () => [] } } as never;
+  const baseChatTools: McpTool[] = [
+    ...browserTools(d, d, d),
+    ...delegationTools(d), ...strategyTools(d), ...workDecisionTools(d), agentCatalogTool(d),
+    ...askTools(d), ...mailTools(d), artifactSaveTool(d), brainSearchTool(d),
+    ...memoryTools(d), brainQueriesTool(d), chatQueryAddTool(d, d),
+    brainScriptsTool(d), chatScriptAddTool(d, d), showUiTool(d),
+  ] as McpTool[];
+
+  it('keeps run_code (Antigravity\'s connector route) under COMPACT_BUDGET when browser tools push the list over budget', () => {
+    const child = chat({ agent: { id: 'artisan', source: 'catalog' }, parentId: 'p' });
+    const need = requiredTools(needView(child, undefined, true));
+    const shown = baseChatTools.filter(t => toolShownToChat(child, undefined, t.name, true));
+    const rc = runCodeTool({
+      decideFor: async () => ({ kind: 'allow' }) as never,
+      row: () => {},
+      appTools: () => shown,
+      extServers: () => ['google-workspace', 'outlook-msoutlook-mcp'],
+      extTools: async () => [],
+      context: () => ({ error: 'unused' }),
+    });
+    const list = [...shown, rc];
+
+    // Without keeping run_code or measuring inputSchemaFor, fitCompact drops run_code first when over budget
+    const rawFit = fitCompact(list.map(compactMcpTool), new Set(need));
+    expect(rawFit.dropped).toContain('run_code');
+
+    // compactChatTools protects run_code, measures inputSchemaFor({ chatId }), and fits within COMPACT_BUDGET
+    const fixed = compactChatTools(list, need, 'c_agy');
+    expect(fixed.dropped).not.toContain('run_code');
+    expect(fixed.tools.map(t => t.name)).toContain('run_code');
+    for (const req of need) expect(fixed.tools.map(t => t.name)).toContain(req);
+    expect(toolListSize(fixed.tools, { chatId: 'c_agy' })).toBeLessThanOrEqual(COMPACT_BUDGET);
+    expect(toolListSize([rc], { chatId: 'c_agy' })).toBeGreaterThan(toolListSize([rc]));
+
+    // Even a Strategist with plan + child tools + run_code keeps every required tool + run_code well below agy's ~51 KB ceiling
+    const strat = chat({ agent: { id: 'strategist', source: 'catalog' }, parentId: 'p', plan: { phase: 'proposed' } });
+    const stratNeed = requiredTools(needView(strat, undefined, true));
+    const stratShown = baseChatTools.filter(t => toolShownToChat(strat, undefined, t.name, true));
+    const stratRc = runCodeTool({
+      decideFor: async () => ({ kind: 'allow' }) as never,
+      row: () => {},
+      appTools: () => stratShown,
+      extServers: () => ['google-workspace', 'outlook-msoutlook-mcp'],
+      extTools: async () => [],
+      context: () => ({ error: 'unused' }),
+    });
+    const stratFit = compactChatTools([...stratShown, stratRc], stratNeed, 'c_strat');
+    expect(stratFit.tools.map(t => t.name).sort()).toEqual([...stratNeed, 'run_code'].sort());
+    expect(toolListSize(stratFit.tools, { chatId: 'c_strat' })).toBeLessThan(32_000);
+  });
+
+  it('does not add run_code when Code Mode is off', () => {
+    const child = chat({ agent: { id: 'artisan', source: 'catalog' }, parentId: 'p' });
+    const need = requiredTools(needView(child, undefined, true));
+    const shown = baseChatTools.filter(t => toolShownToChat(child, undefined, t.name, true));
+    const fixed = compactChatTools(shown, need, 'c_agy_off');
+    expect(fixed.tools.map(t => t.name)).not.toContain('run_code');
+    expect(toolListSize(fixed.tools, { chatId: 'c_agy_off' })).toBeLessThanOrEqual(COMPACT_BUDGET);
   });
 });
 
