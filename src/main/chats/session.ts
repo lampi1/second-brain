@@ -130,8 +130,8 @@ export interface SessionOptions {
   briefReady?: () => boolean | Promise<boolean>;
   /** the engine's own Sì / No labels the waiting brief declares (yesOption / noOption, #378); null = none */
   briefOptions?: () => OptionMap | null | Promise<OptionMap | null>;
-  /** the waiting brief shows images or slides (ADR 0382): a question about something to look at needs them; absent = not checked */
-  briefVisuals?: () => boolean | Promise<boolean>;
+  /** the waiting brief shows images or slides, or inline question images pass validation (ADR 0382); absent = not checked */
+  briefVisuals?: (inlinePaths?: readonly string[]) => boolean | Promise<boolean>;
   /** Main-generated immutable agent skill package, never supplied by the renderer. */
   agentAssets?: { pluginDir: string; skillRoot: string };
   chatId: string;

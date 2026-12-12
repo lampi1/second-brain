@@ -75,7 +75,7 @@ import { AgentChildrenReporter } from './agent-children';
 import type { ChildObservation } from '../../shared/agents';
 import { recordWire } from './wire-record';
 import { isLadderAnswer } from '../../shared/question-ladder';
-import { asYesNo, bareLabel, BRIEF_GRACE_MS, BRIEF_REFUSAL, choiceShape, mappedYesNo, NOT_RAN_NOTE, twoOptionQuestion, VISUAL_REFUSAL, visualQuestion, YESNO_RETRIES, yesNoGateOn, yesNoOf, yesNoRefusal, yesNoShape } from '../../shared/yes-no';
+import { asYesNo, bareLabel, BRIEF_GRACE_MS, BRIEF_REFUSAL, choiceShape, inlineImageRefs, mappedYesNo, NOT_RAN_NOTE, twoOptionQuestion, VISUAL_REFUSAL, visualApprovalQuestion, YESNO_RETRIES, yesNoGateOn, yesNoOf, yesNoRefusal, yesNoShape } from '../../shared/yes-no';
 
 export interface AcpOptions extends SessionOptions {
   /** send a question that is not yes/no back to the agent (shared/yes-no.ts, ADR 0135); default: yesNoGateOn(env) */
@@ -1219,8 +1219,9 @@ export class AcpSession implements HarnessSession {
       return yesNoRefusal(questions).replace('Ask again', 'Call ask_user again');
     }
     const briefMissing = async () => gate && !isChoice && !this.briefOff && !!this.opts.briefReady && !await this.opts.briefReady();
-    const needVisual = gate && visualQuestion(questions);
-    const visualMissing = async () => needVisual && !!this.opts.briefVisuals && !await this.opts.briefVisuals();
+    const needVisual = gate && visualApprovalQuestion(questions);
+    const inlineImages = needVisual ? inlineImageRefs(questions) : [];
+    const visualMissing = async () => needVisual && !!this.opts.briefVisuals && !await this.opts.briefVisuals(inlineImages);
     if (((await briefMissing()) || ((await visualMissing()) && (!this.opts.briefReady || !await this.opts.briefReady()))) && this.yesNoRefused < YESNO_RETRIES) {
       await new Promise(r => setTimeout(r, BRIEF_GRACE_MS));
     }
@@ -1586,8 +1587,8 @@ export class AcpSession implements HarnessSession {
       const noBrief = gate && (yesNo || candidate) && !this.briefOff && !!this.opts.briefReady && !await this.opts.briefReady();
       // a short choice of 2-4 options passes without a brief (ADR 0382); a two-option one waits the same moment first (below)
       const shapeOk = (yesNo && !noBrief) || choiceShape(questions);
-      // a question about something to look at must carry it (Group Q point 2): in the question, an option or the brief
-      const noVisual = gate && shapeOk && visualQuestion(questions) && !!this.opts.briefVisuals && !await this.opts.briefVisuals();
+      // a question about something to look at must carry it (Group Q point 2): validated inline paths or the brief
+      const noVisual = gate && shapeOk && visualApprovalQuestion(questions) && !!this.opts.briefVisuals && !await this.opts.briefVisuals(inlineImageRefs(questions));
       const waitVisual = noVisual && !noBrief && (!this.opts.briefReady || !await this.opts.briefReady());
       if (this.exited || this.procExited) return;
       // a stop during the re-check already answered it cancelled with the grace marker: never a second answer

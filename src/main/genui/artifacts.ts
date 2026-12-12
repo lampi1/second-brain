@@ -136,13 +136,16 @@ export class Artifacts {
     return p?.yesOption && p.noOption ? { yes: p.yesOption, no: p.noOption } : null;
   }
 
-  /** The waiting brief shows something to look at: screenshots (images) or a deck's pages (slides) (ADR 0382). */
-  briefVisuals(chatId: string): boolean {
-    return this.items(chatId).some(i => {
+  /** The waiting brief shows valid visuals (images or slides), or at least one inline question image passes validation (ADR 0382). */
+  briefVisuals(chatId: string, inlinePaths?: readonly string[]): boolean {
+    const ok = (p: string) => !this.d.imageProblem || this.d.imageProblem(p) === null;
+    const hasBrief = this.items(chatId).some(i => {
       if (!i.waiting || i.ui.component !== 'brief') return false;
-      const p = i.ui.props as { images?: unknown[]; slides?: unknown[] };
-      return !!(p.images?.length || p.slides?.length);
+      const p = i.ui.props as { images?: { path: string }[]; slides?: string[] };
+      return !!(p.images?.some(im => ok(im.path)) || p.slides?.some(s => ok(s)));
     });
+    if (hasBrief) return true;
+    return !!inlinePaths?.some(ok);
   }
 
   /** The «Se Sì» of the brief on this very question, as its card shows it ('' = none): part of what a yes is about. */

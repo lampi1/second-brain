@@ -50,7 +50,7 @@ import { AgentChildrenReporter } from './agent-children';
 import { codexChildren } from './codex-children';
 import { codexModels } from '../engines/model-lists';
 import { recordWire } from './wire-record';
-import { asYesNo, BRIEF_GRACE_MS, BRIEF_REFUSAL, choiceShape, engineLabel, mappedYesNo, twoOptionQuestion, VISUAL_REFUSAL, visualQuestion, YESNO_RETRIES, yesNoGateOn, yesNoRefusal, yesNoShape, type OptionMap } from '../../shared/yes-no';
+import { asYesNo, BRIEF_GRACE_MS, BRIEF_REFUSAL, choiceShape, engineLabel, inlineImageRefs, mappedYesNo, twoOptionQuestion, VISUAL_REFUSAL, visualApprovalQuestion, YESNO_RETRIES, yesNoGateOn, yesNoRefusal, yesNoShape, type OptionMap } from '../../shared/yes-no';
 import { cut, lastLine, nextId, stripAnsi, tokenUsage, trimInput, type ContextUsage, type HarnessSession, type SessionOptions, type SessionSink, type TokenUsage } from './session';
 
 export type CodexApproval = 'untrusted' | 'on-request' | 'never';
@@ -1111,7 +1111,7 @@ export class CodexSession implements HarnessSession {
     const candidate = !yesNo && twoOptionQuestion(questions);
     const noBrief = gate && (yesNo || candidate) && !this.briefOff && !!this.opts.briefReady && !await this.opts.briefReady();
     const shapeOk = (yesNo && !noBrief) || choiceShape(questions);
-    const noVisual = gate && shapeOk && visualQuestion(questions) && !!this.opts.briefVisuals && !await this.opts.briefVisuals();
+    const noVisual = gate && shapeOk && visualApprovalQuestion(questions) && !!this.opts.briefVisuals && !await this.opts.briefVisuals(inlineImageRefs(questions));
     const waitVisual = noVisual && !noBrief && (!this.opts.briefReady || !await this.opts.briefReady());
     if (this.exited || this.procExited) return;
     if (waited && this.briefWaited.get(id) !== waited) return;

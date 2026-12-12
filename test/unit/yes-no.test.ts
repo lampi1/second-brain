@@ -1,7 +1,7 @@
 // Yes/no questions and short choices (shared/yes-no.ts, ADR 0135, 0382): the shape check the question gates use, the
 // visual a question about something to look at must attach, and when the gate is on.
 import { describe, expect, it } from 'vitest';
-import { LADDER_TOOL, MAX_OPTIONS, MAX_OPTION_CHARS, MAX_QUESTION_CHARS, MIN_OPTIONS, QUESTION_RULE, VISUAL_REFUSAL, YESNO_REFUSAL, choiceProblem, choiceShape, isNativeQuestion, visualQuestion, isUserQuestion, isYesNo, notYesNoWhy, ranCommandQuestion, yesNoGateOn, yesNoOf, yesNoRefusal, yesNoShape } from '../../src/shared/yes-no';
+import { LADDER_TOOL, MAX_OPTIONS, MAX_OPTION_CHARS, MAX_QUESTION_CHARS, MIN_OPTIONS, QUESTION_RULE, VISUAL_REFUSAL, YESNO_REFUSAL, choiceProblem, choiceShape, inlineImageRefs, isNativeQuestion, visualApprovalQuestion, visualQuestion, isUserQuestion, isYesNo, notYesNoWhy, ranCommandQuestion, yesNoGateOn, yesNoOf, yesNoRefusal, yesNoShape } from '../../src/shared/yes-no';
 
 const q = (...labels: string[]) => ({ options: labels.map(label => ({ label })), multiSelect: false });
 
@@ -158,6 +158,17 @@ describe('a question about something to look at (ADR 0382, Group Q point 2)', ()
     expect(visualQuestion(one('Esporto le slide in PNG?'))).toBe(false);
     expect(visualQuestion(one('Pubblico la pagina?'))).toBe(false);
     expect(visualQuestion([])).toBe(false);
+  });
+  it('extracts inline image paths from question and options for main-side validation', () => {
+    expect(inlineImageRefs(one('Pubblico la pagina?'))).toEqual([]);
+    expect(inlineImageRefs(one('Lo screenshot C:\\shots\\bar-after.png va bene?', '![Slide 1](C:/deck/slide-1.png)', 'file:///C:/shots/spin.gif'))).toEqual([
+      'C:\\shots\\bar-after.png',
+      'C:/deck/slide-1.png',
+      'file:///C:/shots/spin.gif',
+    ]);
+    expect(inlineImageRefs(one('Va bene ![Dopo](<C:/my shots/a.png>)?', '![Again](<C:/my shots/a.png>)'))).toEqual(['C:/my shots/a.png']);
+    expect(visualApprovalQuestion(one('Lo screenshot C:\\shots\\bar-after.png va bene?'))).toBe(true);
+    expect(visualApprovalQuestion(one('Faccio lo screenshot?'))).toBe(false);
   });
   it('the refusal tells how to attach it, GIFs and slides included', () => {
     expect(VISUAL_REFUSAL).toContain('images [{path, caption}]');

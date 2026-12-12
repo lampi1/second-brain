@@ -54,6 +54,13 @@ describe('AI connection evidence', () => {
     expect(guidePrompt('it')).toContain('UNA sola cosa'); expect(guidePrompt('en')).toContain('ONE question');
     expect(guidePrompt('it')).toContain('Non chiedere password'); expect(guidePrompt('en')).toContain('Do not use tools');
   });
+  it('lists the four work roles without Herald in all onboarding prompt languages', () => {
+    for (const lang of ['it', 'en', 'de'] as const) {
+      const prompt = guidePrompt(lang);
+      expect(prompt).toContain('(Strategist, Scout, Artisan, Sentinel)');
+      expect(prompt).not.toMatch(/\bherald\b/i);
+    }
+  });
 });
 describe('resumable setup preferences', () => {
   const blank = { step: 0 };

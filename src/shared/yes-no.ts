@@ -78,8 +78,28 @@ export function isYesNo(q: { options: readonly { label: string }[]; multiSelect?
 }
 
 /** A screenshot a text names: a Markdown image or a local PNG / JPG / WebP / GIF path (drawn as a thumbnail). */
-const IMAGE_REF = /!\[[^\]]*\]\([^)]*\)|(?:file:\/\/\/?|[a-z]:[\\/]|\/)[^\s"'<>]*\.(?:png|jpe?g|webp|gif)\b/gi;
+const IMAGE_REF = /!\[[^\]]*\]\(([^)]*)\)|(?<![\w/\\:])(?:file:\/\/\/?|[a-z]:[\\/]|\/)[^\s"'<>]*\.(?:png|jpe?g|webp|gif)\b/gi;
 const withoutImageRefs = (q: string): string => q.replace(IMAGE_REF, '');
+
+/** Unique local/markdown image paths named inside the question or its option labels/descriptions, in order. */
+export function inlineImageRefs(qs: readonly Q[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const re = new RegExp(IMAGE_REF.source, 'gi');
+  for (const q of qs) {
+    for (const part of [q.question ?? '', ...q.options.flatMap(o => [o.label, o.description ?? ''])]) {
+      for (const m of part.matchAll(re)) {
+        const raw = (m[1] !== undefined ? m[1] : m[0]).trim().replace(/^<|>$/g, '');
+        if (!raw) continue;
+        const key = raw.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(raw);
+      }
+    }
+  }
+  return out;
+}
 /** A question short enough to read at a glance: no code fence, not a paragraph. */
 export const shortQuestion = (q: string): boolean => {
   // a screenshot the question names is drawn as a thumbnail, never read as text: it does not count
@@ -118,13 +138,17 @@ const VISUAL_NOUN = /(?<![\p{L}])(?:slides?|deck|screenshots?|screen\s?shots?|sc
 /** …unless the question asks whether to make it (then there is nothing to show yet). */
 const MAKE_VERB = /(?<![\p{L}])(?:faccio|facciamo|fare|preparo|preparare|creo|creare|genero|generare|rigenero|scatto|scattare|prendo|catturo|esporto|esportare|aggiungo|aggiungere|allego|rifaccio|take|make|create|generate|capture|export|add|attach|redo)(?![\p{L}])/iu;
 
+/** A question asking to look at something (slides, a screenshot, a before/after, a mockup, a GIF). */
+export function visualApprovalQuestion(qs: readonly Q[]): boolean {
+  if (qs.length !== 1) return false;
+  const text = qs[0]!.question ?? '';
+  return VISUAL_NOUN.test(text) && !MAKE_VERB.test(text);
+}
+
 /** A question about something to look at whose image is not in the question nor in its options (the brief's images are
  *  the caller's to check). An empty or multi-question panel is not this check's business. */
 export function visualQuestion(qs: readonly Q[]): boolean {
-  if (qs.length !== 1) return false;
-  const q = qs[0]!, text = q.question ?? '';
-  if ([text, ...q.options.flatMap(o => [o.label, o.description ?? ''])].some(p => new RegExp(IMAGE_REF.source, 'i').test(p))) return false;
-  return VISUAL_NOUN.test(text) && !MAKE_VERB.test(text);
+  return visualApprovalQuestion(qs) && inlineImageRefs(qs).length === 0;
 }
 
 /** «Hai eseguito il comando sopra?», «Did you run it?»: a Yes to it is not a run (#372: three times in one week the

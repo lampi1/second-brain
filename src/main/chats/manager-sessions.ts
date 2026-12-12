@@ -519,7 +519,7 @@ export abstract class ManagerSessions extends ManagerPersistence {
     const options = this.opts.briefOptions;
     if (options) opts = { ...opts, briefOptions: () => options(opts.chatId) };
     const visuals = this.opts.briefVisuals;
-    if (visuals) opts = { ...opts, briefVisuals: () => visuals(opts.chatId) };
+    if (visuals) opts = { ...opts, briefVisuals: inlinePaths => visuals(opts.chatId, inlinePaths) };
     if (this.opts.sessionFactory) return this.opts.sessionFactory(harness, opts, sink);
     const override = this.opts.enginePaths?.[harness];
     return sessionFor(engineOrThrow(harness), opts, sink, {

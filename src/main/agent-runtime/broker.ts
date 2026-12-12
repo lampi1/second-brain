@@ -11,7 +11,7 @@ import type { OptionMap } from '../../shared/yes-no';
 export interface BrokerCalls {
   brief: { input: undefined; output: boolean };
   briefOptions: { input: undefined; output: OptionMap | null };
-  briefVisuals: { input: undefined; output: boolean };
+  briefVisuals: { input: readonly string[] | undefined; output: boolean };
   decide: { input: PreToolCall; output: { deny: string } | null };
   turnEnded: { input: undefined; output: undefined };
   policy: { input: undefined; output: CodexExecutionPolicy | null };
@@ -59,7 +59,7 @@ export class RuntimeBroker {
         catch (e) { log.error('chats', 'brief options check failed; the question keeps its labels', { chat: launch.options.chatId, cause: errText(e), hint: 'see briefOptions in chats/manager-sessions.ts' }); return null; }
       // the brief's images or slides (ADR 0382): a failure never sends a question back, it is shown as it is
       case 'briefVisuals':
-        try { return await launch.options.briefVisuals?.() ?? true; }
+        try { return await launch.options.briefVisuals?.(request.input) ?? true; }
         catch (e) { log.error('chats', 'brief visuals check failed; the question is shown', { chat: launch.options.chatId, cause: errText(e), hint: 'see briefVisuals in chats/manager-sessions.ts' }); return true; }
       case 'decide':
         try { return await launch.options.preToolUse?.decide(request.input) ?? null; }

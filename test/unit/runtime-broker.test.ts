@@ -67,3 +67,20 @@ it('carries the brief\'s option map across the broker (#378); a failing lookup o
   const failing: PreparedAdapter = { kind: 'claude', options: { chatId: 'chat', cwd: '.', briefOptions: () => { throw new Error('store gone'); } } };
   await expect(new RuntimeBroker(failing).call({ method: 'briefOptions', input: undefined })).resolves.toBeNull();
 });
+
+it('forwards inline image paths to briefVisuals across the broker', async () => {
+  const seen: (readonly string[] | undefined)[] = [];
+  const launch: PreparedAdapter = {
+    kind: 'claude',
+    options: {
+      chatId: 'chat',
+      cwd: '.',
+      briefVisuals: paths => { seen.push(paths); return (paths ?? []).includes('C:/ok/shot.png'); },
+    },
+  };
+  expect(wireAdapter(launch).callbacks).toMatchObject({ briefVisuals: true });
+  const broker = new RuntimeBroker(launch);
+  await expect(broker.call({ method: 'briefVisuals', input: ['C:/missing/shot.png'] })).resolves.toBe(false);
+  await expect(broker.call({ method: 'briefVisuals', input: ['C:/ok/shot.png'] })).resolves.toBe(true);
+  expect(seen).toEqual([['C:/missing/shot.png'], ['C:/ok/shot.png']]);
+});

@@ -168,6 +168,23 @@ describe('Artifacts: the store behind show_ui', () => {
     store.stop();
   });
 
+  it('briefVisuals rejects missing or outside-root inline paths and accepts readable images via imageProblem', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-genui-inline-'));
+    const validImg = path.join(dir, 'after.png');
+    fs.writeFileSync(validImg, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]));
+    const store = new Artifacts({
+      dir,
+      chats: () => [chat('w')],
+      emit: () => {},
+      askWaitMs: 60_000,
+      imageProblem: p => (p === validImg ? null : 'L\'immagine non c\'è'),
+    });
+    expect(store.briefVisuals('w', [])).toBe(false);
+    expect(store.briefVisuals('w', [path.join(dir, 'missing.png')])).toBe(false);
+    expect(store.briefVisuals('w', [path.join(dir, 'missing.png'), validImg])).toBe(true);
+    store.stop();
+  });
+
   it('target chat: an item of the calling chat, emitted and saved; a wrong call throws a clear error', () => {
     const { store, sent, dir } = setup([chat('w')]);
     expect(store.show('w', args({ id: 'qa' }))).toContain('Mostrato in questa chat: table "Esiti QA" (id qa');

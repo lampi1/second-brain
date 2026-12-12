@@ -5,8 +5,13 @@
 // engine's env, the read-only refusal, the test guard, and the helpers. No real Codex ever runs here (ADR 0060).
 // Removed on 2026-11-09: the tests that started a real process, git, a port or a fake CLI (docs/tests/load-sensitive-
 // removed.md); the lines above still name what they covered, and only the in-process tests below remain.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CodexSession, codexAuthHelp, codexEffort, codexKey, diffCounts, redactArgs, type CodexOptions } from '../../../src/main/chats/codex';
+import { askImageRoots, readAskImage } from '../../../src/main/ask-image';
+import { Artifacts } from '../../../src/main/genui/artifacts';
 import { recSink, tmp } from './helpers';
 const BASE = { engineId: 'codex', label: 'Codex', command: 'codex', args: ['app-server'], loginCommand: 'codex login' } satisfies Partial<CodexOptions>;
 
@@ -63,5 +68,36 @@ describe('CodexSession', () => {
     expect(mapped.questions?.[0]?.options.map(o => o.label)).toEqual(['Sì', 'No']);
     expect(s.answer(mapped.id, { kind: 'question', answers: { 'Approvi il piano?': 'Sì' } })).toBe(true);
     expect(JSON.stringify(sent.at(-1))).toContain('"answers":{"q3":{"answers":["Approve Plan"]}}');
+  });
+
+  it('validates inline IMAGE_REF paths in main before accepting visual approvals', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-codex-visual-'));
+    try {
+      const validPng = path.join(root, 'after.png');
+      const missingPng = path.join(root, 'missing.png');
+      fs.writeFileSync(validPng, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]));
+      const roots = askImageRoots({ userData: root, repos: [] });
+      const artifacts = new Artifacts({
+        dir: path.join(root, 'artifacts'),
+        chats: () => [],
+        emit: () => {},
+        imageProblem: p => { const r = readAskImage(p, roots); return r.kind === 'image' ? null : r.reason; },
+      });
+      const sink = recSink();
+      const s = new CodexSession({ ...BASE, chatId: 'c_vis', cwd: tmp('cwd'), yesNo: true, briefReady: () => true, briefVisuals: paths => artifacts.briefVisuals('c_vis', paths) }, sink);
+      open.push(s);
+      const wire = s as unknown as { handleUserInput(id: number, rid: string, p: Record<string, unknown>, at: number): Promise<void>; write(obj: Record<string, unknown>): void };
+      const sent: Record<string, unknown>[] = [];
+      vi.spyOn(wire, 'write').mockImplementation(obj => { sent.push(obj); });
+
+      await wire.handleUserInput(1, 'ask_missing', { questions: [{ id: 'q1', question: `Lo screenshot ${missingPng} va bene?`, options: [{ label: 'Sì (consigliato)' }, { label: 'No' }] }] }, 10);
+      expect(sink.pendings).toHaveLength(0);
+      expect(JSON.stringify(sent.at(-1))).toContain('images [{path, caption}]');
+
+      await wire.handleUserInput(2, 'ask_valid', { questions: [{ id: 'q2', question: `Lo screenshot ${validPng} va bene?`, options: [{ label: 'Sì (consigliato)' }, { label: 'No' }] }] }, 20);
+      expect(sink.pendings).toHaveLength(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });

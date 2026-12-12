@@ -1,9 +1,14 @@
 // #378: a worker tool that records approval only from its own picker labels («Approve Plan» / «Request Changes») can
 // ask with them when the brief maps them (yesOption / noOption): the user answers a Sì / No card, the engine gets its
 // label back. Real adapter gates with an intercepted wire, no process.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AcpSession } from '../../../src/main/chats/acp';
 import { ClaudeSession } from '../../../src/main/chats/claude';
+import { askImageRoots, readAskImage } from '../../../src/main/ask-image';
+import { Artifacts } from '../../../src/main/genui/artifacts';
 import { asYesNo, BRIEF_GRACE_MS, engineLabel, mappedYesNo } from '../../../src/shared/yes-no';
 import { phoneQuestionReserved } from '../../../src/main/chats/phone-port';
 import type { ChatItem, PendingRequest } from '../../../src/shared/contract';
@@ -128,5 +133,64 @@ describe('Group Q gate: short choices and visual approvals', () => {
     await claude2.onControlRequest({ request_id: 'r2', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', tool_use_id: 't2',
       input: { questions: [{ question: 'Le slide vanno bene?', options: [{ label: 'Sì (consigliato)' }, { label: 'No' }] }] } } });
     expect(JSON.stringify(reply2.mock.calls.at(-1))).toContain('slides');
+  });
+
+  it('validates inline IMAGE_REF paths in main across Claude, ACP cursor/ask_question and ACP ask_user', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-visual-gate-'));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-visual-outside-'));
+    try {
+      const validPng = path.join(root, 'after.png');
+      const outsidePng = path.join(outside, 'leak.png');
+      const missingPng = path.join(root, 'missing.png');
+      const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+      fs.writeFileSync(validPng, pngBytes);
+      fs.writeFileSync(outsidePng, pngBytes);
+
+      const roots = askImageRoots({ userData: root, repos: [] });
+      const artifacts = new Artifacts({
+        dir: path.join(root, 'artifacts'),
+        chats: () => [],
+        emit: () => {},
+        imageProblem: p => { const r = readAskImage(p, roots); return r.kind === 'image' ? null : r.reason; },
+      });
+
+      // Claude: missing and outside-root inline refs are refused; valid existing PNG passes
+      const claudeSink = recSink();
+      const claude = new ClaudeSession({ chatId: 'w', cwd: '.', yesNo: true, briefReady: () => true, briefVisuals: paths => artifacts.briefVisuals('w', paths) }, claudeSink) as unknown as ClaudeWire;
+      const claudeReply = vi.spyOn(claude, 'write').mockImplementation(() => {});
+      await claude.onControlRequest({ request_id: 'r1', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', tool_use_id: 't1',
+        input: { questions: [{ question: `Lo screenshot ${missingPng} va bene?`, options: [{ label: 'Sì (consigliato)' }, { label: 'No' }] }] } } });
+      expect(claudeSink.pendings).toHaveLength(0);
+      expect(JSON.stringify(claudeReply.mock.calls.at(-1))).toContain('images [{path, caption}]');
+      await claude.onControlRequest({ request_id: 'r2', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', tool_use_id: 't2',
+        input: { questions: [{ question: `Lo screenshot ${outsidePng} va bene?`, options: [{ label: 'Sì (consigliato)' }, { label: 'No' }] }] } } });
+      expect(claudeSink.pendings).toHaveLength(0);
+      await claude.onControlRequest({ request_id: 'r3', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', tool_use_id: 't3',
+        input: { questions: [{ question: `Lo screenshot ${validPng} va bene?`, options: [{ label: 'Sì (consigliato)' }, { label: 'No' }] }] } } });
+      expect(claudeSink.pendings).toHaveLength(1);
+
+      // ACP cursor/ask_question: missing inline ref refused, valid inline ref accepted
+      const acpSink = recSink();
+      const acp = new AcpSession({ chatId: 'w', cwd: '.', engineId: 'cursor', label: 'Cursor', args: ['acp'], yesNo: true, briefReady: () => true, briefVisuals: paths => artifacts.briefVisuals('w', paths) }, acpSink) as unknown as AcpWire & { proc: unknown; askUser: AcpSession['askUser'] };
+      const acpReply = vi.spyOn(acp, 'write').mockImplementation(() => {});
+      await acp.onAgentRequest('7', 'cursor/ask_question', { questions: [{ id: 'q', prompt: `Il mockup ${missingPng} va bene?`, options: [{ id: 'y', label: 'Sì (consigliato)' }, { id: 'n', label: 'No' }] }] });
+      expect(acpSink.pendings).toHaveLength(0);
+      expect(JSON.stringify(acpReply.mock.calls.at(-1))).toContain('images [{path, caption}]');
+      await acp.onAgentRequest('8', 'cursor/ask_question', { questions: [{ id: 'q', prompt: `Il mockup ${validPng} va bene?`, options: [{ id: 'y', label: 'Sì (consigliato)' }, { id: 'n', label: 'No' }] }] });
+      expect(acpSink.pendings).toHaveLength(1);
+
+      // ACP app/ask_user (e.g. OpenCode): missing inline ref in option description refused, valid inline ref accepted
+      const opencodeSink = recSink();
+      const opencode = new AcpSession({ chatId: 'w', cwd: '.', engineId: 'opencode', label: 'OpenCode', args: ['acp'], appAsk: true, yesNo: true, briefReady: () => true, briefVisuals: paths => artifacts.briefVisuals('w', paths) }, opencodeSink) as unknown as { proc: unknown; askUser: AcpSession['askUser'] };
+      opencode.proc = {};
+      const refused = await opencode.askUser({ question: 'La schermata va bene?', options: [{ label: 'Sì (consigliato)', description: `![Shot](${missingPng})` }, { label: 'No' }] });
+      expect(refused).toContain('images [{path, caption}]');
+      const accepted = await opencode.askUser({ question: 'La schermata va bene?', options: [{ label: 'Sì (consigliato)', description: `![Shot](${validPng})` }, { label: 'No' }] });
+      expect(accepted).toBeNull();
+      expect(opencodeSink.pendings).toHaveLength(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
   });
 });

@@ -53,7 +53,7 @@ import { AgentChildrenReporter } from './agent-children';
 import { bridgePatch, phoneText, readRemoteControlReply, type RemoteControlReply } from './remote-control';
 import type { ChildObservation } from '../../shared/agents';
 import { claudeMcp, claudeTools, suggestedAbove } from '../agents/tool-policy';
-import { asYesNo, BRIEF_GRACE_MS, BRIEF_REFUSAL, choiceShape, engineLabel, mappedYesNo, twoOptionQuestion, VISUAL_REFUSAL, visualQuestion, YESNO_RETRIES, yesNoGateOn, yesNoRefusal, yesNoShape, type OptionMap } from '../../shared/yes-no';
+import { asYesNo, BRIEF_GRACE_MS, BRIEF_REFUSAL, choiceShape, engineLabel, inlineImageRefs, mappedYesNo, twoOptionQuestion, VISUAL_REFUSAL, visualApprovalQuestion, YESNO_RETRIES, yesNoGateOn, yesNoRefusal, yesNoShape, type OptionMap } from '../../shared/yes-no';
 import { mcpForm, mcpFormAnswer, type McpForm } from '../../shared/mcp-form';
 import { WriteBarrier } from './write-barrier';
 import { claudeRuleFiles } from '../code-mode/claude-rules';
@@ -1021,8 +1021,8 @@ export class ClaudeSession implements HarnessSession {
     const noBrief = (yesNo || candidate) && !this.briefOff && !!this.opts.briefReady && !await this.opts.briefReady();
     // a short choice of 2-4 options passes without a brief (ADR 0382); a two-option one waits the same moment first (below)
     const shapeOk = (yesNo && !noBrief) || choiceShape(qs);
-    // a question about something to look at must carry it (Group Q point 2): in the question, an option or the brief
-    const noVisual = shapeOk && visualQuestion(qs) && !!this.opts.briefVisuals && !await this.opts.briefVisuals();
+    // a question about something to look at must carry it (Group Q point 2): validated inline paths or the brief
+    const noVisual = shapeOk && visualApprovalQuestion(qs) && !!this.opts.briefVisuals && !await this.opts.briefVisuals(inlineImageRefs(qs));
     // if a brief with visuals may still be arriving in parallel for a 3-4 option question, grant the same brief grace once
     const waitVisual = noVisual && !noBrief && (!this.opts.briefReady || !await this.opts.briefReady());
     if (this.exited || this.procExited) return true;
