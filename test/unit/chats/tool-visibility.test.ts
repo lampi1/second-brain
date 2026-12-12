@@ -2,7 +2,7 @@
 // two tools only for the research, the Orchestrator's own endpoint tools hidden; the compact tool metadata of an engine
 // with a tight MCP schema budget (Antigravity, compactMcpTool).
 import { describe, expect, it } from 'vitest';
-import { COMPACT_BUDGET, compactChatTools, compactMcpTool, fitCompact, needView, toolListSize, toolShownToChat, toolShownToUnknown, toolShownToWarm } from '../../../src/main/chats/tool-visibility';
+import { COMPACT_BUDGET, compactChatTools, compactMcpTool, compactProtected, fitCompact, needView, toolListSize, toolShownToChat, toolShownToUnknown, toolShownToWarm } from '../../../src/main/chats/tool-visibility';
 import { appAsks } from '../../../src/main/engines/registry';
 import { requiredTools } from '../../../src/shared/role-tools';
 import { browserTools } from '../../../src/main/browser/tools';
@@ -188,7 +188,7 @@ describe('compactChatTools keeps run_code and measures per-caller schemas (#502)
       context: () => ({ error: 'unused' }),
     });
     const stratFit = compactChatTools([...stratShown, stratRc], stratNeed, 'c_strat');
-    expect(stratFit.tools.map(t => t.name).sort()).toEqual([...stratNeed, 'run_code'].sort());
+    expect(stratFit.tools.map(t => t.name).sort()).toEqual([...compactProtected(stratNeed), 'run_code'].sort());
     expect(toolListSize(stratFit.tools, { chatId: 'c_strat' })).toBeLessThan(32_000);
   });
 
