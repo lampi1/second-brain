@@ -215,6 +215,56 @@
         "src/renderer/styles/library.css",
         "src/main/library/demo.ts"
       ]
+    },
+    "crew-orchestrator": {
+      "test": "README crew: animated role characters",
+      "sources": [
+        "src/renderer/lib/agent-sprites.ts",
+        "src/renderer/lib/sprite-rig.ts",
+        "src/renderer/lib/character-art.ts",
+        "src/renderer/styles/agent-sprite.css",
+        "scripts/crew-sprites.mjs"
+      ]
+    },
+    "crew-strategist": {
+      "test": "README crew: animated role characters",
+      "sources": [
+        "src/renderer/lib/agent-sprites.ts",
+        "src/renderer/lib/sprite-rig.ts",
+        "src/renderer/lib/character-art.ts",
+        "src/renderer/styles/agent-sprite.css",
+        "scripts/crew-sprites.mjs"
+      ]
+    },
+    "crew-scout": {
+      "test": "README crew: animated role characters",
+      "sources": [
+        "src/renderer/lib/agent-sprites.ts",
+        "src/renderer/lib/sprite-rig.ts",
+        "src/renderer/lib/character-art.ts",
+        "src/renderer/styles/agent-sprite.css",
+        "scripts/crew-sprites.mjs"
+      ]
+    },
+    "crew-artisan": {
+      "test": "README crew: animated role characters",
+      "sources": [
+        "src/renderer/lib/agent-sprites.ts",
+        "src/renderer/lib/sprite-rig.ts",
+        "src/renderer/lib/character-art.ts",
+        "src/renderer/styles/agent-sprite.css",
+        "scripts/crew-sprites.mjs"
+      ]
+    },
+    "crew-sentinel": {
+      "test": "README crew: animated role characters",
+      "sources": [
+        "src/renderer/lib/agent-sprites.ts",
+        "src/renderer/lib/sprite-rig.ts",
+        "src/renderer/lib/character-art.ts",
+        "src/renderer/styles/agent-sprite.css",
+        "scripts/crew-sprites.mjs"
+      ]
     }
   },
   "pages": {
@@ -263,6 +313,6 @@
     ]
   },
   "pending": {
-    "no-test:crew": "the crew picture (agent avatars) is not taken by a README test yet: the integrator adds it to test/shots/readme.spec.ts (2026-10-30)"
+    "page:attivita": "scheduled activities intentionally omitted from README.md (Group R)"
   }
 }

@@ -15,6 +15,8 @@ import type { StrategyPlan } from '../../src/shared/strategy';
 import { keepQuestionsAside, launch, setQuestionsAside, openOrchestrator, setSize, waitThumbs, goPage } from '../e2e/helpers';
 // @ts-expect-error plain ESM helper without types
 import { demoBrain } from '../../scripts/demo-brain.mjs';
+// @ts-expect-error plain ESM helper without types
+import { generateCrewWebps } from '../../scripts/crew-sprites.mjs';
 
 const OUT = path.resolve(import.meta.dirname, '..', '..', 'docs', 'screenshots');
 const MAX = 300 * 1024;
@@ -62,8 +64,16 @@ async function save(name: string, part?: Part | Part[], opts: { still?: boolean 
   await saveBuffers(name, pngs);
 }
 
-/** PNGs side by side on the app's background → docs/screenshots/<name>.webp. */
-async function saveBuffers(name: string, buffers: Buffer[]): Promise<void> {
+/** PNGs side by side on the app's background → docs/screenshots/<name>.webp (or an already-encoded WebP with `rawWebp`). */
+async function saveBuffers(name: string, buffers: Buffer[], opts: { rawWebp?: boolean } = {}): Promise<void> {
+  if (opts.rawWebp) {
+    const webp = buffers[0]!;
+    fs.writeFileSync(path.join(OUT, `${name}.webp`), webp);
+    console.log(`${name}.webp ${Math.round(webp.length / 1024)} KB (animated) · .guardallow line, once you have looked at it:\n` +
+      `docs/screenshots/${name}.webp binary-media sha256:${createHash('sha256').update(webp).digest('hex')}`);
+    expect(webp.length, `${name}.webp too large`).toBeLessThanOrEqual(MAX);
+    return;
+  }
   const pngs = buffers.map(b => b.toString('base64'));
   for (const q of [0.9, 0.82, 0.74, 0.66]) {
     const b64 = await page.evaluate(async ([data, quality]) => {
@@ -247,7 +257,7 @@ test('README showcase: the Strategist\'s plan to approve on its map', async () =
       { id: 's1', title: 'Find where the discount is computed today', detail: 'cart, order and refund', role: 'scout', state: 'todo', preset: 'min' },
       { id: 's2', after: ['s1'], title: 'Apply the % discount to the full price', detail: 'no double discount on offers', role: 'artisan', state: 'todo', preset: 'max' },
       { id: 's3', after: ['s2'], title: 'Check that the order tests pass', role: 'sentinel', state: 'todo', preset: 'base' },
-      { id: 's4', after: ['s2'], title: 'Write the release notes', role: 'herald', state: 'todo', preset: 'min' },
+      { id: 's4', after: ['s2'], title: 'Write the release notes', role: 'artisan', state: 'todo', preset: 'min' },
     ],
     clarified: [{ q: 'Where', a: 'Cart, order and refund' }, { q: 'Offers', a: 'No, full price only' }] } as StrategyPlan;
   await demo('plan', 'tree-plan', plan);
@@ -387,4 +397,14 @@ test('README screenshot: the plans', async () => {
   if (await page.getByTestId('pl-back').count()) await page.getByTestId('pl-back').click(); // the list, not an open plan
   await expect(page.getByTestId('pl-list')).toBeVisible({ timeout: 30_000 });
   await save('plans', await frameOf(page.getByTestId('plans-page')));
+});
+
+test('README crew: animated role characters', async () => {
+  test.setTimeout(120_000);
+  const crew = await (generateCrewWebps as () => Promise<Record<string, { webp: Buffer }>>)();
+  await saveBuffers('crew-orchestrator', [crew.orchestrator!.webp], { rawWebp: true });
+  await saveBuffers('crew-strategist', [crew.strategist!.webp], { rawWebp: true });
+  await saveBuffers('crew-scout', [crew.scout!.webp], { rawWebp: true });
+  await saveBuffers('crew-artisan', [crew.artisan!.webp], { rawWebp: true });
+  await saveBuffers('crew-sentinel', [crew.sentinel!.webp], { rawWebp: true });
 });
