@@ -22,6 +22,7 @@ import { IconChevronRight, IconFile, IconGlobe, IconInfo } from './Icons';
 import { AskArtifacts, UiPreview, openFile } from './GenUi';
 import { AskImages } from './AskImages';
 import { imagesIn, withoutImages, type AskImage } from '../lib/askImages';
+import { askImageKey } from '@shared/ask-images';
 import { cleanLabel } from '../lib/keys';
 import { t } from '../i18n';
 
@@ -33,12 +34,11 @@ function useAskImages(req: PendingRequest, pieces: readonly { kind: string; text
   ]), [req, pieces]);
 }
 
-const fileKey = (href: string) => { let x = href.replace(/^file:\/+/i, ''); try { x = decodeURIComponent(x); } catch { /* as is */ } return x.replace(/\//g, '\\').toLowerCase(); };
 /** The link chips without the files already shown as thumbnails. */
 const linksBut = (links: readonly ContextLink[], images: readonly AskImage[]): readonly ContextLink[] => {
   if (!images.length) return links;
-  const shown = new Set(images.map(i => i.path.toLowerCase()));
-  return links.filter(l => l.kind !== 'file' || !shown.has(fileKey(l.href)));
+  const shown = new Set(images.map(i => askImageKey(i.path)));
+  return links.filter(l => l.kind !== 'file' || !shown.has(askImageKey(l.href)));
 };
 
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/m;
@@ -79,12 +79,14 @@ function docsOf(pieces: readonly { id: string; kind: string; text: string }[]): 
     : []));
 }
 
-export const AskContext = memo(function AskContext({ req, defaultOpen, testBase, onToggle, layout = 'panel', question, lead, answers, noVisuals, hideImages, thinking, label }: {
+export const AskContext = memo(function AskContext({ req, defaultOpen, testBase, onToggle, layout = 'panel', question, lead, answers, noVisuals, hideImages, shownImages, thinking, label }: {
   req: PendingRequest; defaultOpen: boolean; testBase: string; onToggle?: () => void; layout?: 'panel' | 'window';
   /** the decision card draws the attached visuals itself (ADR 0150) */
   noVisuals?: boolean;
   /** the host card owns the unified question+brief image slice, so AskContext skips its own AskImages */
   hideImages?: boolean;
+  /** when hideImages is true, file links deduplicate strictly against these displayed thumbnails */
+  shownImages?: readonly AskImage[];
   /** the reasoning pieces kept (default all): the yes/no card keeps only the last one ('last', a small card's single
    *  fold) or none ('none', when AskThought folds that one apart) */
   thinking?: ThinkingKept;
@@ -98,7 +100,7 @@ export const AskContext = memo(function AskContext({ req, defaultOpen, testBase,
   answers?: ReactNode;
 }) {
   if (layout === 'window') return <WindowContext req={req} testBase={testBase} question={question} lead={lead} answers={answers} />;
-  return <PanelContext req={req} defaultOpen={defaultOpen} testBase={testBase} onToggle={onToggle} noVisuals={noVisuals} hideImages={hideImages} thinking={thinking} label={label} />;
+  return <PanelContext req={req} defaultOpen={defaultOpen} testBase={testBase} onToggle={onToggle} noVisuals={noVisuals} hideImages={hideImages} shownImages={shownImages} thinking={thinking} label={label} />;
 });
 
 /** The yes/no card's reasoning (lib/askContext.ts lastThoughtOf): only the newest piece, folded under the chat's message
@@ -194,7 +196,7 @@ function WindowContext({ req, testBase, question, lead, answers }: { req: Pendin
   );
 }
 
-const PanelContext = memo(function PanelContext({ req, defaultOpen, testBase, onToggle, noVisuals, hideImages, thinking = 'all', label }: { req: PendingRequest; defaultOpen: boolean; testBase: string; onToggle?: () => void; noVisuals?: boolean; hideImages?: boolean; thinking?: ThinkingKept; label?: string }) {
+const PanelContext = memo(function PanelContext({ req, defaultOpen, testBase, onToggle, noVisuals, hideImages, shownImages, thinking = 'all', label }: { req: PendingRequest; defaultOpen: boolean; testBase: string; onToggle?: () => void; noVisuals?: boolean; hideImages?: boolean; shownImages?: readonly AskImage[]; thinking?: ThinkingKept; label?: string }) {
   const items = useAskItems(req.chatId);
   const closed = useApp(s => !!s.chats[req.chatId]?.closedAt);
   useEffect(() => { if (items === undefined && !closed) void loadItems(req.chatId); }, [items, closed, req.chatId]);
@@ -204,7 +206,7 @@ const PanelContext = memo(function PanelContext({ req, defaultOpen, testBase, on
   const hasBody = ctx.pieces.length > 0 || previews.length > 0;
   const visuals = !noVisuals && (items ?? []).some(i => i.kind === 'artifact' && i.askId === req.id);
   const images = useAskImages(req, ctx.pieces);
-  const links = useMemo(() => linksBut(ctx.links, images), [ctx.links, images]);
+  const links = useMemo(() => linksBut(ctx.links, hideImages ? (shownImages ?? []) : images), [ctx.links, hideImages, shownImages, images]);
   const showImages = !hideImages && images.length > 0;
   if (!hasBody && !links.length && !ctx.again && !visuals && !showImages) return null;
   const last = ctx.pieces[ctx.pieces.length - 1];

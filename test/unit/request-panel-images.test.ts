@@ -38,6 +38,9 @@ const figcaptions = (html: string): string[] =>
 const countImgGroups = (html: string): number =>
   (html.match(/data-testid="[^"]*-imgs"/g) ?? []).length;
 
+const fileLinkLabels = (html: string): string[] =>
+  Array.from(html.matchAll(/data-testid="[^"]*-ctx-link-\d+"[^>]*>[\s\S]*?<span>([^<]*)<\/span>/g), m => m[1]!);
+
 function makeFixture(opts: { isOrchestrator: boolean; inlinePaths: string[]; briefImages: { path: string; caption: string }[] }): PendingRequest {
   storeState.chats = {
     c1: { id: 'c1', title: 'Worker', isOrchestrator: opts.isOrchestrator },
@@ -95,6 +98,10 @@ it('renders one canonical 8-image brief-first list with 4 brief + 8 inline image
   expect(htmlWithCtx).toContain('data-testid="rp-ctx"');
   expect(countImgGroups(htmlWithCtx)).toBe(1);
   expect(figcaptions(htmlWithCtx)).toEqual(expected);
+  // Shown inline images 1-4 are not duplicated as file links; overflow inline images 5-8 remain reachable as file links
+  const links = fileLinkLabels(htmlWithCtx);
+  for (let i = 1; i <= 4; i++) expect(links).not.toContain(`inline-${i}.png`);
+  for (let i = 5; i <= 8; i++) expect(links).toContain(`inline-${i}.png`);
 
   // Case 2: Orchestrator ownAbove in window (AskContext not mounted)
   const reqNoCtx = makeFixture({ isOrchestrator: true, briefImages, inlinePaths: inline8 });

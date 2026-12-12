@@ -486,12 +486,12 @@ const AskDecision = forwardRef<HTMLDivElement, {
   // the Orchestrator's own question with its brief (ADR 0327): its message is the chat right above the card, never
   // repeated inside it; a work chat's message stays (the user never opens that chat)
   const ownAbove = p.inWindow && !!chat?.isOrchestrator && !!b;
-  const message = p.context && !ownAbove ? <AskContext key={b ? 'brief' : 'none'} req={p.req} defaultOpen={p.ctxOpen} testBase={p.testBase} noVisuals hideImages thinking={p.ctxOpen ? 'none' : 'last'} label={t('genui.decision.chatText')} /> : null;
   // one canonical brief-first, deduped, capped-at-8 image slice (ADR 0382), owned here whether AskContext mounts or not
   const visualImages = useMemo(
     () => mergeQuestionImages(b?.images, p.context ? questionInlineImages(p.q, bareLabel) : undefined),
     [b, p.context, p.q],
   );
+  const message = p.context && !ownAbove ? <AskContext key={b ? 'brief' : 'none'} req={p.req} defaultOpen={p.ctxOpen} testBase={p.testBase} noVisuals hideImages shownImages={visualImages} thinking={p.ctxOpen ? 'none' : 'last'} label={t('genui.decision.chatText')} /> : null;
   const desc = (label: 'yes' | 'no') => { const o = p.q.options.find(x => yesNoOf(x.label) === label); return o?.description ? cleanDescription(withoutImages(o.description)) : undefined; };
   const agent = chat?.agent;
   const who = chat?.title ?? p.chatTitle ?? '';
