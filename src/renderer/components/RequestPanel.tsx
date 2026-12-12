@@ -41,7 +41,7 @@ import { AskContext, AskThought } from './AskContext';
 import { useAskItems } from '../lib/askItems';
 import { qwinStats } from '../lib/questions';
 import { withoutImages } from '../lib/askImages';
-import { askImageKey, mergeQuestionImages, questionInlineImages } from '@shared/ask-images';
+import { mergeQuestionImages, questionInlineImages } from '@shared/ask-images';
 import { AskImages } from './AskImages';
 import { splitAsk } from '../lib/askSplit';
 import { HarnessMark, IconQuestion, IconShield } from './Icons';
@@ -486,13 +486,12 @@ const AskDecision = forwardRef<HTMLDivElement, {
   // the Orchestrator's own question with its brief (ADR 0327): its message is the chat right above the card, never
   // repeated inside it; a work chat's message stays (the user never opens that chat)
   const ownAbove = p.inWindow && !!chat?.isOrchestrator && !!b;
-  const message = p.context && !ownAbove ? <AskContext key={b ? 'brief' : 'none'} req={p.req} defaultOpen={p.ctxOpen} testBase={p.testBase} noVisuals thinking={p.ctxOpen ? 'none' : 'last'} label={t('genui.decision.chatText')} /> : null;
-  // when ownAbove hides AskContext, images named only in the question or options still appear on the card (ADR 0382)
-  const extraImages = useMemo(() => {
-    if (message || !p.context) return [];
-    const seen = new Set((b?.images ?? []).map(i => askImageKey(i.path)));
-    return mergeQuestionImages(b?.images, questionInlineImages(p.q, bareLabel)).filter(im => !seen.has(askImageKey(im.path)));
-  }, [message, p.context, b, p.q]);
+  const message = p.context && !ownAbove ? <AskContext key={b ? 'brief' : 'none'} req={p.req} defaultOpen={p.ctxOpen} testBase={p.testBase} noVisuals hideImages thinking={p.ctxOpen ? 'none' : 'last'} label={t('genui.decision.chatText')} /> : null;
+  // one canonical brief-first, deduped, capped-at-8 image slice (ADR 0382), owned here whether AskContext mounts or not
+  const visualImages = useMemo(
+    () => mergeQuestionImages(b?.images, p.context ? questionInlineImages(p.q, bareLabel) : undefined),
+    [b, p.context, p.q],
+  );
   const desc = (label: 'yes' | 'no') => { const o = p.q.options.find(x => yesNoOf(x.label) === label); return o?.description ? cleanDescription(withoutImages(o.description)) : undefined; };
   const agent = chat?.agent;
   const who = chat?.title ?? p.chatTitle ?? '';
@@ -525,8 +524,10 @@ const AskDecision = forwardRef<HTMLDivElement, {
       {/* the chat's message open first, its last reasoning piece folded under the evidence (the owner, 2026-11-11: «il
           messaggio è molto più importante»). A small card (lane, compact) keeps both in one fold at the bottom. */}
       {p.ctxOpen && message}
-      {!message && extraImages.length > 0 && <AskImages images={extraImages} testBase={p.testBase} size={p.compact ? 'm' : 'l'} />}
-      {b && briefHasEvidence(b) && <BriefEvidence brief={b} testBase={p.testBase} size={p.compact ? 'm' : 'l'} onFile={onFile} />}
+      {b && (briefHasEvidence(b) || visualImages.length > 0) && (
+        <BriefEvidence brief={b} images={visualImages} testBase={p.testBase} size={p.compact ? 'm' : 'l'} onFile={onFile} />
+      )}
+      {!b && visualImages.length > 0 && <AskImages images={visualImages} testBase={p.testBase} size={p.compact ? 'm' : 'l'} />}
       {p.context && <AskArtifacts req={p.req} testBase={p.testBase} noBrief />}
       {!b && p.context && p.ctxOpen && <p className="dc-nobrief" data-testid={`${p.testBase}-nobrief`}>{t('genui.decision.noBrief')}</p>}
       {p.context && p.ctxOpen && <AskThought req={p.req} testBase={p.testBase} />}

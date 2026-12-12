@@ -79,10 +79,12 @@ function docsOf(pieces: readonly { id: string; kind: string; text: string }[]): 
     : []));
 }
 
-export const AskContext = memo(function AskContext({ req, defaultOpen, testBase, onToggle, layout = 'panel', question, lead, answers, noVisuals, thinking, label }: {
+export const AskContext = memo(function AskContext({ req, defaultOpen, testBase, onToggle, layout = 'panel', question, lead, answers, noVisuals, hideImages, thinking, label }: {
   req: PendingRequest; defaultOpen: boolean; testBase: string; onToggle?: () => void; layout?: 'panel' | 'window';
   /** the decision card draws the attached visuals itself (ADR 0150) */
   noVisuals?: boolean;
+  /** the host card owns the unified question+brief image slice, so AskContext skips its own AskImages */
+  hideImages?: boolean;
   /** the reasoning pieces kept (default all): the yes/no card keeps only the last one ('last', a small card's single
    *  fold) or none ('none', when AskThought folds that one apart) */
   thinking?: ThinkingKept;
@@ -96,7 +98,7 @@ export const AskContext = memo(function AskContext({ req, defaultOpen, testBase,
   answers?: ReactNode;
 }) {
   if (layout === 'window') return <WindowContext req={req} testBase={testBase} question={question} lead={lead} answers={answers} />;
-  return <PanelContext req={req} defaultOpen={defaultOpen} testBase={testBase} onToggle={onToggle} noVisuals={noVisuals} thinking={thinking} label={label} />;
+  return <PanelContext req={req} defaultOpen={defaultOpen} testBase={testBase} onToggle={onToggle} noVisuals={noVisuals} hideImages={hideImages} thinking={thinking} label={label} />;
 });
 
 /** The yes/no card's reasoning (lib/askContext.ts lastThoughtOf): only the newest piece, folded under the chat's message
@@ -192,7 +194,7 @@ function WindowContext({ req, testBase, question, lead, answers }: { req: Pendin
   );
 }
 
-const PanelContext = memo(function PanelContext({ req, defaultOpen, testBase, onToggle, noVisuals, thinking = 'all', label }: { req: PendingRequest; defaultOpen: boolean; testBase: string; onToggle?: () => void; noVisuals?: boolean; thinking?: ThinkingKept; label?: string }) {
+const PanelContext = memo(function PanelContext({ req, defaultOpen, testBase, onToggle, noVisuals, hideImages, thinking = 'all', label }: { req: PendingRequest; defaultOpen: boolean; testBase: string; onToggle?: () => void; noVisuals?: boolean; hideImages?: boolean; thinking?: ThinkingKept; label?: string }) {
   const items = useAskItems(req.chatId);
   const closed = useApp(s => !!s.chats[req.chatId]?.closedAt);
   useEffect(() => { if (items === undefined && !closed) void loadItems(req.chatId); }, [items, closed, req.chatId]);
@@ -203,7 +205,8 @@ const PanelContext = memo(function PanelContext({ req, defaultOpen, testBase, on
   const visuals = !noVisuals && (items ?? []).some(i => i.kind === 'artifact' && i.askId === req.id);
   const images = useAskImages(req, ctx.pieces);
   const links = useMemo(() => linksBut(ctx.links, images), [ctx.links, images]);
-  if (!hasBody && !links.length && !ctx.again && !visuals && !images.length) return null;
+  const showImages = !hideImages && images.length > 0;
+  if (!hasBody && !links.length && !ctx.again && !visuals && !showImages) return null;
   const last = ctx.pieces[ctx.pieces.length - 1];
   const summary = last ? oneLine(last.text) : previews.length ? t('chat.context.summaryPreview', { label: previews[0]!.label }) : '';
   return (
@@ -214,7 +217,7 @@ const PanelContext = memo(function PanelContext({ req, defaultOpen, testBase, on
         </div>
       )}
       {!noVisuals && <AskArtifacts req={req} testBase={testBase} />}
-      <AskImages images={images} testBase={testBase} />
+      {showImages && <AskImages images={images} testBase={testBase} />}
       {hasBody && (
         <button type="button" className="ctx-toggle" onClick={() => { setOpen(o => !o); onToggle?.(); }} aria-expanded={open} data-testid={`${testBase}-ctx-toggle`}>
           <IconInfo size={12} /><b>{label ?? t('chat.context.label')}</b>

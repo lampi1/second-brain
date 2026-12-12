@@ -17,6 +17,7 @@
 // Orchestrator, which passes his words on when they answer it (lib/write-via-orchestrator.ts, ADR 0274).
 import { forwardRef, useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { UiBrief } from '@shared/contract';
+import { mergeQuestionImages, type AskImage } from '@shared/ask-images';
 import { t } from '../i18n';
 import { AskImages } from './AskImages';
 import { SlideDeck } from './SlideDeck';
@@ -230,11 +231,12 @@ export const DecisionCard = forwardRef<HTMLDivElement, DecisionProps>(function D
 });
 
 /** A chat's brief (show_ui brief): what it did, then its evidence (screenshots, checks, a slide deck, files). */
-export function BriefEvidence({ brief, testBase, onFile, size = 'l' }: { brief: UiBrief; testBase: string; onFile?: (path: string) => void; size?: 'l' | 'm' }) {
+export function BriefEvidence({ brief, images, testBase, onFile, size = 'l' }: { brief: UiBrief; images?: readonly AskImage[]; testBase: string; onFile?: (path: string) => void; size?: 'l' | 'm' }) {
+  const shown = images ?? (brief.images ? mergeQuestionImages(brief.images, undefined) : []);
   return (
-    <div className={`dc-brief ${brief.images?.length ? 'has-img' : ''}`} data-testid={`${testBase}-brief`}>
+    <div className={`dc-brief ${shown.length ? 'has-img' : ''}`} data-testid={`${testBase}-brief`}>
       <div className="dc-brief-main">
-        {!!brief.images?.length && <AskImages images={brief.images.map(i => ({ path: i.path, caption: i.caption ?? i.path.split(/[\\/]/).pop() ?? '' }))} testBase={testBase} size={size} />}
+        {!!shown.length && <AskImages images={shown} testBase={testBase} size={size} />}
         <div className="dc-brief-done">
           {brief.done.length > 0 && <>
             <div className="dc-brief-k">{t('genui.decision.done')}</div>
