@@ -45,7 +45,7 @@ export const connectorsDe: typeof connectorsIt = {
  'hub.kind.stdio':'Lokal (Befehl)','hub.kind.http':'Remote (Adresse)','hub.importedFrom':({from}:{from:string})=>`importiert aus ${from}`,
  'hub.noPurpose':'Wofür ist er da? Schreib es unter „Bearbeiten“: Du siehst es dann hier.',
  'hub.tools':'Tools','hub.toolsTip':'Die Tools, die der Server beim letzten Test aufgelistet hat. Lesen = der Server markiert sie als nur lesend (readOnlyHint); die anderen zählen als schreibend.','hub.toolsSplit':({r,w}:{r:number;w:number})=>`${r} lesen · ${w} schreiben`,
- 'hub.agents':'Rollen','hub.agentsTip':'Wie viele der sechs Rollen laut ihrer Karte mindestens ein Tool dieses Servers nutzen dürfen. Ein delegierter Chat hat nie mehr als die Rolle, die ihn gestartet hat.','hub.agentsValue':({n,total}:{n:number;total:number})=>`${n} von ${total}`,
+ 'hub.agents':'Rollen','hub.agentsTip':'Wie viele der fünf Rollen laut ihrer Karte mindestens ein Tool dieses Servers nutzen dürfen. Ein delegierter Chat hat nie mehr als die Rolle, die ihn gestartet hat.','hub.agentsValue':({n,total}:{n:number;total:number})=>`${n} von ${total}`,
  'hub.lastTest':'Letzter Test','hub.ms':({ms}:{ms:number})=>`${ms} ms`,
  'hub.fix':'So behebst du es:','hub.untestedHint':'Drück „Testen“: Die App startet ihn wie einen Chat und listet seine Tools auf.',
  'hub.toolList':({n}:{n:number})=>n === 1 ? 'Das 1 Tool ansehen' : `Die ${n} Tools ansehen`,'hub.read':'lesen','hub.write':'schreiben',

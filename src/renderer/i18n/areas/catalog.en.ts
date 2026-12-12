@@ -33,5 +33,4 @@ export const catalogEn: typeof catalogIt = {
   'catalog.purpose.scout': 'Finds and checks facts: code, logs, the web and pages, without changing anything.',
   'catalog.purpose.artisan': 'Makes the changes: code, files, documents, brain notes and message drafts with your approval.',
   'catalog.purpose.sentinel': 'Verifies: runs tests and checks, or judges the result from the evidence when there is nothing to run, and says what passes and what does not.',
-  'catalog.purpose.herald': 'Prepares messages and drafts for people and outside services; you approve every send.',
 };

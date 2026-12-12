@@ -72,8 +72,8 @@ layer classes in `chats/manager-*.ts` under `chats/manager.ts` (layout: `docs/ag
   passed skill's tools into launch warnings. The role gate runs a granted bare skill name as `<launch plugin>:<name>`
   (an `answer` patch → Claude's `updatedInput`); the Orchestrator's Claude session has a per-turn workspace budget, an
   in-process PreToolUse hook (`agents/orchestrator-budget.ts`, `hook_callback`, ADR 0090).
-- **Five work roles, verdicts from facts** (ADR 0100; no levels since ADR 0380): `shared/roles.ts` holds the Orchestrator and the
-  five work roles (Strategist, Scout, Artisan, Sentinel, Herald); `RETIRED_ROLE_IDS` maps Router, Judge, Scribe to their
+- **Four work roles, verdicts from facts** (ADR 0100; no levels since ADR 0380): `shared/roles.ts` holds the Orchestrator and the
+  four work roles (Strategist, Scout, Artisan, Sentinel); `RETIRED_ROLE_IDS` maps Router, Judge, Scribe and Herald to their
   successor wherever stored data names them (catalog load, launches, chat owners, delegations, packs; their MCP access
   entries are dropped). `shared/run-verdict.ts` computes a run's verdict from facts on read (agent_report done with every
   criterion met, no correction, no rework within 7 days; provisional until then): verified evidence for

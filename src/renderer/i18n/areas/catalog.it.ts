@@ -33,5 +33,4 @@ export const catalogIt = {
   'catalog.purpose.scout': 'Cerca e verifica fatti: codice, log, web e pagine, senza cambiare nulla.',
   'catalog.purpose.artisan': 'Fa le modifiche: codice, file, documenti, note del cervello e bozze di messaggi con approvazione.',
   'catalog.purpose.sentinel': 'Verifica: esegue test e controlli, o giudica il risultato dalle prove quando non c’è nulla da eseguire, e dice cosa passa e cosa no.',
-  'catalog.purpose.herald': 'Prepara messaggi e bozze per persone e servizi esterni; ogni invio lo approvi tu.',
 };

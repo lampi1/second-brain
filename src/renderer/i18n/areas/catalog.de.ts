@@ -33,5 +33,4 @@ export const catalogDe: typeof catalogIt = {
   'catalog.purpose.scout': 'Sucht und prüft Fakten: Code, Logs, Web und Seiten, ohne etwas zu ändern.',
   'catalog.purpose.artisan': 'Macht die Änderungen: Code, Dateien, Dokumente, Notizen im Gedächtnis und Nachrichtenentwürfe mit deiner Freigabe.',
   'catalog.purpose.sentinel': 'Prüft: führt Tests und Kontrollen aus oder beurteilt das Ergebnis anhand der Belege, wenn nichts auszuführen ist, und sagt, was besteht und was nicht.',
-  'catalog.purpose.herald': 'Bereitet Nachrichten und Entwürfe für Personen und externe Dienste vor; jeden Versand genehmigst du.',
 };

@@ -6,8 +6,8 @@ there points to this page.
 - **Orchestrator** = the coordinating chat and the one place where work starts (it plans, opens role chats, answers
   their mail; a full-height column on the right; it sees the work chats' state and the user's own messages to them,
   never their content, ADR 0083).
-- **role** = one of the five fixed work roles (Strategist, Scout, Artisan, Sentinel, Herald) or the Orchestrator, that
-  a chat runs (Router, Judge and Scribe are retired, ADR 0100).
+- **role** = one of the four fixed work roles (Strategist, Scout, Artisan, Sentinel) or the Orchestrator, that
+  a chat runs (Router, Judge, Scribe and Herald are retired, ADR 0100).
 - **delegation** = the Orchestrator or a Strategist starting visible child chats (a Strategist with `agent_delegate`; the
   other roles never delegate, ADR 0341; permissions only go down, questions
   go to the parent first, one `agent_report` back, ADR 0083).

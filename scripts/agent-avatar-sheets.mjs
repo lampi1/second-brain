@@ -14,7 +14,8 @@ import ts from 'typescript';
 
 const load = async path => import(`data:text/javascript;base64,${Buffer.from(ts.transpileModule(await readFile(new URL(path, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText).toString('base64')}`);
 const { CHARACTERS, characterSvg } = await load('../src/renderer/lib/character-art.ts');
-const NAMES = { orchestrator: 'Orchestrator', strategist: 'Strategist', scout: 'Scout', artisan: 'Artisan', sentinel: 'Sentinel', herald: 'Herald' };
+const ROLE_IDS = ['orchestrator', 'strategist', 'scout', 'artisan', 'sentinel'];
+const NAMES = { orchestrator: 'Orchestrator', strategist: 'Strategist', scout: 'Scout', artisan: 'Artisan', sentinel: 'Sentinel' };
 const SIZES = [16, 20, 28, 40, 96];
 const THEMES = { dark: { bg: '#191a1f', card: '#22242b', text: '#eceef3', muted: '#9aa0ad', ring: '#ffffff59' }, light: { bg: '#f3f4f7', card: '#ffffff', text: '#13161d', muted: '#5b6170', ring: '#0000002e' } };
 const dir = fileURLToPath(new URL('../docs/screenshots/agent-avatars/', import.meta.url));
@@ -34,7 +35,8 @@ function oklab(hex) {
 const dist = (a, b) => Math.hypot(...oklab(a).map((v, i) => v - oklab(b)[i]));
 const area = s => ('p' in s ? s.p.length : 'c' in s && Array.isArray(s.c) ? s.c[2] ** 2 * 3 : 'e' in s ? s.e[2] * s.e[3] * 3 : 0);
 const problems = [];
-for (const [id, ch] of Object.entries(CHARACTERS)) {
+for (const id of ROLE_IDS) {
+  const ch = CHARACTERS[id];
   const sil = [...(ch.back ?? []), ...ch.head].filter(s => s.f).sort((a, b) => area(b) - area(a))[0].f, badge = mid(ch.bg), d = dist(sil, badge);
   console.log(`${id.padEnd(13)} silhouette ${sil} / badge ${badge}: OKLab ${d.toFixed(3)}, luminance ${contrast(sil, badge).toFixed(2)}:1`);
   if (d < 0.15) problems.push(`${id}: silhouette/badge OKLab distance ${d.toFixed(3)} < 0.15`);
@@ -45,7 +47,7 @@ const esc = s => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
 const looks = Object.fromEntries([...(await readFile(new URL('../src/shared/characters.ts', import.meta.url), 'utf8')).matchAll(/^\s+(\w+): '([^']+)',$/gm)].map(m => [m[1], m[2]]));
 let uid = 0;
 function sheet(theme) {
-  const t = THEMES[theme], ids = Object.keys(CHARACTERS), rowH = 112, top = 70, width = 1040, height = top + ids.length * rowH + 150;
+  const t = THEMES[theme], ids = ROLE_IDS, rowH = 112, top = 70, width = 1040, height = top + ids.length * rowH + 150;
   const head = SIZES.map((s, i) => `<text x="${300 + i * 130}" y="${top - 16}" fill="${t.muted}">${s} px</text>`).join('');
   const rows = ids.map((id, r) => {
     const y = top + r * rowH, cells = SIZES.map((s, i) => `<g transform="translate(${300 + i * 130} ${y + (96 - s) / 2})">${characterSvg(id, s, `${theme}${uid++}`)}</g>`).join('');
@@ -57,7 +59,7 @@ function sheet(theme) {
     const x = 40 + (i > 1 ? 24 : i * 24), y = ty + 36 + i * 26;
     return `<g transform="translate(${x} ${y - 12})">${characterSvg(id, 16, `${theme}${uid++}`)}</g><text x="${x + 24}" y="${y + 1}" font-size="13" fill="${t.text}">${NAMES[id]}</text>`;
   }).join('');
-  const tiles = ['artisan', 'herald', 'sentinel'].map((id, i) => {
+  const tiles = ['artisan', 'scout', 'sentinel'].map((id, i) => {
     const x = 330 + i * 115, y = ty + 40;
     return `<g transform="translate(${x} ${y})">${characterSvg(id, 20, `${theme}${uid++}`)}</g><text x="${x + 26}" y="${y + 15}" font-size="13" fill="${t.text}">${NAMES[id]}</text>`
       + `<g transform="translate(${x} ${y + 40})">${characterSvg(id, 28, `${theme}${uid++}`)}</g><text x="${x + 34}" y="${y + 59}" font-size="13" fill="${t.text}">${NAMES[id]}</text>`;
@@ -94,7 +96,9 @@ app.whenReady().then(async () => {
 `);
   // Root (a Linux container) cannot start Chromium's sandbox; the window only shows these local, generated sheets.
   const electron = createRequire(import.meta.url)('electron');
-  const run = spawnSync(electron, [...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), join(work, 'main.cjs')], { stdio: 'inherit', env: { ...process.env, ELECTRON_RUN_AS_NODE: '' } });
+  const env = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const run = spawnSync(electron, [...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), join(work, 'main.cjs')], { stdio: 'inherit', env });
   await rm(work, { recursive: true, force: true });
   if (run.status !== 0) throw Error(`Electron exited with ${run.status}: PNG sheets not written (on Linux run under xvfb-run)`);
   // the guard pins every committed image by its hash (.guardallow): the lines to add when a sheet changed
