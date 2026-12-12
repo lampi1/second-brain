@@ -372,6 +372,8 @@
 .agent-strips.bench-open { position:absolute; inset:0; display:flex; flex-direction:column; min-height:0; padding:0; }
 .bench-bar { flex:none; display:flex; align-items:center; gap:4px; min-width:0; padding:6px 12px; border-bottom:1px solid var(--border); }
 .bench-nav-btn { flex:none; display:inline-grid; place-items:center; width:26px; height:26px; border:1px solid var(--border-2); border-radius:var(--r-m); background:none; color:var(--text-2); cursor:pointer; }
+.bench-nav-btn.bench-req-btn, .bench-nav-btn.bench-needs-btn { display:inline-flex; align-items:center; width:auto; padding:0 8px; gap:5px; font-size:11.5px; white-space:nowrap; }
+.bench-nav-btn.bench-needs-btn { color:var(--amber); border-color:color-mix(in srgb, var(--amber) 45%, var(--border)); }
 .bench-nav-btn:hover:not(:disabled) { background:var(--surface-2); color:var(--text); }
 .bench-nav-btn:disabled { opacity:.4; cursor:default; }
 .bench-nav-btn:focus-visible { outline:2px solid var(--focus); }
