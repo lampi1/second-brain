@@ -168,20 +168,41 @@ describe('Artifacts: the store behind show_ui', () => {
     store.stop();
   });
 
-  it('briefVisuals rejects missing or outside-root inline paths and accepts readable images via imageProblem', () => {
+  it('briefVisuals validates only the displayed 8-image slice (brief first, case/slash dedup)', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-genui-inline-'));
     const validImg = path.join(dir, 'after.png');
-    fs.writeFileSync(validImg, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]));
+    const validBriefImg = path.join(dir, 'brief.png');
+    const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+    fs.writeFileSync(validImg, pngBytes);
+    fs.writeFileSync(validBriefImg, pngBytes);
     const store = new Artifacts({
       dir,
       chats: () => [chat('w')],
       emit: () => {},
       askWaitMs: 60_000,
-      imageProblem: p => (p === validImg ? null : 'L\'immagine non c\'è'),
+      imageProblem: p => (p === validImg || p === validBriefImg ? null : 'L\'immagine non c\'è'),
     });
     expect(store.briefVisuals('w', [])).toBe(false);
     expect(store.briefVisuals('w', [path.join(dir, 'missing.png')])).toBe(false);
     expect(store.briefVisuals('w', [path.join(dir, 'missing.png'), validImg])).toBe(true);
+
+    // (a) 8 missing distinct inline paths + 9th valid PNG: gate validates ONLY the 8 displayed slots -> refused
+    const missing8 = Array.from({ length: 8 }, (_, i) => path.join(dir, `missing-${i + 1}.png`));
+    expect(store.briefVisuals('w', [...missing8, validImg])).toBe(false);
+
+    // Slash/case duplicates do not burn slots: same first path written with / and \ still leaves slot 8 for validImg
+    const m0Forward = missing8[0]!.replace(/\\/g, '/');
+    expect(store.briefVisuals('w', [missing8[0]!, m0Forward, ...missing8.slice(1, 7), validImg])).toBe(true);
+
+    // (b) Waiting brief with valid image + 8 missing inline refs -> brief comes first, slot 0 is valid -> accepted
+    store.show('w', {
+      title: 'Check shot',
+      summary: 'Summary',
+      component: 'brief',
+      target: 'next-ask',
+      props: { done: ['Checked'], ifYes: 'Proceed', ifNo: 'Stop', images: [{ path: validBriefImg, caption: 'After' }] },
+    });
+    expect(store.briefVisuals('w', missing8)).toBe(true);
     store.stop();
   });
 

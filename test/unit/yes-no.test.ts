@@ -159,14 +159,19 @@ describe('a question about something to look at (ADR 0382, Group Q point 2)', ()
     expect(visualQuestion(one('Pubblico la pagina?'))).toBe(false);
     expect(visualQuestion([])).toBe(false);
   });
-  it('extracts inline image paths from question and options for main-side validation', () => {
+  it('extracts inline image paths from question and options using canonical plainPath dedup and 8-image cap', () => {
     expect(inlineImageRefs(one('Pubblico la pagina?'))).toEqual([]);
     expect(inlineImageRefs(one('Lo screenshot C:\\shots\\bar-after.png va bene?', '![Slide 1](C:/deck/slide-1.png)', 'file:///C:/shots/spin.gif'))).toEqual([
       'C:\\shots\\bar-after.png',
-      'C:/deck/slide-1.png',
-      'file:///C:/shots/spin.gif',
+      'C:\\deck\\slide-1.png',
+      'C:\\shots\\spin.gif',
     ]);
-    expect(inlineImageRefs(one('Va bene ![Dopo](<C:/my shots/a.png>)?', '![Again](<C:/my shots/a.png>)'))).toEqual(['C:/my shots/a.png']);
+    expect(inlineImageRefs(one('Va bene ![Dopo](<C:/my shots/a.png>)?', '![Again](<C:\\my shots\\a.png>)', 'file:///C:/my%20shots/a.png'))).toEqual(['C:\\my shots\\a.png']);
+    expect(inlineImageRefs(one('Vedi https://x.example.com/a.png e /api/v1/a.png?'))).toEqual([]);
+    const nine = Array.from({ length: 9 }, (_, i) => `C:\\shots\\m${i + 1}.png`).join(' ');
+    const refs = inlineImageRefs(one(`Confronta ${nine}?`));
+    expect(refs).toHaveLength(8);
+    expect(refs).not.toContain('C:\\shots\\m9.png');
     expect(visualApprovalQuestion(one('Lo screenshot C:\\shots\\bar-after.png va bene?'))).toBe(true);
     expect(visualApprovalQuestion(one('Faccio lo screenshot?'))).toBe(false);
   });

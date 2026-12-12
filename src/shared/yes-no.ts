@@ -19,7 +19,10 @@
 // Pure, no Node or DOM: used by main and renderer. Unit tests: test/unit/yes-no.test.ts.
 
 import type { PendingRequest } from './contract';
+import { inlineImageRefs, withoutImageRefs } from './ask-images';
 import { BRIEF_EXAMPLE, UI_STATUSES } from './genui';
+
+export { inlineImageRefs };
 
 /** The engines' own question tools: Claude AskUserQuestion, Cursor/Codex AskQuestion, the app's ask_user (AskUser).
  *  Never a Cursor plan (CreatePlan: Approva / Rifiuta) nor an MCP server's form (elicitation, tool mcp__<server>). */
@@ -77,29 +80,6 @@ export function isYesNo(q: { options: readonly { label: string }[]; multiSelect?
   return kinds.includes('yes') && kinds.includes('no');
 }
 
-/** A screenshot a text names: a Markdown image or a local PNG / JPG / WebP / GIF path (drawn as a thumbnail). */
-const IMAGE_REF = /!\[[^\]]*\]\(([^)]*)\)|(?<![\w/\\:])(?:file:\/\/\/?|[a-z]:[\\/]|\/)[^\s"'<>]*\.(?:png|jpe?g|webp|gif)\b/gi;
-const withoutImageRefs = (q: string): string => q.replace(IMAGE_REF, '');
-
-/** Unique local/markdown image paths named inside the question or its option labels/descriptions, in order. */
-export function inlineImageRefs(qs: readonly Q[]): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  const re = new RegExp(IMAGE_REF.source, 'gi');
-  for (const q of qs) {
-    for (const part of [q.question ?? '', ...q.options.flatMap(o => [o.label, o.description ?? ''])]) {
-      for (const m of part.matchAll(re)) {
-        const raw = (m[1] !== undefined ? m[1] : m[0]).trim().replace(/^<|>$/g, '');
-        if (!raw) continue;
-        const key = raw.toLowerCase();
-        if (seen.has(key)) continue;
-        seen.add(key);
-        out.push(raw);
-      }
-    }
-  }
-  return out;
-}
 /** A question short enough to read at a glance: no code fence, not a paragraph. */
 export const shortQuestion = (q: string): boolean => {
   // a screenshot the question names is drawn as a thumbnail, never read as text: it does not count

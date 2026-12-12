@@ -40,7 +40,8 @@ import { CommandRequest, type CommandHandlers } from './CommandRequest';
 import { AskContext, AskThought } from './AskContext';
 import { useAskItems } from '../lib/askItems';
 import { qwinStats } from '../lib/questions';
-import { imagesIn, withoutImages } from '../lib/askImages';
+import { withoutImages } from '../lib/askImages';
+import { askImageKey, mergeQuestionImages, questionInlineImages } from '@shared/ask-images';
 import { AskImages } from './AskImages';
 import { splitAsk } from '../lib/askSplit';
 import { HarnessMark, IconQuestion, IconShield } from './Icons';
@@ -489,9 +490,8 @@ const AskDecision = forwardRef<HTMLDivElement, {
   // when ownAbove hides AskContext, images named only in the question or options still appear on the card (ADR 0382)
   const extraImages = useMemo(() => {
     if (message || !p.context) return [];
-    const seen = new Set((b?.images ?? []).map(i => i.path.replace(/\\/g, '/').toLowerCase()));
-    return imagesIn([{ text: p.q.question }, ...p.q.options.flatMap(o => [{ text: o.label, caption: bareLabel(o.label) }, { text: o.description ?? '', caption: bareLabel(o.label) }])])
-      .filter(im => !seen.has(im.path.replace(/\\/g, '/').toLowerCase()));
+    const seen = new Set((b?.images ?? []).map(i => askImageKey(i.path)));
+    return mergeQuestionImages(b?.images, questionInlineImages(p.q, bareLabel)).filter(im => !seen.has(askImageKey(im.path)));
   }, [message, p.context, b, p.q]);
   const desc = (label: 'yes' | 'no') => { const o = p.q.options.find(x => yesNoOf(x.label) === label); return o?.description ? cleanDescription(withoutImages(o.description)) : undefined; };
   const agent = chat?.agent;

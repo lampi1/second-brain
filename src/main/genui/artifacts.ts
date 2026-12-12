@@ -8,6 +8,7 @@
 // It watches the events main sends to the page (pending:added links, chat:removed forgets), like run/asks.ts.
 // Used by wiring.ts and demo-wiring.ts.
 import type { OptionMap } from '../../shared/yes-no';
+import { mergeQuestionImages } from '../../shared/ask-images';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ArtifactTarget, ChatItem, ChatSummary, EventMap } from '../../shared/contract';
@@ -136,16 +137,13 @@ export class Artifacts {
     return p?.yesOption && p.noOption ? { yes: p.yesOption, no: p.noOption } : null;
   }
 
-  /** The waiting brief shows valid visuals (images or slides), or at least one inline question image passes validation (ADR 0382). */
+  /** The waiting brief's displayed visuals (or its slides) or any displayed inline question image passes validation (ADR 0382). */
   briefVisuals(chatId: string, inlinePaths?: readonly string[]): boolean {
     const ok = (p: string) => !this.d.imageProblem || this.d.imageProblem(p) === null;
-    const hasBrief = this.items(chatId).some(i => {
-      if (!i.waiting || i.ui.component !== 'brief') return false;
-      const p = i.ui.props as { images?: { path: string }[]; slides?: string[] };
-      return !!(p.images?.some(im => ok(im.path)) || p.slides?.some(s => ok(s)));
-    });
-    if (hasBrief) return true;
-    return !!inlinePaths?.some(ok);
+    const brief = this.items(chatId).filter(i => i.waiting && i.ui.component === 'brief').pop();
+    const p = brief?.ui.props as { images?: { path: string; caption?: string }[]; slides?: string[] } | undefined;
+    const displayed = mergeQuestionImages(p?.images, inlinePaths);
+    return displayed.some(im => ok(im.path)) || !!(p?.slides?.some(ok));
   }
 
   /** The «Se Sì» of the brief on this very question, as its card shows it ('' = none): part of what a yes is about. */

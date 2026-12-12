@@ -11,7 +11,7 @@ const brief = (props: Record<string, unknown>, askId = 'r1'): ChatItem => ({ kin
   ui: { component: 'brief', props: { done: [], ...props } } } as unknown as ChatItem);
 
 describe('questionVisuals', () => {
-  it('the question\'s own images first, then the brief\'s, no repeats', () => {
+  it('the brief\'s images first, then the question\'s own, no repeats', () => {
     const items = [brief({ images: [{ path: 'C:/shots/x-after.png', caption: 'Dopo' }, { path: 'C:/shots/x-before.png', caption: 'Prima' }] })];
     const v = questionVisuals(req('Va bene la nuova barra? ![Dopo](C:/shots/x-after.png)'), items);
     expect(v.images.map(i => i.path.replace(/\\/g, '/'))).toEqual(['C:/shots/x-after.png', 'C:/shots/x-before.png']);
@@ -30,6 +30,21 @@ describe('questionVisuals', () => {
   });
   it('nothing to look at', () => {
     expect(hasVisuals(questionVisuals(req('Faccio il commit?'), undefined))).toBe(false);
+  });
+  it('enforces the 8-image cap with brief images first and drops a 9th inline image', () => {
+    const missing8 = Array.from({ length: 8 }, (_, i) => `C:\\shots\\missing-${i + 1}.png`);
+    const valid9 = 'C:\\shots\\valid-9.png';
+    const noBrief = questionVisuals(req(`Lo screenshot va bene? ${[...missing8, valid9].join(' ')}`), []);
+    expect(noBrief.images.map(i => i.path)).toEqual(missing8);
+
+    const briefValid = 'C:/shots/brief-valid.png';
+    const withBrief = questionVisuals(
+      req(`Lo screenshot va bene? file:///C:/shots/brief-valid.png ${missing8.join(' ')}`),
+      [brief({ images: [{ path: briefValid, caption: 'Brief' }] })],
+    );
+    expect(withBrief.images).toHaveLength(8);
+    expect(withBrief.images[0]).toEqual({ path: briefValid, caption: 'Brief' });
+    expect(withBrief.images.map(i => i.path)).toEqual([briefValid, ...missing8.slice(0, 7)]);
   });
 });
 

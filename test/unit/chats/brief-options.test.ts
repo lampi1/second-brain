@@ -9,6 +9,7 @@ import { AcpSession } from '../../../src/main/chats/acp';
 import { ClaudeSession } from '../../../src/main/chats/claude';
 import { askImageRoots, readAskImage } from '../../../src/main/ask-image';
 import { Artifacts } from '../../../src/main/genui/artifacts';
+import { questionVisuals } from '../../../src/renderer/lib/question-visuals';
 import { asYesNo, BRIEF_GRACE_MS, engineLabel, mappedYesNo } from '../../../src/shared/yes-no';
 import { phoneQuestionReserved } from '../../../src/main/chats/phone-port';
 import type { ChatItem, PendingRequest } from '../../../src/shared/contract';
@@ -168,6 +169,43 @@ describe('Group Q gate: short choices and visual approvals', () => {
       await claude.onControlRequest({ request_id: 'r3', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', tool_use_id: 't3',
         input: { questions: [{ question: `Lo screenshot ${validPng} va bene?`, options: [{ label: 'Sì (consigliato)' }, { label: 'No' }] }] } } });
       expect(claudeSink.pendings).toHaveLength(1);
+
+      // Cap alignment (8-image slice):
+      // (a) 8 missing distinct inline refs + 9th valid PNG -> refused by main gate AND omitted by renderer
+      const missing8 = Array.from({ length: 8 }, (_, i) => path.join(root, `missing-${i + 1}.png`));
+      const nineInline = [...missing8, validPng].join(' ');
+      await claude.onControlRequest({ request_id: 'r4', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', tool_use_id: 't4',
+        input: { questions: [{ question: `Lo screenshot ${nineInline} va bene?`, options: [{ label: 'Sì (consigliato)' }, { label: 'No' }] }] } } });
+      expect(claudeSink.pendings).toHaveLength(1);
+      expect(JSON.stringify(claudeReply.mock.calls.at(-1))).toContain('images [{path, caption}]');
+      const renderedNoBrief = questionVisuals({ id: 'r4', questions: [{ question: `Lo screenshot ${nineInline} va bene?`, multiSelect: false, options: [{ label: 'Sì (consigliato)' }, { label: 'No' }] }] }, []);
+      expect(renderedNoBrief.images.map(i => i.path)).not.toContain(validPng);
+
+      // (b) 8 missing distinct inline refs + valid brief PNG -> brief images sit first, so BOTH main gate accepts AND renderer displays it
+      const artifactsCap = new Artifacts({
+        dir: path.join(root, 'artifacts-cap'),
+        chats: () => [{ id: 'wc', title: 'W', cwd: root, state: 'waiting' } as never],
+        emit: () => {},
+        imageProblem: p => { const r = readAskImage(p, roots); return r.kind === 'image' ? null : r.reason; },
+      });
+      artifactsCap.show('wc', {
+        title: 'Shot',
+        summary: 'Summary',
+        component: 'brief',
+        target: 'next-ask',
+        props: { done: ['Done'], ifYes: 'Yes', ifNo: 'No', images: [{ path: validPng, caption: 'After' }] },
+      });
+      const claudeCapSink = recSink();
+      const claudeCap = new ClaudeSession({ chatId: 'wc', cwd: '.', yesNo: true, briefReady: () => artifactsCap.hasBrief('wc'), briefVisuals: paths => artifactsCap.briefVisuals('wc', paths) }, claudeCapSink) as unknown as ClaudeWire;
+      const inline8 = missing8.join(' ');
+      await claudeCap.onControlRequest({ request_id: 'r5', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', tool_use_id: 't5',
+        input: { questions: [{ question: `Lo screenshot ${inline8} va bene?`, options: [{ label: 'Sì (consigliato)' }, { label: 'No' }] }] } } });
+      expect(claudeCapSink.pendings).toHaveLength(1);
+      const briefItem = { ...artifactsCap.items('wc')[0]!, askId: 'r5' } as unknown as ChatItem;
+      const renderedWithBrief = questionVisuals({ id: 'r5', questions: [{ question: `Lo screenshot ${inline8} va bene?`, multiSelect: false, options: [{ label: 'Sì (consigliato)' }, { label: 'No' }] }] }, [briefItem]);
+      expect(renderedWithBrief.images).toHaveLength(8);
+      expect(renderedWithBrief.images[0]!.path).toBe(validPng);
+      artifactsCap.stop();
 
       // ACP cursor/ask_question: missing inline ref refused, valid inline ref accepted
       const acpSink = recSink();
