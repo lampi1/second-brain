@@ -343,8 +343,6 @@ export const chatDe: typeof chatIt = {
   'chat.req.markSeen': 'Als gesehen markieren',
   'chat.req.markUnseen': 'Als ungesehen markieren',
   'chat.req.unseenBadge': 'Neu',
-  'chat.req.openThread': 'Chat öffnen',
-  'chat.req.threadsCount': (p: { n: number }) => p.n === 1 ? '1 Chat' : `${p.n} Chats`,
   'chat.req.state.asked': 'Angefragt',
   'chat.req.state.working': 'In Arbeit',
   'chat.req.state.needs_you': 'Wartet auf dich',

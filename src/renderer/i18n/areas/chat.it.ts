@@ -341,8 +341,6 @@ export const chatIt = {
   'chat.req.markSeen': 'Segna vista',
   'chat.req.markUnseen': 'Segna non vista',
   'chat.req.unseenBadge': 'Nuova',
-  'chat.req.openThread': 'Apri chat',
-  'chat.req.threadsCount': (p: { n: number }) => p.n === 1 ? '1 chat' : `${p.n} chat`,
   'chat.req.state.asked': 'Richiesta',
   'chat.req.state.working': 'Al lavoro',
   'chat.req.state.needs_you': 'Ti aspetta',
