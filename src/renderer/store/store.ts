@@ -4,7 +4,7 @@
 // calls main (invoke), with optimistic updates and an error toast with the cause on failure.
 // Used by every component; App.tsx calls startStore() once.
 import { CHAT_WINDOW_BYTES, CHAT_WINDOW_ITEMS } from '@shared/chat-window';
-import type { Answer, ChatSummary, CliStatus, Effort, HandoffInfo, Harness, ImageAttachment, NewChat, PendingRequest, PermissionMode, RequestStateNotice, RoutedNewChat, SettingsPatch } from '@shared/contract';
+import type { Answer, ChatSummary, CliStatus, Effort, HandoffInfo, Harness, ImageAttachment, NewChat, PendingRequest, PermissionMode, RoutedNewChat, SettingsPatch } from '@shared/contract';
 import { sb as rawSb } from '../sb';
 import {trackBridge} from '../lib/tracked-bridge';
 let localActions=0;
@@ -83,11 +83,6 @@ export function onChatRemoved(fn: (chatId: string) => void): () => void {
   removedHooks.add(fn);
   return () => { removedHooks.delete(fn); };
 }
-const requestNoticeHooks = new Set<(notice: RequestStateNotice) => void>();
-export function onRequestNotice(fn: (notice: RequestStateNotice) => void): () => void {
-  requestNoticeHooks.add(fn);
-  return () => { requestNoticeHooks.delete(fn); };
-}
 function forgetChat(chatId: string): void {
   undoableCloses.delete(chatId);
   notes.delete(chatId);
@@ -101,14 +96,6 @@ const fail = (what: string) => (e: unknown) => { toast(`${what}: ${errText(e)}`,
 export async function synthesizeResult(runId: string): Promise<boolean> {
   try { await sb.invoke('chat:synthesize', { runId }); return true; }
   catch (e) { fail(t('chat.resultSynthesize'))(e); return false; }
-}
-
-/** Persist a manual or click-through seen/unseen change on a tracked Orchestrator request (ADR 0384). */
-export async function markRequestSeen(id: string, seen: boolean): Promise<void> {
-  try {
-    const requests = await sb.invoke('orchestrator:requestSeen', { id, seen });
-    dispatch({ type: 'requests:set', requests });
-  } catch (e) { fail(t('appText.store.failed'))(e); }
 }
 
 /** Re-reads live plan usage for all harnesses on demand. */
@@ -157,8 +144,6 @@ export function startStore(): void {
   });
   sb.on('pending:added', req => put({ type: 'pending:added', req }));
   sb.on('pending:resolved', ({ chatId, requestId }) => put({ type: 'pending:resolved', chatId, requestId }));
-  sb.on('orchestrator:requestsChanged', requests => put({ type: 'requests:set', requests }));
-  sb.on('orchestrator:requestNotice', notice => { for (const fn of requestNoticeHooks) { try { fn(notice); } catch { /* ignore listener errors */ } } });
   sb.on('browser:tabs', tabs => put({ type: 'browser:tabs', tabs }));
   sb.on('feed:events', events => put({ type: 'feed:events', events }));
   sb.on('usage', usage => put({ type: 'usage', usage }));
@@ -169,14 +154,13 @@ export function startStore(): void {
   void Promise.all([
     safe(sb.invoke('chat:list', undefined), []),
     safe(sb.invoke('chat:pending', undefined), []),
-    safe(sb.invoke('orchestrator:requests', undefined), []),
     safe(sb.invoke('browser:list', undefined), []),
     safe(sb.invoke('feed:list', undefined), []),
     safe(sb.invoke('app:usage', undefined), null),
     safe(sb.invoke('app:info', undefined), null),
-  ]).then(([chats, pending, requests, tabs, feed, usage, info]) => {
+  ]).then(([chats, pending, tabs, feed, usage, info]) => {
     for (const c of chats) costHistory.note(c.id, c.costUsd, Date.now());
-    dispatch({ type: 'init', chats, pending, requests, tabs, feed, usage, info });
+    dispatch({ type: 'init', chats, pending, tabs, feed, usage, info });
     loaded = true;
     for (const a of buffer.splice(0)) dispatch(a);
     // closed chats load on demand (a view that shows one, a reopen): a day of archived transcripts is not read at start
@@ -738,6 +722,28 @@ export function dndActive(nowMs: number): boolean {
 export function checkDnd(nowMs: number): void {
   const u = dndUntil();
   if (u && nowMs >= u) dispatch({ type: 'settings', settings: { ...app.get().settings!, dndUntil: null } });
+}
+
+/** Mark a finished work chat as seen (Opzione 1): clears its unread badge immediately and persists seenAt in main. */
+export async function markChatSeen(chatId: string): Promise<ChatSummary | null> {
+  try {
+    const chat = await sb.invoke('chat:markSeen', { chatId });
+    dispatch({ type: 'chat:updated', chat });
+    return chat;
+  } catch (e) {
+    fail(t('appText.store.failed'))(e);
+    return null;
+  }
+}
+
+/** Explicit "Aggiornami" catch-up (Opzione 1): flushes held news/mail and asks the open Orchestrator for one digest summary. */
+export async function catchUpOrchestrator(): Promise<{ chatId: string; flushed: number } | null> {
+  try {
+    return await sb.invoke('orchestrator:catchUp', undefined);
+  } catch (e) {
+    fail(t('chat.orch.catchUpFailed'))(e);
+    return null;
+  }
 }
 
 /** Pending local effects have no replay ledger: an update must wait rather than duplicate or discard them. */

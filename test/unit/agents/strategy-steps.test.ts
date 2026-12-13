@@ -77,15 +77,21 @@ describe('what moves a step', () => {
     const own = plan([step('s1', 'blocked', { chatIds: ['c'] })]);
     expect(afterReopen(own, 'c')).toBe(own);
   });
-  it('the Strategist\'s final report ends the plan and changes no step; a stop or a put-away goes with it', () => {
-    const p = plan([step('s1', 'done'), step('s2', 'blocked'), step('s3', 'todo')]);
-    const done = finishPlan({ ...p, stopped: true, putAway: true }, 20);
+  it('the Strategist\'s final report ends the plan only when every step has ended; open steps keep the plan unfinished', () => {
+    const open = plan([step('s1', 'done'), step('s2', 'blocked'), step('s3', 'todo')]);
+    const stillOpen = finishPlan({ ...open, stopped: true, putAway: true }, 20);
+    expect(stillOpen.phase).toBe('running');
+    expect(stillOpen.steps.map(s => s.state)).toEqual(['done', 'blocked', 'todo']);
+    expect(progressOf(stillOpen.steps).percent).toBe(33);
+
+    const endedPlan = plan([step('s1', 'done'), step('s2', 'partial'), step('s3', 'cancelled')]);
+    const done = finishPlan({ ...endedPlan, stopped: true, putAway: true }, 20);
     expect(done.phase).toBe('done');
-    expect(done.steps.map(s => s.state)).toEqual(['done', 'blocked', 'todo']);
+    expect(done.steps.map(s => s.state)).toEqual(['done', 'partial', 'cancelled']);
     expect(done.stopped).toBeUndefined();
     expect(done.putAway).toBeUndefined();
     expect(readPlan(done)).toEqual(done);
-    expect(progressOf(done.steps).percent).toBe(33);
+    expect(progressOf(done.steps).percent).toBe(75);
   });
   it('a reused child moves to the new step; the step it left keeps its state and proof', () => {
     const p: StrategyPlan = { phase: 'done', at: 1, clarified: [], steps: [step('s1', 'done', { chatIds: ['child'] }), step('s2', 'partial', { endedAt: 1, proof })] };

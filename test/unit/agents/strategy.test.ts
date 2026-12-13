@@ -496,12 +496,19 @@ describe('shared/strategy.ts', () => {
     expect(withClarified(p, [yn], { 'Tocco solo il carrello?': 'Sì (consigliato)' }).clarified).toEqual([{ q: 'Tocco solo il carrello?', a: 'Sì' }]);
     expect(withClarified(p, [{ question: 'Dove?', header: 'Luogo' }], { 'Dove?': 'Milano' }).clarified).toEqual([{ q: 'Dove?', a: 'Milano' }]);
   });
-  it('keeps the latest 8 answers, cut to 120 characters', () => {
+  it('keeps the latest 8 answers, cut to 120 characters; records all multi-question answers', () => {
     let p = plan();
     for (let i = 0; i < 10; i++) p = withClarified(p, [{ question: `q${i}` }], { [`q${i}`]: i === 9 ? 'x'.repeat(200) : ['a', 'b'] });
     expect(p.clarified).toHaveLength(8);
     expect(p.clarified[0]).toEqual({ q: 'q2', a: 'a, b' });
     expect(p.clarified[7]!.a).toHaveLength(120);
+
+    const multi = withClarified(plan(), [{ question: 'Ambiente?' }, { question: 'Target?' }], { 'Ambiente?': 'Test', 'Target?': ['IT', 'AT'] });
+    expect(multi.clarified).toEqual([{ q: 'Ambiente?', a: 'Test' }, { q: 'Target?', a: 'IT, AT' }]);
+    expect(multi.asked).toBe(2);
+
+    const stoppedMulti = withClarified(plan(), [{ question: 'Prima?' }, { question: 'Poi?' }], { 'Prima?': 'Ok', 'Poi?': ENOUGH_QUESTIONS });
+    expect(stoppedMulti).toMatchObject({ enough: true, clarified: [{ q: 'Prima?', a: 'Ok' }] });
   });
 });
 

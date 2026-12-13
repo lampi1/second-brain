@@ -7,9 +7,7 @@
 // in a new one, the brain pages' bridge ("Discuti"), the quote of a selected text on a right click (startQuote, ADR 0300) and the ui:command event from main.
 // Used by App.tsx (keyboard), the command palette, the sidebar, the notification center, the top bar and the tiles.
 import { openMcpDraft } from './lib/mcp-servers';
-import type { EventMap, Harness, MorningNext, PendingRequest, RequestStateNotice, TrackedRequest } from '@shared/contract';
-import { notify } from './lib/notice';
-import { activeElementChatId, noticeMuteKindForRequest, noticeToneForRequest, shouldShowRequestToast } from './lib/request-notice';
+import type { EventMap, Harness, MorningNext, PendingRequest } from '@shared/contract';
 import { nextPriority } from '@shared/morning';
 import { morningBriefNow } from './store/morning';
 import type { DiscussBridge } from './brain';
@@ -25,7 +23,7 @@ import { touch } from './lib/autoclose';
 import { hubRedirect } from './lib/memory-hub';
 import { trendRedirect } from './lib/andamento';
 import { isBusy } from './store/state';
-import { app, closeChat, closeTab, continueChat, createRoutedChat, dispatch, markRequestSeen, setChat, stop, stopAll } from './store/store';
+import { app, closeChat, closeTab, continueChat, createRoutedChat, dispatch, setChat, stop, stopAll } from './store/store';
 import { orchestratorIdOf } from './lib/orchestrator-route';
 import { answerLater, openQueue, showQueue } from './lib/later';
 import { planAskKeys, planAskOf, withPlans, type PlanAsk } from './lib/plan-ask';
@@ -34,7 +32,7 @@ import { workflowState } from './store/workflows';
 import { engineLabel } from './lib/engines';
 import {
   askConfirm, closeModal, flashTile, highlight, isBrainPage, openModal, openPage, requestFocus, setCenter, setClosing, setFocusMode, setLanePeek, setMap, setMaximized,
-  openOrchestratorRenew, setRead, setRequestsOpen, setOrchestratorOpen, toast, ui, callQuestions, setQuestionsAside, setChatExpanded, collapseAllChats, setTreeCollapsed, setBrowserOpen, setAgentView, setFullOrch, setViewer, type Place,type BrainPageId,
+  openOrchestratorRenew, setRead, setOrchestratorOpen, toast, ui, callQuestions, setQuestionsAside, setChatExpanded, collapseAllChats, setTreeCollapsed, setBrowserOpen, setAgentView, setFullOrch, setViewer, type Place,type BrainPageId,
 } from './store/ui';
 import { currentEntry, pushEntry, stepEntry, type Shot, type ViewerEntry } from './lib/viewer-stack';
 import { applyViewPrefs } from './lib/view-prefs';
@@ -780,70 +778,4 @@ export function uiCommand(cmd: EventMap['ui:command']): void {
     case 'recImport': go({ page: 'registrazioni' }); void importFound(v); break; // app_recording_import (ADR 0154) // app_config area "view" (ADR 0149): density; checked there
     default: break;
   }
-}
-
-/** Open the Orchestrator column and expand the tracked Requests list in one gesture (ADR 0384). */
-export function openRequestsPanel(): void {
-  const u = ui.get();
-  if (((u.focusMode && u.page === 'home') || u.maximized) && !u.map) setFullOrch(true);
-  setOrchestratorOpen(true);
-  setRequestsOpen(true);
-  flashTile('orchestrator');
-}
-
-/** Jump in 1 click from a tracked request row to the waiting question / active thread, marking finished/blocked seen. */
-export function openTrackedRequest(req: TrackedRequest): void {
-  const s = app.get();
-  const targetChatId = req.needsChatId ?? req.resultChatId ?? req.threadIds[0];
-  if (req.needsChatId) {
-    const p = s.pending.find(item => item.chatId === req.needsChatId);
-    if (p) {
-      openAskingChat(req.needsChatId);
-      callQuestions(reqKey(p));
-      return;
-    }
-    if (s.chats[req.needsChatId]) {
-      openAskingChat(req.needsChatId);
-      return;
-    }
-  }
-  if (targetChatId && s.chats[targetChatId]) {
-    focusChat(targetChatId);
-  } else {
-    openRequestsPanel();
-  }
-  if (req.unseen && (req.state === 'finished' || req.state === 'blocked')) {
-    void markRequestSeen(req.id, true);
-  }
-}
-
-/** Jump to the next request waiting on the user (ADR 0384), wrapping past `currentChatId`. */
-export function jumpNextNeedsYou(currentChatId?: string): void {
-  const needs = (app.get().requests ?? []).filter(r => r.state === 'needs_you');
-  if (!needs.length) { nextThing(); return; }
-  const curIdx = currentChatId ? needs.findIndex(r => (r.needsChatId ?? r.threadIds[0]) === currentChatId) : -1;
-  const pick = needs[(curIdx + 1) % needs.length]!;
-  openTrackedRequest(pick);
-}
-
-/** Route a tracked-request state-transition notice into the unified toast system, respecting chat focus (ADR 0384). */
-export function handleRequestNotice(notice: RequestStateNotice): void {
-  if (!shouldShowRequestToast(notice, ui.get(), activeElementChatId())) return;
-  const labelKey = notice.state === 'needs_you' ? 'chat.req.notice.needs_you' : notice.state === 'blocked' ? 'chat.req.notice.blocked' : 'chat.req.notice.finished';
-  notify({
-    tone: noticeToneForRequest(notice.state),
-    label: t(labelKey),
-    title: notice.title,
-    ...(notice.reason ? { detail: notice.reason } : {}),
-    muteKind: noticeMuteKindForRequest(notice.state),
-    sound: true,
-    action: {
-      label: t('chat.req.notice.open'),
-      run: () => {
-        const live = (app.get().requests ?? []).find(r => r.id === notice.id);
-        if (live) openTrackedRequest(live);
-        else openRequestsPanel();
-      },
-    },
-  });
 }

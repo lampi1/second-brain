@@ -15,6 +15,7 @@ import type { UserTaskEvents, AgentRun, AgentRunOutcome } from '../../shared/age
 import { goalText } from '../../shared/agent-label';
 import { ownerSource, type TaskAssignmentOptions, type TaskSource } from '../../shared/delegation';
 import { PLAN_APPROVED, PLAN_PUT_AWAY, PLAN_HANDED, PLAN_REPLAN, PLAN_REPROPOSE, PLAN_RESUMED, planChange, askingPlan, strategyPrompt, withAdded, withDelegated, withoutDropped, withStep, type PlanStep, type StepState, type StrategyPlan } from '../../shared/strategy';
+import { asStepEffort } from '../../shared/plan-steps';
 import { approvalGate, type DoubtEvidence, type PlanDoubt } from '../../shared/plan-doubts';
 import { runMetrics } from '../agents/run-metrics';
 import { standings, withStandings, type TokenPrice } from '../agents/standing';
@@ -161,7 +162,15 @@ export abstract class ManagerWork extends ManagerLifecycle {
     if (!plan || plan.phase !== 'running' && plan.phase !== 'done' && !going) throw new Error('plan_update: the user has not approved a plan yet.');
     if (plan.stopped && !going) throw new Error('plan_update: the user stopped this job; wait for the user to resume it.');
     const now = Date.now();
-    r.s.plan = withStep(plan, i, state, now, proof?.trim() ? { at: now, by: 'strategist', text: proof.trim().slice(0, 600) } : undefined);
+    let updated = withStep(plan, i, state, now, proof?.trim() ? { at: now, by: 'strategist', text: proof.trim().slice(0, 600) } : undefined);
+    if (state !== 'todo' && !updated.steps[i]!.runModel && !updated.steps[i]!.chatIds?.length) {
+      const effort = asStepEffort(r.s.effortStatus?.effective ?? r.s.effortStatus?.submitted ?? r.s.effort);
+      const runModel = { engine: r.s.harness, model: r.s.model || null, ...(effort ? { effort } : {}) };
+      const nextSteps = [...updated.steps];
+      nextSteps[i] = { ...nextSteps[i]!, runModel };
+      updated = { ...updated, steps: nextSteps };
+    }
+    r.s.plan = updated;
     this.persist();
     this.updated(r);
     return structuredClone(r.s.plan);
@@ -201,7 +210,10 @@ export abstract class ManagerWork extends ManagerLifecycle {
     if (!r || !plan || !plan.steps[i] || !chatIds.length) return;
     // A new execution of this step must not wait on siblings from an older parent assignment.
     const current = { ...plan, steps: plan.steps.map((step, k) => k !== i || !step.chatIds ? step : { ...step, chatIds: step.chatIds.filter(id => chatIds.includes(id) || this.chats.get(id)?.s.run?.parentRunId === r.s.run?.runId) }) };
-    r.s.plan = withDelegated(current, i, chatIds, Date.now());
+    const kid = this.chats.get(chatIds[chatIds.length - 1]!)?.s;
+    const effort = kid ? asStepEffort(kid.effortStatus?.effective ?? kid.effortStatus?.submitted ?? kid.effort) : undefined;
+    const runModel = kid ? { engine: kid.harness, model: kid.model || null, ...(effort ? { effort } : {}) } : undefined;
+    r.s.plan = withDelegated(current, i, chatIds, Date.now(), runModel);
     this.persist();
     this.updated(r);
   }

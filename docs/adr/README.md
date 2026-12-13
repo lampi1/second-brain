@@ -351,7 +351,6 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0381](0381-review-model-family-and-delegate-routing.md) Cross-family review enforcement and per-task routing on `agent_delegate` — accepted
 - [0382](0382-question-visuals-choices-and-sticky-fast.md) Question visuals, short choices, no last message, and sticky Fast mode — accepted
 - [0383](0383-retire-orchestrator-topics.md) The Orchestrator's topics are retired; its context rollover stays, with a general brief — accepted
-- [0384](0384-tracked-orchestrator-requests.md) Tracked Orchestrator requests, transition notices, thread jump, and `app_requests` — accepted
 - [0385](0385-routine-engine-leaves-the-repository.md) The routine engine leaves the repository — accepted
 - [0386](0386-daily-opening-card.md) Daily opening card from a brain-configured file — accepted
 - [0389](0389-acp-ends-without-an-engine-fault.md) An ACP engine's end that is no engine fault (a close during its start, a Windows outside end) is not logged as an error — accepted
@@ -363,6 +362,7 @@ Kept for the history only: the record named on each line holds the current decis
 
 - [0005](0005-ui.md) UI: two workspace views (Mosaico, Corsie), always-on Regia tile, needs-you first — superseded by 0068
 - [0020](0020-improve-the-app.md) "Migliora l'app": a section and a Regia to change the app, one "Promuovi" button, a clear start notice — superseded by 0079
+- [0384](0384-tracked-orchestrator-requests.md) Tracked Orchestrator requests, transition notices, thread jump, and `app_requests` — superseded / removed (replaced by Plans + Grindhouse unread + Aggiornami)
 - [0032](0032-model-routing.md) Model routing: a versioned table picks harness, model and effort per kind of task — superseded by 0210
 - [0036](0036-cpu-aware-admission.md) CPU-aware admission of agents' chats and turns — superseded by 0222
 - [0047](0047-routing-voted-and-priced-per-work.md) Model routing is voted and priced per work, with a sample judge — superseded by 0210

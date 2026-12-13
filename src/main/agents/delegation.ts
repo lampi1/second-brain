@@ -179,6 +179,51 @@ export function delegationTools(d: DelegationDeps): McpTool[] {
     return parent;
   }
 
+  const validatedTaskRouting = (
+    prefix: string,
+    raw: unknown,
+    profileEngine: Harness,
+    models: AgentCatalog['models'],
+    treeExclude: readonly Harness[],
+    excludeAuthor: { engine: string; model: string | null } | undefined,
+  ): TaskRouting | undefined => {
+    if (raw === undefined) return undefined;
+    const taskRouting = taskRoutingOf(raw, models, profileEngine);
+    if (taskRouting?.engine && treeExclude.includes(taskRouting.engine)) {
+      throw new Error(`${prefix}routing.engine: ${taskRouting.engine} is excluded for this work tree.`);
+    }
+    if (excludeAuthor && taskRouting) {
+      const af = strictModelFamily(excludeAuthor.engine, excludeAuthor.model);
+      const tf = taskRouting.model ? strictModelFamily(taskRouting.engine ?? profileEngine, taskRouting.model) : (taskRouting.engine ? strictModelFamily(taskRouting.engine, null) : null);
+      if (!af || (taskRouting.model ? !tf : false)) throw new Error(`${prefix}routing: cannot review on an unverified model family.`);
+      if (tf !== null && tf === af) throw new Error(`${prefix}routing: cannot review on the same model family as the author (${familyLabel(af, excludeAuthor.engine)}).`);
+    }
+    return taskRouting;
+  };
+
+  const resolveStepRoutingInput = (
+    prefix: string,
+    callerRaw: unknown,
+    stepRouting: TaskRouting | undefined,
+    profileEngine: Harness,
+    models: AgentCatalog['models'],
+    treeExclude: readonly Harness[],
+    excludeAuthor: { engine: string; model: string | null } | undefined,
+  ): TaskRouting | undefined => {
+    if (stepRouting && callerRaw !== undefined) {
+      const caller = taskRoutingOf(callerRaw, models, profileEngine);
+      if (caller) {
+        const sameEngine = (caller.engine ?? profileEngine) === (stepRouting.engine ?? profileEngine);
+        const sameModel = (caller.model ?? null) === (stepRouting.model ?? null);
+        const sameEffort = (caller.effort ?? null) === (stepRouting.effort ?? null);
+        if (!sameEngine || !sameModel || !sameEffort) {
+          throw new Error(`${prefix}routing conflicts with the user-selected override on this plan step; omit routing to honour the plan step.`);
+        }
+      }
+    }
+    return validatedTaskRouting(prefix, stepRouting ?? callerRaw, profileEngine, models, treeExclude, excludeAuthor);
+  };
+
   async function delegate(a: Record<string, unknown>, callerId: string): Promise<unknown> {
     const parent = activeParent(callerId, 'agent_delegate');
     if (parent.isOrchestrator) throw new Error('agent_delegate: the Orchestrator opens root chats with app_create_chat.');
@@ -250,22 +295,16 @@ export function delegationTools(d: DelegationDeps): McpTool[] {
       // re-reviews its fix; a new one would review everything again
       const reviewed = role === 'sentinel' && t.freshReview !== true ? childReviewers(reviewWorld(), parent, cwd) : [];
       if (reviewed.length) throw new Error(`tasks[${i}]: one review chat per piece of work. Your Sentinel ${reviewed.slice(0, 3).map(c => `«${c.title}» (chatId ${c.id})`).join(', ')} already reviewed this task: re-review the fix there with agent_assign_task { chatId, roleId: "sentinel", cwd: "${reviewed[0]!.cwd}", mode: "continue", contract } naming only the fix delta (what changed since its review). A fresh Sentinel only when the user asked for one, it checks a part none of them covers, or agent_assign_task refuses that chat (engine, settings, permissions): then add freshReview true to this part.`);
-      const taskRouting = t.routing !== undefined ? taskRoutingOf(t.routing, catalog.models, profile.engine) : undefined;
       const treeExclude = routingFor(parent.id, all).exclude;
-      if (taskRouting?.engine && treeExclude.includes(taskRouting.engine)) throw new Error(`tasks[${i}].routing.engine: ${taskRouting.engine} is excluded for this work tree.`);
       const excludeAuthor = reviewOf ? authorOfReview(reviewOf, d.runs(), all) ?? undefined : undefined;
       if (reviewOf && !excludeAuthor) throw new Error(`tasks[${i}].reviewOf: cannot verify the author model of ${reviewOf}.`);
-      if (excludeAuthor && taskRouting) {
-        const af = strictModelFamily(excludeAuthor.engine, excludeAuthor.model);
-        const tf = taskRouting.model ? strictModelFamily(taskRouting.engine ?? profile.engine, taskRouting.model) : (taskRouting.engine ? strictModelFamily(taskRouting.engine, null) : null);
-        if (!af || (taskRouting.model ? !tf : false)) throw new Error(`tasks[${i}].routing: cannot review on an unverified model family.`);
-        if (tf !== null && tf === af) throw new Error(`tasks[${i}].routing: cannot review on the same model family as the author (${familyLabel(af, excludeAuthor.engine)}).`);
-      }
       // any existing folder (ADR 0362): whoever opens the chat decides where
       const noFolder = within(parent.cwd, cwd) ? null : folderProblem(cwd); // its own folder: checked at create
       if (noFolder) throw new Error(`tasks[${i}].cwd: ${noFolder}`);
       if (t.step !== undefined && !plan) throw new Error(`tasks[${i}].step: only a plan approved by the user has steps; leave it out.`);
       const step = t.step !== undefined && plan ? stepIndex(plan, t.step, `tasks[${i}].step`) : null;
+      const stepRouting = step !== null ? plan!.steps[step]!.routing : undefined;
+      const taskRouting = resolveStepRoutingInput(`tasks[${i}].`, t.routing, stepRouting, profile.engine, catalog.models, treeExclude, excludeAuthor);
       // the preset of the role's card (ADR 0336): one of its three, why in one line, never above your own model; a part
       // that names none takes its plan step's (ADR 0346). The card's model for it is read now, when the part starts
       const ask = stepAsk(presetAskOf(t, `tasks[${i}]`), step === null ? undefined : plan!.steps[step]!.preset);
@@ -328,7 +367,7 @@ export function delegationTools(d: DelegationDeps): McpTool[] {
   async function assignChild(a: Record<string, unknown>, callerId: string): Promise<unknown> {
     const parent = activeParent(callerId, 'agent_assign_task');
     if (!d.chats.assignTask || !d.chats.userEvents) throw new Error('agent_assign_task is unavailable.');
-    const extra = Object.keys(a).find(k => !['chatId', 'roleId', 'cwd', 'place', 'mode', 'expectedVersion', 'expectedEventSeq', 'contract', 'contractJson', 'step', 'preset', 'presetWhy', 'taskKind'].includes(k));
+    const extra = Object.keys(a).find(k => !['chatId', 'roleId', 'cwd', 'place', 'mode', 'expectedVersion', 'expectedEventSeq', 'contract', 'contractJson', 'step', 'preset', 'presetWhy', 'taskKind', 'routing'].includes(k));
     if (extra) throw new Error(`agent_assign_task: unknown field ${extra}.`);
     // a child that went on in another chat (an engine change): the task goes to the one that works now (ADR 0356)
     const child = typeof a.chatId === 'string' ? successorIn(d.chats.list(), a.chatId) : undefined;
@@ -371,20 +410,31 @@ export function delegationTools(d: DelegationDeps): McpTool[] {
     const excludeAuthor = reviewOf ? authorOfReview(reviewOf, runs, all) ?? undefined : undefined;
     if (reviewOf && !excludeAuthor) throw new Error(`agent_assign_task: cannot verify the author model of ${reviewOf}; delegate a fresh Sentinel with freshReview: true.`);
     const steps = a.step === undefined ? undefined : d.chats.planOf?.(parent.id)?.steps;
-    const ask = stepAsk(presetAskOf(a, ''), steps && Number.isInteger(a.step) ? steps[Number(a.step) - 1]?.preset : undefined);
-    const preset = d.presetChoice?.(a.roleId, ask, { role: own.id, model: parent.model || own.model || null }, (treeExclude.length || excludeAuthor) ? { ...(treeExclude.length ? { exclude: treeExclude } : {}), ...(excludeAuthor ? { excludeAuthor } : {}) } : undefined) ?? null;
+    const stepNum = steps && Number.isInteger(a.step) && Number(a.step) >= 1 && Number(a.step) <= steps.length ? Number(a.step) - 1 : null;
+    const stepMeta = stepNum !== null ? steps![stepNum] : undefined;
+    const taskRouting = resolveStepRoutingInput('agent_assign_task: ', a.routing, stepMeta?.routing, profile.engine, catalog.models, treeExclude, excludeAuthor);
+    const ask = stepAsk(presetAskOf(a, ''), stepMeta?.preset);
+    const pickOpts = (treeExclude.length || excludeAuthor || taskRouting) ? { ...(treeExclude.length ? { exclude: treeExclude } : {}), ...(excludeAuthor ? { excludeAuthor } : {}), ...(taskRouting ? { taskRouting } : {}) } : undefined;
+    const preset = d.presetChoice?.(a.roleId, ask, { role: own.id, model: parent.model || own.model || null }, pickOpts) ?? null;
+    if (preset && !preset.engine) {
+      if (excludeAuthor) {
+        const fam = familyLabel(strictModelFamily(excludeAuthor.engine, excludeAuthor.model), excludeAuthor.engine);
+        throw new Error(`agent_assign_task: cross-family review required — no usable model of another family than the author (${fam}) is available for ${profile.name}.`);
+      }
+      const fallbackEngine = taskRouting?.engine ?? profile.engine;
+      if (treeExclude.includes(fallbackEngine)) throw new Error(`agent_assign_task: ${fallbackEngine} is excluded for this work tree.`);
+    }
     // where the level starts now (ADR 0347; absent = the card's own engine). The order on the card is a preference: the
     // child stays on its own engine while that one can run, and goes to the level's only when its own cannot (ADR 0352)
-    const levelEngine = (preset?.engine ?? profile.engine) as Harness;
+    const levelEngine = (preset?.engine ?? taskRouting?.engine ?? profile.engine) as Harness;
     const blocked = d.engineRefusal(child.harness);
     const move = blocked ? levelEngine : null;
     if (move && (move === child.harness || d.engineRefusal(move))) throw new Error(`agent_assign_task: ${blocked}${move !== child.harness ? `, and ${profile.name}'s level starts on ${move}: ${d.engineRefusal(move)}` : ''}. The child goes on once one of its role's engines is on and allowed (Impostazioni → Motori).`);
     // a preset without effort is the engine's default: a child left on another effort goes back to it (null). A
     // preset on another engine than the child's names no model of its own: the child keeps its model there
     const sameEngine = levelEngine === child.harness;
-    // with an engine order (ADR 0361) a reuse follows it: a level that starts on another engine now goes on in a linked
-    // chat there (a chat never changes engine in place); never off a model the user asked for that work, nor onto a spent plan
-    const follows = !sameEngine && !!d.ordered?.(a.roleId) && !preset?.allOut && !child.run.presetChoice?.route?.endsWith(USER_ASKED) && !d.engineRefusal(levelEngine);
+    // with an engine order (ADR 0361) or a per-step routing override on another engine, a reuse follows it into a linked chat
+    const follows = !sameEngine && (!!d.ordered?.(a.roleId) || !!taskRouting) && !preset?.allOut && (!child.run.presetChoice?.route?.endsWith(USER_ASKED) || !!taskRouting) && !d.engineRefusal(levelEngine);
     const on = preset && (follows || moved && (move || sameEngine)) ? { harness: levelEngine, model: preset.model, effort: preset.effort ?? null, ...(preset.route ? { route: preset.route } : {}) } : undefined;
     if ((moved || on) && !d.chats.assignElsewhere) throw new Error('agent_assign_task: this child cannot change folder or engine here; delegate a fresh chat.');
     const switchTo = !move && !moved && preset && sameEngine && ((preset.model ?? null) !== (child.model ?? null) || (preset.effort ?? null) !== (child.effort ?? null)) ? preset : null;
@@ -703,6 +753,8 @@ export function delegationTools(d: DelegationDeps): McpTool[] {
       expectedVersion: { type: 'integer', minimum: 1 }, expectedEventSeq: { type: 'integer', minimum: 0 },
       step: { type: 'integer', minimum: 1 },
       ...PRESET_SCHEMA,
+      routing: { type: 'object', additionalProperties: false, description: 'optional per-task engine/model/effort override (never bypasses tree exclude or review cross-family)',
+        properties: { engine: str, model: { ...str, maxLength: 128 }, effort: { type: 'string', enum: ['low', 'medium', 'high', 'xhigh', 'max'] } } },
       contractJson: { type: 'string', description: 'JSON object string of contract (same fields as contract). Prefer this on Cursor/Gemini or any client that drops nested objects/arrays.' },
       contract: { type: 'object', required: ['goal', 'doneWhen'], additionalProperties: false, properties: {
         goal: str, output: str, context: str, doneWhen: { type: 'array', items: str, minItems: 1, maxItems: 12 },

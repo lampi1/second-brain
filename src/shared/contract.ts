@@ -29,8 +29,6 @@ import type { McpServersState } from './mcp-servers';
 import type { RecState } from './recordings';
 import type { VoiceHeard, VoiceSpeech, VoiceState } from './voice';
 import type { WorkThread } from './workflows';
-import type { RequestStateNotice, TrackedRequest } from './requests';
-export type { RequestStateNotice, TrackedRequest, TrackedRequestState, TrackedRequestThread } from './requests';
 export type { MorningBrief, MorningChange, MorningIdea, MorningNext, MorningOp, MorningOutcome, MorningPr, MorningRun, MorningStalled, MorningState } from './morning';
 export type { DailyOpeningCard, DailyOpeningConfig, DailyOpeningError, DailyOpeningItem, DailyOpeningOp, DailyOpeningState, DailyOpeningUrgency } from './daily-opening';
 export * from './contract/engines';
@@ -115,10 +113,6 @@ export interface EventMap {
   'sync:state': SyncState;
   /** what the app holds back for the Orchestrators changed (main/chats/held-news.ts, #88) */
   'orchestrator:heldChanged': HeldNewsState;
-  /** tracked user requests in the Orchestrator changed (ADR 0384) */
-  'orchestrator:requestsChanged': TrackedRequest[];
-  /** a tracked request transitioned into finished, blocked, or needs_you (never on reopen or restart, ADR 0384) */
-  'orchestrator:requestNotice': RequestStateNotice;
   /** the number of open proposals changed (Memoria's badge, ADR 0123) */
   'proposals:changed': { count: number };
   /** the maintenance started, moved (cost) or ended, or one of its cards changed (ADR 0132, 0153) */
@@ -170,7 +164,7 @@ export const INVOKE_CHANNELS = [
   'chat:stopAll', 'chat:close', 'chat:archive', 'chat:reopen', 'chat:admitNow', 'chat:prewarm', 'chat:set', 'chat:remoteControl', 'chat:handoff', 'chat:handoffRead', 'chat:continue', 'chat:undoTurn', 'browser:list', 'browser:open', 'browser:navigate', 'browser:go',
   'browser:close', 'views:layout', 'feed:list', 'settings:get', 'settings:set', 'settings:schema', 'settings:history',
   'settings:undo', 'settings:propose', 'settings:pending', 'settings:confirm', 'estimate:record', 'brain:api',
-  'tasks:get', 'tasks:refresh', 'tasks:markRead', 'chat:branches',
+  'tasks:get', 'tasks:refresh', 'tasks:markRead', 'chat:branches', 'chat:markSeen',
   'learn:act', 'models:seen', 'models:refresh',
   'browser:handoffs', 'browser:handoffResolve', 'browser:handoffCopy', 'browser:envList',
   'credentials:list', 'credentials:copy', 'credentials:card', 'credentials:reveal', 'overlay:model', 'overlay:size', 'overlay:action', 'overlay:focus',
@@ -183,7 +177,7 @@ export const INVOKE_CHANNELS = [
   'rec:state', 'rec:arm', 'rec:start', 'rec:chunk', 'rec:stop', 'rec:transcribe', 'rec:rename', 'rec:remove', 'rec:transcript', 'rec:find', 'rec:readFound', 'rec:open',
   'impara:state', 'impara:get', 'impara:start', 'impara:move', 'impara:ask', 'impara:answer', 'impara:explain', 'impara:retry', 'impara:clarify', 'impara:topics', 'impara:remove', 'impara:queue', 'impara:grade', 'impara:subject', 'impara:tutor', 'impara:tutorWarm', 'impara:studio',
   'news:state', 'news:refresh', 'news:edition', 'news:test', 'news:mark', 'news:sources', 'news:schedule',
-  'orchestrator:held', 'orchestrator:heldSeen', 'orchestrator:requests', 'orchestrator:requestSeen',
+  'orchestrator:held', 'orchestrator:heldSeen', 'orchestrator:catchUp',
   'log:renderer',
   'proposals:shown', 'proposals:undoAuto',
   'agents:quips',
@@ -201,7 +195,7 @@ export const EVENT_CHANNELS = [
   'chat:updated', 'chat:removed', 'chat:item', 'pending:added', 'pending:resolved', 'browser:tabs', 'feed:events', 'usage', 'cli:ready', 'focus:next', 'ui:command',
   'settings:changed', 'engines:changed', 'settings:proposed', 'budget:alert', 'tasks:state', 'browser:handoff', 'browser:envs', 'browser:pointer', 'overlay:model', 'overlay:action', 'run:updated', 'source:state', 'later:changed', 'search:status', 'brainmodel:changed', 'queries:changed', 'sync:state',
   'mcpservers:changed',
-  'orchestrator:heldChanged', 'orchestrator:requestsChanged', 'orchestrator:requestNotice',
+  'orchestrator:heldChanged',
   'scripts:changed',
   'log:events',
   'voice:changed', 'voice:heard', 'voice:speech', 'voice:committed',

@@ -281,8 +281,9 @@
 .gs-steps { flex:1 1 auto; min-width:0; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:2px; }
 .gs-steps > i { height:4px; min-width:2px; border-radius:1px; background:var(--border-3); }
 .gs-steps > i.is-done { background:var(--green); }
-.gs-steps > i.is-now, .gs-steps > i.is-check { background:var(--accent); }
-.gs-steps > i.is-blocked, .gs-steps > i.is-partial { background:var(--amber); }
+.gs-steps > i.is-now { background:var(--accent); }
+.gs-steps > i.is-partial, .gs-steps > i.is-check { background:var(--amber); }
+.gs-steps > i.is-blocked { background:var(--red); }
 .gs-steps > i.is-cancelled { background:transparent; box-shadow:inset 0 0 0 1px var(--border-3); }
 .gs-state { display:inline-flex; min-width:0; overflow:hidden; }
 /* a state: a dot and coloured words on the strip itself (the owner, 2026-11-27: no box, no padding, as «Finita») */
@@ -322,12 +323,15 @@
 .gs-foot > :is(.queued-bar, .error-bar) { flex:1 1 auto; min-width:0; margin:0; padding:0; height:24px; background:none; border:0; gap:8px; font-size:12px; }
 .gs-foot > .error-bar > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-2); }
 .gs-foot > :is(.agent-waiting, .agent-autoclose) { margin:0; padding:0; border:0; background:none; font-size:12px; }
-/* tones: waiting for the user, a 2px amber line on the left edge; failed, a red one; finished, dimmed */
+/* tones: waiting for the user, a 2px amber line on the left edge; failed, a red one; unread finished, a crisp green one; seen finished, dimmed */
 .grind .chat-tile.is-strip.tone-wait > .gs-row { box-shadow:inset 2px 0 0 var(--amber); }
 .grind .chat-tile.is-strip.tone-err > .gs-row { box-shadow:inset 2px 0 0 var(--red); }
-.grind .chat-tile.is-strip.tone-done .gs-txt > .th-title { color:var(--text-2); }
-.grind .chat-tile.is-strip.tone-done .gs-now, .grind .chat-tile.is-strip.tone-done .gs-now * { color:var(--text-3); }
-.grind .chat-tile.is-strip.tone-done .strip-face { opacity:.75; }
+.grind .chat-tile.is-strip.is-unread > .gs-row { box-shadow:inset 2.5px 0 0 var(--green); }
+.grind .chat-tile.is-strip.tone-done:not(.is-unread) .gs-txt > .th-title { color:var(--text-2); }
+.grind .chat-tile.is-strip.tone-done:not(.is-unread) .gs-now, .grind .chat-tile.is-strip.tone-done:not(.is-unread) .gs-now * { color:var(--text-3); }
+.grind .chat-tile.is-strip.tone-done:not(.is-unread) .strip-face { opacity:.75; }
+.gs-unread-pill { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:600; color:var(--green); white-space:nowrap; }
+.gs-unread-pill::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--green); }
 /* the team under its lead: a thin tree line from the lead's person, a rounded elbow into each row */
 .grind-kids { position:relative; padding:2px 0 4px; }
 .grind-kid { position:relative; }
@@ -372,8 +376,6 @@
 .agent-strips.bench-open { position:absolute; inset:0; display:flex; flex-direction:column; min-height:0; padding:0; }
 .bench-bar { flex:none; display:flex; align-items:center; gap:4px; min-width:0; padding:6px 12px; border-bottom:1px solid var(--border); }
 .bench-nav-btn { flex:none; display:inline-grid; place-items:center; width:26px; height:26px; border:1px solid var(--border-2); border-radius:var(--r-m); background:none; color:var(--text-2); cursor:pointer; }
-.bench-nav-btn.bench-req-btn, .bench-nav-btn.bench-needs-btn { display:inline-flex; align-items:center; width:auto; padding:0 8px; gap:5px; font-size:11.5px; white-space:nowrap; }
-.bench-nav-btn.bench-needs-btn { color:var(--amber); border-color:color-mix(in srgb, var(--amber) 45%, var(--border)); }
 .bench-nav-btn:hover:not(:disabled) { background:var(--surface-2); color:var(--text); }
 .bench-nav-btn:disabled { opacity:.4; cursor:default; }
 .bench-nav-btn:focus-visible { outline:2px solid var(--focus); }

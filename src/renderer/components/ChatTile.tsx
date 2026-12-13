@@ -19,11 +19,12 @@
 import { t as auditText } from '../i18n';
 import { memo, useEffect, useRef, useState } from 'react';
 import type { PendingRequest } from '@shared/contract';
+import { isChatUnread } from '@shared/chat-unread';
 import { chatCost, queueReason, folderName, minutes, permissionBadge, modelWithEffort, stateInfo, workTime } from '../lib/format';
 import { useNow } from '../lib/clock';
 import { COMPACT_TILE_H } from '../lib/grid';
 import { isBusy, sameList, showsWork } from '../store/state';
-import { closeChat, send, stop, useApp } from '../store/store';
+import { closeChat, markChatSeen, send, stop, useApp } from '../store/store';
 import { DEFAULT_SPLIT, setAgentSplit, setAgentView, setFocused, setChatExpanded, ui, type AgentView } from '../store/ui';
 import {t}from'../i18n';
 import {schedule,suspendViews}from'../lib/viewports';
@@ -55,7 +56,7 @@ import { ChildStrips } from './ChildStrips';
 import { InWindowLine } from './QuestionsWindow';
 import { RunHereCtx } from './CodeBlock';
 import { childRequestsFor, requestHost, type ChildRequest } from '../lib/child-requests';
-import { IconAlert, IconArrowLeft, IconChat, IconColumns, IconGlobe, IconInfo, IconMaximize, IconMore, IconStop, IconX } from './Icons';
+import { IconAlert, IconArrowLeft, IconChat, IconCheck, IconColumns, IconGlobe, IconInfo, IconMaximize, IconMore, IconStop, IconX } from './Icons';
 import { IconButton, Kbd, StatePill, useSize } from './ui';
 import { rolePurpose } from '../lib/role-text';
 import { useSteady } from '../lib/steady';
@@ -161,6 +162,10 @@ export const ChatTile = memo(function ChatTile({ chatId, index, focus, embedded,
     v => !!v.chat && showsWork(v.chat) && v.chat.state !== 'waiting' && !v.reqs.length, v => v.chat?.state === 'error');
   if (!chat) return null;
   const sc = shown.chat ?? chat, shownReqs = shown.reqs, waitRow = shown.waitRow;
+  const unread = isChatUnread(chat);
+  useEffect(() => {
+    if ((expanded || focus) && unread) void markChatSeen(chat.id);
+  }, [expanded, focus, unread, chat.id]);
   const busyShown = showsWork(sc), holding = sc !== chat;
   const compact = !expanded || !focus && !embedded && size.height > 0 && size.height < COMPACT_TILE_H;
   const busy = isBusy(chat);
@@ -216,11 +221,15 @@ export const ChatTile = memo(function ChatTile({ chatId, index, focus, embedded,
     {first ? <button type="button" className="strip-wait" onClick={() => openQueue(first)} aria-label={t('product.waitsYouOpen', { title: name })} data-testid={`chat-wait-${chatId}`} data-state={chat.state} {...(expanded ? {} : { 'data-waits-keys': shownReqs.map(reqKey).join(' ') })}>
       <span className="strip-wait-dot" aria-hidden="true" />{waitText && userWait ? waitText : t('product.waitsYou')}{shownReqs.length > 1 && <b>{shownReqs.length}</b>}
     </button> : working ? <span className="pill pill-run strip-working" data-testid={`chat-status-${chatId}`}><span className="pill-dot" aria-hidden="true" />{chat.state === 'running' ? t('product.running') : stateText}</span>
-      : <span className={`strip-state tone-${st.tone}${plainState ? ' sr-only' : ''}`} data-testid={`chat-status-${chatId}`} title={st.label}>{stateText}</span>}
+      : unread ? <span className="gs-unread-pill" data-testid={`strip-unread-${chatId}`}>{t('grind.unread')}</span>
+        : <span className={`strip-state tone-${st.tone}${plainState ? ' sr-only' : ''}`} data-testid={`chat-status-${chatId}`} title={st.label}>{stateText}</span>}
   </>;
   const actions = <div className="chat-header-actions">
     {(busy || chat.state === 'waiting') && (
       <IconButton label={t('chat.tile.stop')} shortcut="Ctrl+." tone="danger" onClick={() => void stop(chatId)} testid={`chat-stop-${chatId}`}><IconStop size={14} /></IconButton>
+    )}
+    {bench && unread && (
+      <IconButton label={t('grind.markRead')} onClick={e => { e.stopPropagation(); void markChatSeen(chatId); }} testid={`chat-mark-seen-${chatId}`}><IconCheck size={14} /></IconButton>
     )}
     {/* a closed strip that drives a browser: one click opens it with the page beside the chat */}
     {tabs.length > 0 && !expanded && <IconButton label={t('aw.view.split')} aria-pressed={false} onClick={() => { setAgentView(chatId, 'split'); setChatExpanded(chatId, true); }} testid={`chat-browser-${chatId}`}><IconGlobe size={14} /></IconButton>}
@@ -244,8 +253,8 @@ export const ChatTile = memo(function ChatTile({ chatId, index, focus, embedded,
         </div>
   ) : null;
   return (
-    <section ref={ref} className={`tile chat-tile ${expanded?'is-expanded':'is-strip'} tone-${st.tone} ${isFocused ? 'focused' : ''} ${flash ? 'flash' : ''} ${compact ? 'compact' : ''} ${closing ? 'closing' : ''}${embedded ? ' is-embedded' : ''}${focus ? ' is-full' : ''}`} role="region"
-      aria-label={auditText('auditExpression.ChatTile.text20', { v0: chat.title, v1: st.label })} data-testid={`tile-chat-${chatId}`} data-chat-id={chatId} data-sb-id={`chat-${chatId}`} data-chat-index={index} data-state={chat.state}
+    <section ref={ref} className={`tile chat-tile ${expanded?'is-expanded':'is-strip'} tone-${st.tone}${unread?' is-unread':''} ${isFocused ? 'focused' : ''} ${flash ? 'flash' : ''} ${compact ? 'compact' : ''} ${closing ? 'closing' : ''}${embedded ? ' is-embedded' : ''}${focus ? ' is-full' : ''}`} role="region"
+      aria-label={auditText('auditExpression.ChatTile.text20', { v0: chat.title, v1: st.label })} data-testid={`tile-chat-${chatId}`} data-chat-id={chatId} data-sb-id={`chat-${chatId}`} data-chat-index={index} data-state={chat.state} data-unread={unread ? '' : undefined}
       onClick={onStripClick} onFocus={() => setFocused(key)} onPointerDown={() => { downSelection.current = window.getSelection()?.toString() ?? ''; setFocused(key); }}>
       {bench ? <header className="tile-head gs-row">
         <StripFace chatId={chatId} avatar={chat.agent?.avatar} name={name} size={face} height={face} tone={first ? 'wait' : st.tone} still={!!still || row === 'done'}

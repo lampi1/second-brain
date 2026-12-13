@@ -3,7 +3,8 @@
 // PlanInfo.can, and the IPC call of each; the steps in turns (what runs together).
 import { describe, expect, it } from 'vitest';
 import { planInfo, planStateOf, PLAN_STATES, type Plan, type PlanAction, type PlanInfo, type PlanState, type PlanStepView } from '../../../src/shared/plan';
-import { allProjects, arrange, buttonsOf, callOf, chatsOf, earlier, groupOf, heldBy, liveKind, mapOfChat, turnsOf, PLAN_BUTTONS, PLAN_GROUPS, PLAN_SORTS, type PlanFilter } from '../../../src/renderer/lib/plans';
+import { allProjects, arrange, buttonsOf, callOf, chatsOf, earlier, groupOf, heldBy, liveKind, mapOfChat, planAttentionCount, resolveStepRouting, turnsOf, PLAN_BUTTONS, PLAN_GROUPS, PLAN_SORTS, type PlanFilter } from '../../../src/renderer/lib/plans';
+import type { AgentProfile } from '../../../src/shared/agents';
 
 const info = (id: string, state: PlanState, p: Partial<PlanInfo> = {}): PlanInfo => ({ id: `pl_${id}`, title: id, state, steps: 0, done: 0, now: 0, blocked: 0, partial: 0, check: 0, percent: 0, ready: 0, createdAt: 1, updatedAt: 1, can: [], ...p });
 const F: PlanFilter = { trash: false, query: '', project: '', sort: 'recent' };
@@ -30,7 +31,7 @@ describe('the list by group', () => {
     expect(callOf({ ...base, doubts: { open: 1, total: 2, first: 'Scadono?' } }, 'approve')).toBeNull();
     expect(callOf({ ...base, doubts: { open: 1, total: 2 } }, 'keep')).toBeNull();
     expect(callOf({ ...base, doubts: { open: 1, total: 2 } }, 'start')).toBeNull();
-    expect(callOf({ ...base, doubts: { open: 1, total: 2 } }, 'replan', 'Altro')).not.toBeNull();
+    expect(callOf({ ...base, doubts: { open: 1, total: 2 } }, 'replan')).toBeNull();
     expect(callOf({ ...base, doubts: { open: 0, total: 2 } }, 'approve')).not.toBeNull();
     expect([heldBy({ doubts: { open: 2, total: 2, first: 'Scadono?' } }), heldBy({ doubts: { open: 0, total: 2 } }), heldBy({})]).toEqual([{ n: 2, first: 'Scadono?' }, null, null]);
   });
@@ -86,23 +87,58 @@ describe('buttons and calls', () => {
       ...(['asking', 'proposed', 'approved', 'running', 'revising', 'done'] as const).map(phase => ({ owner: { chatId: 'c', task: 't' }, plan: { phase, at: 7, clarified: [], steps } }))] as Partial<Plan>[];
     for (const p of plans) {
       const m = { ...base, ...p } as Plan, i = planInfo({ ...m, state: planStateOf(m) });
-      expect([...buttonsOf(i)].sort()).toEqual(i.can.filter(a => a !== 'seen').sort());
-      for (const a of buttonsOf(i)) expect(callOf(i, a, 'cambia')?.args.id).toBe('pl_abcdef');
+      expect([...buttonsOf(i)].sort()).toEqual(i.can.filter(a => a !== 'seen' && a !== 'replan').sort());
+      for (const a of buttonsOf(i)) expect(callOf(i, a)?.args.id).toBe('pl_abcdef');
     }
   });
   it('each action is its own IPC call; approving carries the revision on screen', () => {
     const can: PlanAction[] = [...PLAN_BUTTONS, 'seen'], i = info('m', 'toApprove', { can, planAt: 42 }), id = 'pl_m';
     expect(callOf(i, 'approve')).toEqual({ channel: 'plans:approve', args: { id, at: 42 } });
     expect(callOf(i, 'keep')).toEqual({ channel: 'plans:keep', args: { id, at: 42 } });
-    expect(callOf(i, 'replan', '  prima i test ')).toEqual({ channel: 'plans:replan', args: { id, text: 'prima i test' } });
+    expect(callOf(i, 'replan')).toBeNull();
     for (const a of ['start', 'stop', 'resume', 'archive', 'reopen', 'seen', 'delete', 'restore'] as const) expect(callOf(i, a)).toEqual({ channel: `plans:${a}`, args: { id } });
   });
-  it('makes no call the plan does not allow, with no revision to approve or no words to replan', () => {
+  it('makes no call the plan does not allow, with no revision to approve or replan (UI removed)', () => {
     const i = info('m', 'toApprove', { can: ['approve', 'keep', 'replan'] });
     expect(callOf(i, 'start')).toBeNull();
     expect(callOf(i, 'approve')).toBeNull();
     expect(callOf(i, 'keep')).toBeNull();
-    expect(callOf(i, 'replan', ' \n')).toBeNull();
+    expect(callOf(i, 'replan')).toBeNull();
+  });
+});
+
+describe('attention badge and per-step routing resolution', () => {
+  it('counts unseen finished, waiting-on-user, and open-doubt plans', () => {
+    const rows = [
+      info('a', 'toApprove'),
+      info('b', 'running', { live: { say: 'waiting', waits: 'user', working: [], waiting: [], failed: [], lost: [] } }),
+      info('c', 'running', { doubts: { open: 1, total: 1 } }),
+      info('d', 'finished'),
+      info('e', 'finished', { seenAt: 100 }),
+      info('f', 'running'),
+      info('g', 'toApprove', { deleted: true }),
+    ];
+    expect(planAttentionCount(rows)).toBe(4);
+    expect(planAttentionCount(null)).toBe(0);
+  });
+  it('resolves role default routing and honors per-step override', () => {
+    const profiles = [
+      { id: 'artisan', engine: 'claude', model: 'claude-sonnet-4-6', effort: 'high' },
+      { id: 'scout', engine: 'codex', model: 'gpt-5.3-codex', effort: 'low', presets: { max: { model: 'gpt-5.3-codex', effort: 'high' } } },
+    ] as unknown as AgentProfile[];
+    expect(resolveStepRouting({ role: 'artisan', preset: 'base' }, profiles)).toEqual({
+      engine: 'claude',
+      model: 'claude-sonnet-4-6',
+      effort: 'high',
+      overridden: false,
+    });
+    expect(resolveStepRouting({ role: 'scout', preset: 'max' }, profiles)?.effort).toBe('high');
+    expect(resolveStepRouting({ role: 'artisan', preset: 'base', routing: { engine: 'codex', model: 'gpt-5.3-codex', effort: 'xhigh' } }, profiles)).toEqual({
+      engine: 'codex',
+      model: 'gpt-5.3-codex',
+      effort: 'xhigh',
+      overridden: true,
+    });
   });
 });
 
@@ -118,7 +154,7 @@ describe('the versions of a plan', () => {
 
 describe('the steps in turns', () => {
   it('one turn per row; steps of one turn run together; what a replan takes away is apart', () => {
-    const step = (n: number, turn: number, p: Partial<PlanStepView> = {}): PlanStepView => ({ n, id: `s${n}`, title: `s${n}`, turn, state: 'todo', after: [], waitsFor: [], opens: [], touches: [], chatIds: [], ...p });
+    const step = (n: number, turn: number, p: Partial<PlanStepView> = {}): PlanStepView => ({ n, id: `s${n}`, title: `s${n}`, turn, state: 'todo', canEditRouting: true, after: [], waitsFor: [], opens: [], touches: [], chatIds: [], ...p });
     const r = turnsOf([step(1, 1), step(2, 2), step(3, 2), step(4, 3), step(5, 2, { drop: true })]);
     expect(r.turns.map(t => [t.turn, t.steps.map(s => s.n), t.together])).toEqual([[1, [1], false], [2, [2, 3], true], [3, [4], false]]);
     expect(r.dropped.map(s => s.n)).toEqual([5]);

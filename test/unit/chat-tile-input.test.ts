@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatSummary } from '../../src/shared/contract';
 vi.mock('../../src/renderer/sb', () => ({ sb: {} }));
-vi.mock('../../src/renderer/store/store', () => ({ useApp: vi.fn(), closeChat: vi.fn(), send: vi.fn(), stop: vi.fn() }));
+vi.mock('../../src/renderer/store/store', () => ({ useApp: vi.fn(), closeChat: vi.fn(), markChatSeen: vi.fn(), send: vi.fn(), stop: vi.fn() }));
 vi.mock('../../src/renderer/store/ui', () => ({ ui: { use: (fn: (s: unknown) => unknown) => fn({ prefs: { chatExpanded: {}, treeCollapsed: {}, agentView: {}, agentSplit: {} }, closing: [] }) }, setFocused: vi.fn(), setChatExpanded: vi.fn(), setAgentView: vi.fn(), setAgentSplit: vi.fn(), DEFAULT_SPLIT: 0.42 }));
 vi.mock('../../src/renderer/lib/run-estimates', () => ({ useRunEstimates: () => null }));
 vi.mock('../../src/renderer/lib/viewports', () => ({ schedule: vi.fn(), suspendViews: vi.fn() }));

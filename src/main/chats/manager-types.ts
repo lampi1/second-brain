@@ -116,8 +116,6 @@ export interface ChatManagerOptions {
   onRateLimit?: (msg: unknown) => void;
   /** the models a CLI session offers (→ BrainService.recordModels, for the Settings page) */
   onModels?: (harness: Harness, list: SeenModel[]) => void;
-  /** a user message to the Orchestrator arrived (agents/request-tracker.ts) */
-  onOrchestratorUserMessage?: (m: { chatId: string; text: string; hasImages: boolean; at: number }) => void;
   /** a turn ended (→ the job ledger: real cost and time) */
   onTurnEnd?: (info: TurnEndInfo) => void;
   /** Once per actual run end (not per turn): the improvement loop evaluates the role's trial again. */

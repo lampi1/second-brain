@@ -12,9 +12,10 @@
 // are always said. «Aggiorna elenco» asks every engine on for its models now (ADR 0256); a model with no known price
 // says so. Used by ModelChip, ChatMenu (through ChatTile). Styles: styles/model-picker.css.
 import { useEffect, useMemo, useState, type KeyboardEvent, type RefObject } from 'react';
-import type { ChatSummary, Effort } from '@shared/contract';
+import type { ChatSummary, Effort, Harness, TaskRouting } from '@shared/contract';
 import type { AgentProfile } from '@shared/agents';
 import { ORCHESTRATOR_ROLE_ID } from '@shared/roles';
+import type { StepModelResolved } from '../lib/plans';
 import { EFFORTS } from '../lib/format';
 import { engineName } from '../lib/engines';
 import { agentDraftOf } from '../lib/agent-drafts';
@@ -26,16 +27,18 @@ import { Popover } from './ui';
 import { t } from '../i18n';
 import '../styles/model-picker.css';
 
-/** What the picker changes: one chat (with, on the Orchestrator, its card as the lasting default), or a role. */
+/** What the picker changes: one chat (with, on the Orchestrator, its card as the lasting default), a role, or a plan step. */
 export type PickerScope =
   | { kind: 'chat'; chat: ChatSummary; card?: AgentProfile | null }
-  | { kind: 'role'; profile: AgentProfile };
+  | { kind: 'role'; profile: AgentProfile }
+  | { kind: 'planStep'; planId: string; stepId: string; stepTitle: string; resolved: StepModelResolved; excludedEngines?: readonly Harness[] };
 
 interface Pick { engine: ChatSummary['harness']; id: string | null; effort: Effort | null }
 
 /** Where the picker starts: what the scope runs on now. */
 export function startOf(scope: PickerScope): Pick {
   if (scope.kind === 'role') return { engine: scope.profile.engine, id: scope.profile.model, effort: scope.profile.effort ?? null };
+  if (scope.kind === 'planStep') return { engine: scope.resolved.engine, id: scope.resolved.model, effort: scope.resolved.effort };
   return { engine: scope.chat.harness, id: scope.chat.model || null, effort: scope.chat.effort ?? null };
 }
 
@@ -63,12 +66,16 @@ export function ModelPicker({ scope, anchor, open, onClose, testid }: {
   const card = scope.kind === 'chat' ? scope.card ?? null : null;
   const orchestrator = card?.id === ORCHESTRATOR_ROLE_ID;
   const chatApply = scope.kind === 'chat';
-  // only a card may move engine: a strip without one keeps its engine
-  const engineFree = scope.kind === 'role' || !!card;
-  const defaultName = scope.kind === 'role' ? t('mp.roleDefault') : t('mp.cliDefault');
+  // only a card or a plan step may move engine: a strip without a card keeps its engine
+  const engineFree = scope.kind === 'role' || scope.kind === 'planStep' || !!card;
+  const defaultName = scope.kind === 'role' || scope.kind === 'planStep' ? t('mp.roleDefault') : t('mp.cliDefault');
   const current = startOf(scope);
-  const groups = useMemo(() => catalogGroups(catalog?.models ?? [], { engine: current.engine, model: current.id }, defaultName),
+  const allGroups = useMemo(() => catalogGroups(catalog?.models ?? [], { engine: current.engine, model: current.id }, defaultName),
     [catalog, current.engine, current.id, defaultName]);
+  const excludedEngines = scope.kind === 'planStep' ? (scope.excludedEngines ?? []) : [];
+  const groups = useMemo(() => scope.kind === 'planStep'
+    ? allGroups.filter(g => g.block !== 'off' && g.block !== 'untrusted' && !excludedEngines.includes(g.engine))
+    : allGroups, [allGroups, scope.kind, excludedEngines]);
   const shown = useMemo(() => searchGroups(groups, query), [groups, query]);
   const group = groups.find(g => g.engine === pick.engine);
   const row = findRow(groups, pick.engine, pick.id);
@@ -78,7 +85,7 @@ export function ModelPicker({ scope, anchor, open, onClose, testid }: {
     return { engine: g.engine, id: r.id, effort: g.effort ? p.effort : null };
   });
   // a chat's effort cannot go back to nothing (chat:set): «Predefinito» only where it can mean something
-  const effortDefault = scope.kind === 'role' || !(scope.kind === 'chat' && scope.chat.effort);
+  const effortDefault = scope.kind === 'role' || scope.kind === 'planStep' || !(scope.kind === 'chat' && scope.chat.effort);
   const real = realEffort(pick.effort, row);
 
   const run = async (fn: () => Promise<unknown>) => {
@@ -95,6 +102,13 @@ export function ModelPicker({ scope, anchor, open, onClose, testid }: {
     const { effort: _old, ...base } = agentDraftOf(p); void _old;
     const effort = withEffort ? pick.effort : p.effort ?? null;
     await saveAgent({ ...base, engine: pick.engine, model: pick.id, ...(effort && group?.effort ? { effort } : {}) }, p.id);
+  });
+  const saveStep = (routing: TaskRouting | null) => run(async () => {
+    if (scope.kind !== 'planStep') return;
+    if (routing?.engine && excludedEngines.includes(routing.engine)) {
+      throw new Error(`${engineName(routing.engine)} è escluso per questo albero di lavoro.`);
+    }
+    await window.sb.invoke('plans:change', { id: scope.planId, change: { steps: [{ op: 'set', step: scope.stepId, routing }] } });
   });
 
   // ↑/↓ move between the rows (the radios), like a list; Tab leaves the list
@@ -119,7 +133,8 @@ export function ModelPicker({ scope, anchor, open, onClose, testid }: {
   };
 
   const title = scope.kind === 'role' ? t('mp.scope.role', { name: scope.profile.name })
-    : t('mp.scope.chat', { title: scope.chat.title });
+    : scope.kind === 'planStep' ? t('mp.scope.planStep', { title: scope.stepTitle })
+      : t('mp.scope.chat', { title: scope.chat.title });
   return <Popover anchor={anchor} open={open} onClose={onClose} testid={`${testid}-pop`} width={380} kind="dialog" label={t('studio.model')}>
     <div className="mp" data-testid={`${testid}-picker`}>
       <p className="mp-scope" data-testid={`${testid}-scope`}>{title}</p>
@@ -185,6 +200,13 @@ export function ModelPicker({ scope, anchor, open, onClose, testid }: {
           {t('mp.apply.orchestrator')}</button>}
         {scope.kind === 'role' && <button type="button" className="mp-btn primary" disabled={busy || !catalog || !group || group.block === 'off' || group.block === 'untrusted'}
           onClick={() => void saveCard(scope.profile, true)} data-testid={`${testid}-apply-role`}>{t('mp.apply.role')}</button>}
+        {scope.kind === 'planStep' && <>
+          <button type="button" className="mp-btn primary" disabled={busy || !catalog || !group || group.block === 'off' || group.block === 'untrusted'}
+            onClick={() => void saveStep({ engine: pick.engine, ...(pick.id ? { model: pick.id } : {}), ...(pick.effort && group?.effort ? { effort: pick.effort } : {}) })}
+            data-testid={`${testid}-apply-step`}>{t('mp.apply.step')}</button>
+          {scope.resolved.overridden && <button type="button" className="mp-btn" disabled={busy}
+            onClick={() => void saveStep(null)} data-testid={`${testid}-reset-step`}>{t('mp.reset.step')}</button>}
+        </>}
       </div>
     </div>
   </Popover>;

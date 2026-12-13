@@ -43,7 +43,6 @@ import type { UserCorrectionStore } from './brain/user-corrections';
 import type { BrainQueries } from './brain/queries';
 import type { DailyQuipsService } from './quips/daily';
 import type { PhonePort } from '../shared/contract/phone';
-import type { RequestTracker } from './agents/request-tracker';
 
 export interface Ctx { emitter: Emitter; window: () => BrowserWindow | null; userData: string }
 export interface Wired {
@@ -121,8 +120,8 @@ export interface Wired {
   wake: OrchestratorWake;
   /** "N novità in attesa" (#88): what the delivery rule holds back for the Orchestrators (chats/held-news.ts) */
   heldNews?: HeldNewsHub;
-  /** Tracked user requests in the Orchestrator (agents/request-tracker.ts, ADR 0384) */
-  requests?: RequestTracker;
+  /** Explicit "Aggiornami" catch-up (Opzione 1): flushes held wake buffer + ticks mail + sends catch-up prompt. */
+  catchUpOrchestrator?: () => Promise<{ chatId: string; flushed: number }>;
   /** the little people's lines of the day (main/quips/daily.ts, ADR 0305) */
   quips?: DailyQuipsService;
   /** "Aggiorna" from GitHub (Settings → Aggiornamenti), app_update_code, the restart notice (ADR 0074, 0075) */

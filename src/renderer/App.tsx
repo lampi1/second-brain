@@ -6,17 +6,16 @@
 // (lib/keys.ts → actions.ts, G-letter go-to sequences), the dark theme (ADR 0366) and density, highlights the element a link points to, and
 // tells the browser-view reporter when something covers everything. Mounted by main.tsx.
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
-import { attentionCountOf } from '@shared/requests';
 import{t}from'./i18n';
 import { BRAIN_PAGES, BrainPage, GO_ALIASES } from './brain';
 import { relayToasts } from './brain/components/ui';
 import { goSequence, resolveShortcut } from './lib/keys';
 import { schedule, setBlocked, setKnownTabs } from './lib/viewports';
 import { sameList } from './store/state';
-import { onRequestNotice, useApp } from './store/store';
+import { useApp } from './store/store';
 import { openModal, closeModal, pageLabel, setFullOrch, setPrefs, toast, ui } from './store/ui';
 import {
-  back, brainBridge, closeViewer, escapeOne, handleRequestNotice, toggleViewerFull, viewerStep, focusTile, forward, go, goTarget, nextThing, openLink, stopAllAsk, stopFocused, closeFocused, toggleCenter, toggleFocusMode, toggleMaximize, toggleOrchestrator, askRenewOrchestrator, newRequest,
+  back, brainBridge, closeViewer, escapeOne, toggleViewerFull, viewerStep, focusTile, forward, go, goTarget, nextThing, openLink, stopAllAsk, stopFocused, closeFocused, toggleCenter, toggleFocusMode, toggleMaximize, toggleOrchestrator, askRenewOrchestrator, newRequest,
   openPlans } from './actions';
 import { TopBar } from './components/TopBar';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -226,8 +225,7 @@ export function App() {
     window.addEventListener('paste', onPaste);
     window.addEventListener('mousedown', onSideButton);
     window.addEventListener('mouseup', onSideButton);
-    const offNotices = onRequestNotice(handleRequestNotice);
-    return () => { offNotices(); window.removeEventListener('keydown', onKey); window.removeEventListener('paste', onPaste); window.removeEventListener('mousedown', onSideButton); window.removeEventListener('mouseup', onSideButton); };
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('paste', onPaste); window.removeEventListener('mousedown', onSideButton); window.removeEventListener('mouseup', onSideButton); };
   }, []);
   useHighlight();
   useBrainToastRelay();
@@ -242,11 +240,7 @@ export function App() {
   const focused = ui.use(s => s.focused);
   const tabIds = useApp(s => s.tabs.map(t => t.id), sameList);
   const focusChatExists = useApp(s => (focusMode ? !!s.chats[focusMode] : true));
-  const attentionCount = useApp(s => {
-    const reqs = s.requests ?? [];
-    const extra = s.pending.filter(p => !reqs.some(r => r.state === 'needs_you' && (r.needsChatId === p.chatId || r.threadIds.includes(p.chatId)))).length;
-    return attentionCountOf(reqs) + extra;
-  });
+  const attentionCount = useApp(s => s.pending.length);
   const dock = useDockReserve();
 
   useEffect(() => {

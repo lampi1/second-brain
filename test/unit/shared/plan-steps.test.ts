@@ -2,7 +2,7 @@
 // that may run together and touch the same thing, which steps may start now, the percentage done (and the time, one after the
 // other and in parallel), the proof, and the reader of a saved plan, the one of before included (par, outcome, no proof).
 import { describe, expect, it } from 'vitest';
-import { circleOf, clashes, ended, nextStepId, overlap, opens, progressOf, proved, readProof, readSteps, readySteps, timeOf, together, turnsOf, waitingFor, type PlanStep } from '../../../src/shared/plan-steps';
+import { circleOf, clashes, ended, nextStepId, overlap, opens, planProgress, progressOf, proved, readProof, readSteps, readySteps, timeOf, together, turnsOf, waitingFor, type PlanStep } from '../../../src/shared/plan-steps';
 
 const s = (id: string, state: PlanStep['state'] = 'todo', extra: Partial<PlanStep> = {}): PlanStep => ({ id, title: `Passo ${id}`, state, ...(state === 'done' && !extra.proof ? { proof: { at: 1, by: 'report' as const, text: 'ok' } } : {}), ...extra });
 
@@ -90,6 +90,19 @@ describe('how far it is', () => {
     expect(timeOf([s('s1'), s('s2')])).toBeNull();
     expect(timeOf([])).toBeNull();
   });
+  it('planProgress computes unified counts, 0.5-weighted partial segments, check segments, and stopped now->todo projection', () => {
+    const p = planProgress([
+      s('s1', 'done'), s('s2', 'partial'), s('s3', 'check'), s('s4', 'now'),
+      s('s5', 'blocked'), s('s6', 'cancelled'), s('s7', 'todo', { drop: true }),
+    ]);
+    expect(p).toMatchObject({
+      total: 5, done: 1, partial: 1, check: 1, now: 1, blocked: 1, todo: 0, percent: 30,
+      segments: { donePct: 20, partialPct: 10, checkPct: 20, nowPct: 20, blockedPct: 20 },
+      steps: [{ state: 'done' }, { state: 'partial' }, { state: 'check' }, { state: 'now' }, { state: 'blocked' }],
+    });
+    const stopped = planProgress([s('s1', 'done'), s('s2', 'now')], { stopped: true });
+    expect(stopped).toMatchObject({ total: 2, done: 1, now: 0, todo: 1, percent: 50, steps: [{ state: 'done' }, { state: 'todo' }] });
+  });
 });
 
 describe('a saved plan\'s steps, read', () => {
@@ -135,5 +148,13 @@ describe('a saved plan\'s steps, read', () => {
     expect(out[2]!.state).toBe('check');
     expect(out[3]!.state).toBe('todo');
     expect(proved(steps, () => ({ outcome: 'blocked', summary: 'no', at: 1 }))[0]!.state).toBe('blocked');
+  });
+  it('preserves valid per-step routing and ignores malformed routing on readSteps', () => {
+    const out = readSteps([
+      { id: 's1', title: 'codex step', role: 'artisan', state: 'todo', routing: { engine: 'codex', model: 'gpt-5.4', effort: 'high' } },
+      { id: 's2', title: 'bad routing', state: 'todo', routing: { effort: 'high' } },
+    ])!;
+    expect(out[0]!.routing).toEqual({ engine: 'codex', model: 'gpt-5.4', effort: 'high' });
+    expect(out[1]).not.toHaveProperty('routing');
   });
 });

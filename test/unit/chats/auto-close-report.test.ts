@@ -261,25 +261,25 @@ describe('a worker that delivered its final report closes by itself (#86)', () =
     expect(f.chat(w.id).work?.status).toBe('completed');
   });
 
-  it('an explicit partial report finalizes a running plan before the plan guard, then completes', async () => {
+  it('an explicit partial report keeps a running plan with unfinished steps open, holding the plan guard', async () => {
     const f = fixture(), r = await f.orchestrator();
     const w = await f.worker(r.id, { answer: 'Avviato.' });
     f.m.seedPlan(w.id, { phase: 'running', clarified: [], steps: [{ id: 's1', title: 'Review', state: 'todo' }], at: Date.now() });
     f.script.get(w.id)!.push({ report: 'Chiuso con quello che c’è.', outcome: 'partial', answer: 'Fatto.' });
     await f.m.send(w.id, 'Risultato', undefined, false, 'Orchestrator');
-    expect(f.chat(w.id).plan?.phase).toBe('done');
+    expect(f.chat(w.id).plan?.phase).toBe('running');
     expect(f.chat(w.id).plan?.steps[0]?.state).toBe('todo');
-    expect(f.chat(w.id).work?.status).toBe('completed');
+    expect(f.chat(w.id).work?.status).toBe('assigned');
   });
 
-  it('«done» on a running plan with unfinished steps is refused, naming them; nothing changes', async () => {
+  it('«done» on a running plan with unfinished or blocked steps is refused, naming them; nothing changes', async () => {
     const f = fixture(), r = await f.orchestrator();
     const w = await f.worker(r.id, { answer: 'Avviato.' });
     const steps = [{ id: 's1', title: 'Build', state: 'done' as const, proof: { at: 1, by: 'report' as const, text: 'ok' } }, { id: 's2', title: 'Review', state: 'now' as const },
       { id: 's3', title: 'QA', state: 'check' as const }, { id: 's4', title: 'Docs', state: 'todo' as const }, { id: 's5', title: 'Extra', state: 'cancelled' as const }, { id: 's6', title: 'Wait', state: 'blocked' as const }];
     f.m.seedPlan(w.id, { phase: 'running', clarified: [], steps, at: Date.now() });
     const report = () => f.m.reportRoot(w.id, { outcome: 'done', summary: 'Fatto tutto.', output: 'x', doneWhen: [] });
-    expect(report).toThrow(/2\. Review; 3\. QA; 4\. Docs\. Mark each one with plan_update .* or report outcome "partial"/);
+    expect(report).toThrow(/2\. Review; 3\. QA; 4\. Docs; 6\. Wait\. Mark each one with plan_update .* or report outcome "partial"/);
     expect(f.chat(w.id).plan?.phase).toBe('running');
     expect(f.chat(w.id).run?.report).toBeUndefined();
     // partial and blocked stay allowed on the same plan

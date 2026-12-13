@@ -4,14 +4,15 @@
 // save apply together or none does (an error leaves the plan as it was). Pure: used by the chat manager (the plan a live chat
 // carries), by main/plans/service.ts (a plan whose chat is gone), by the plans tool and the page's inline edit; pinned by
 // test/unit/shared/plan-edit.test.ts.
+import type { TaskRouting } from './contract';
 import { isPresetId, type PresetId } from './model-presets';
-import { circleOf, clashes, ended, nextStepId, STEP_DETAIL_MAX, STEP_PROOF_MAX, STEP_TITLE_MAX, STEPS_ALL_MAX, TOUCH_LEN, TOUCHES_MAX, type PlanStep, type StepProof } from './plan-steps';
+import { circleOf, clashes, ended, nextStepId, parseTaskRouting, STEP_DETAIL_MAX, STEP_PROOF_MAX, STEP_TITLE_MAX, STEPS_ALL_MAX, TOUCH_LEN, TOUCHES_MAX, type PlanStep, type StepProof } from './plan-steps';
 import { isWorkRole, type WorkRoleId } from './roles';
 import type { StrategyPlan } from './strategy';
 
 /** A step named by its number (from 1, as the page shows it) or its id. */
 export type StepRef = number | string;
-export interface StepFields { title?: string; detail?: string | null; role?: WorkRoleId | null; preset?: PresetId | null; after?: StepRef[]; touches?: string[]; minutes?: number | null }
+export interface StepFields { title?: string; detail?: string | null; role?: WorkRoleId | null; preset?: PresetId | null; routing?: TaskRouting | null; after?: StepRef[]; touches?: string[]; minutes?: number | null }
 export type StepOp =
   | ({ op: 'add'; at?: number } & StepFields & { title: string })
   | ({ op: 'set'; step: StepRef } & StepFields)
@@ -45,6 +46,14 @@ export function applySteps(plan: StrategyPlan, ops: readonly StepOp[], now: numb
     if (f.detail !== undefined) { if (f.detail === null || f.detail === '') delete out.detail; else out.detail = text(f.detail, STEP_DETAIL_MAX, `${what}.detail`); }
     if (f.role !== undefined) { if (f.role === null) delete out.role; else if (isWorkRole(f.role)) out.role = f.role; else throw new Error(`${what}.role: un ruolo di lavoro.`); }
     if (f.preset !== undefined) { if (f.preset === null) delete out.preset; else if (isPresetId(f.preset)) out.preset = f.preset; else throw new Error(`${what}.preset: min, base o max.`); }
+    if (f.routing !== undefined) {
+      if (f.routing === null) delete out.routing;
+      else {
+        const parsed = parseTaskRouting(f.routing);
+        if (!parsed.ok) throw new Error(`${what}.routing: ${parsed.error}`);
+        if (parsed.value) out.routing = parsed.value; else delete out.routing;
+      }
+    }
     if (f.touches !== undefined) {
       if (!Array.isArray(f.touches) || f.touches.length > TOUCHES_MAX) throw new Error(`${what}.touches: al massimo ${TOUCHES_MAX}.`);
       if (f.touches.length) out.touches = f.touches.map((t, k) => text(t, TOUCH_LEN, `${what}.touches[${k}]`)); else delete out.touches;
@@ -65,7 +74,7 @@ export function applySteps(plan: StrategyPlan, ops: readonly StepOp[], now: numb
       }
       case 'set': {
         const i = find(o.step, what), was = steps[i]!;
-        if ((o.after !== undefined || o.role !== undefined) && was.state !== 'todo') throw new Error(`${what}: il passo ${i + 1} è già partito: da cambiare restano titolo e dettaglio.`);
+        if ((o.after !== undefined || o.role !== undefined || o.routing !== undefined) && was.state !== 'todo') throw new Error(`${what}: il passo ${i + 1} è già partito: da cambiare restano titolo e dettaglio.`);
         const next = fields(was, o, what), after = o.after === undefined ? was.after : idsOf(o.after, was.id, `${what}.after`);
         if (after?.length) next.after = after; else delete next.after;
         steps[i] = next;

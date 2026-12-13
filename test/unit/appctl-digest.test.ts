@@ -122,4 +122,31 @@ describe('app_digest', () => {
     expect(second).toContain('Invariate: «Web · w».');
     await expect(Promise.resolve().then(() => tool.run({ since: 'ieri' }))).rejects.toThrow(/since/);
   });
+
+  it('includes live Plans (waiting, running, stopped, unseen finished) and marks unread finished chats', () => {
+    const t = digest({
+      ...base,
+      chats: [
+        chat('unread', { lastText: 'Finito tutto.', lastResult: { at: NOW - 10 * MIN, isError: false } }),
+        chat('seen', { lastText: 'Visto.', lastResult: { at: NOW - 20 * MIN, isError: false }, seenAt: NOW - 5 * MIN }),
+        chat('closedUnread', { closedAt: NOW - 3 * MIN, closedBy: 'auto', lastText: 'Chiusa.', lastResult: { at: NOW - 4 * MIN, isError: false } }),
+      ],
+      plans: [
+        { id: 'pl_1', title: 'Piano approvazione', state: 'toApprove', steps: 2, done: 0, now: 0, blocked: 0, partial: 0, check: 0, ready: 0, percent: 0, createdAt: 1, updatedAt: NOW - 50 * MIN, can: ['approve'] },
+        { id: 'pl_2', title: 'Piano attivo', state: 'running', steps: 4, done: 2, now: 1, blocked: 0, partial: 1, check: 0, ready: 0, percent: 62, createdAt: 1, updatedAt: NOW - 2 * MIN, can: ['stop'] },
+        { id: 'pl_3', title: 'Piano fermo', state: 'stopped', steps: 2, done: 0, now: 0, blocked: 1, partial: 0, check: 0, ready: 0, percent: 0, createdAt: 1, updatedAt: NOW - 30 * MIN, can: ['resume'] },
+        { id: 'pl_4', title: 'Piano non letto', state: 'finished', steps: 2, done: 2, now: 0, blocked: 0, partial: 0, check: 0, ready: 0, percent: 100, createdAt: 1, updatedAt: NOW - 15 * MIN, finishedAt: NOW - 15 * MIN, can: ['seen', 'archive'] },
+        { id: 'pl_5', title: 'Piano archiviato', state: 'archived', steps: 1, done: 1, now: 0, blocked: 0, partial: 0, check: 0, ready: 0, percent: 100, createdAt: 1, updatedAt: NOW - 5 * MIN, seenAt: NOW - 2 * MIN, archivedAt: NOW - 2 * MIN, can: [] },
+      ],
+    });
+    expect(t).toContain('Piani:');
+    expect(t).toContain('«Piano approvazione» (pl_1): aspetta approvazione · 0/2 (0%)');
+    expect(t).toContain('«Piano attivo» (pl_2): in corso · 2/4 (62%) · 1 parziali');
+    expect(t).toContain('«Piano fermo» (pl_3): fermo · 0/2 (0%) · 1 bloccati');
+    expect(t).toContain('«Piano non letto» (pl_4): finito · non letto · 2/2 (100%)');
+    expect(t).not.toContain('Piano archiviato');
+    expect(t).toContain('«Web · unread» (Claude, unread): turno finito 10 min fa · ultima riga «Finito tutto.» · non letto');
+    expect(t).not.toContain('Visto.» · non letto');
+    expect(t).toContain('«Web · closedUnread» chiusa 3 min fa (automaticamente; chiusura ≠ lavoro completato) · ultima riga «Chiusa.» · non letto');
+  });
 });

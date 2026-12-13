@@ -28,9 +28,10 @@
 .plan-ask:focus { outline: none; }
 .plan-ask:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .sp-dots { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.sp-dots > i { width: 8px; height: 8px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid var(--violet); }
-.sp-dots > i.is-done { background: var(--violet); }
-.sp-dots > i.is-now { background: linear-gradient(90deg, var(--violet) 50%, transparent 50%); }
-.sp-dots > i.is-blocked { border-color: var(--amber); background: var(--amber); }
+.sp-dots > i { width: 8px; height: 8px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid var(--border-3); }
+.sp-dots > i.is-done { background: var(--green); border-color: var(--green); }
+.sp-dots > i.is-now { background: var(--accent); border-color: var(--accent); }
+.sp-dots > i.is-partial, .sp-dots > i.is-check { background: var(--amber); border-color: var(--amber); }
+.sp-dots > i.is-blocked { background: var(--red); border-color: var(--red); }
 .sp-count { color: var(--text-3); font-variant-numeric: tabular-nums; }
 .sp-summary { display: flex; align-items: center; gap: 10px; width: 100%; color: var(--text-2); font-size: 12px; }

@@ -5,7 +5,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../src/renderer/sb', () => ({ sb: {} }));
-vi.mock('../../src/renderer/store/store', () => ({ useApp: vi.fn(), ensureOrchestrator: vi.fn(), stop: vi.fn() }));
+vi.mock('../../src/renderer/store/store', () => ({ useApp: vi.fn(), ensureOrchestrator: vi.fn(), stop: vi.fn(), catchUpOrchestrator: vi.fn(async () => ({})) }));
+vi.mock('../../src/renderer/store/plans', () => ({ usePlans: vi.fn(() => ({ rows: [], error: null, retry: vi.fn() })) }));
 vi.mock('../../src/renderer/lib/engines', () => ({ engineName: () => 'Claude Code', useEngines: () => [], useAllEngines: () => [] }));
 vi.mock('../../src/renderer/store/ui', () => ({ ui: { use: (fn: (s: unknown) => unknown) => fn({ focused: null, focusReq: null }) }, setFocused: vi.fn() }));
 vi.mock('../../src/renderer/actions', () => ({ awaitingCard: () => false, clearOrchestratorNow: vi.fn(), go: vi.fn(), openPlans: vi.fn() }));
@@ -26,6 +27,7 @@ vi.mock('../../src/renderer/components/ChatTile', () => ({ useFlash: () => false
 vi.mock('../../src/renderer/components/StrategyPanel', () => ({ StrategyPanel: () => null }));
 vi.mock('../../src/renderer/components/QuestionsWindow', () => ({ OrchestratorAsks: () => createElement('div', { 'data-testid': 'orchestrator-asks' }) }));
 import { useApp } from '../../src/renderer/store/store';
+import { usePlans } from '../../src/renderer/store/plans';
 import { openPlans } from '../../src/renderer/actions';
 import { OrchestratorTile } from '../../src/renderer/components/OrchestratorTile';
 import { PlansButton } from '../../src/renderer/components/PlansButton';
@@ -53,10 +55,23 @@ describe('the plans button on the Orchestrator', () => {
     expect(html).not.toMatch(/topic|argoment/i);
   });
   it('opens the maps on click, like the top bar\'s button', () => {
-    const el = PlansButton({ testid: 'orchestrator-plans' }) as unknown as { props: { onClick: () => void; testid: string; shortcut: string } };
-    expect(el.props.testid).toBe('orchestrator-plans');
-    expect(el.props.shortcut).toBe('Ctrl+Shift+S');
-    el.props.onClick();
+    const btn = PlansButton({ testid: 'orchestrator-plans' }) as unknown as { props: { onClick: () => void; testid: string; shortcut: string } };
+    expect(btn.props.testid).toBe('orchestrator-plans');
+    expect(btn.props.shortcut).toBe('Ctrl+Shift+S');
+    btn.props.onClick();
     expect(openPlans).toHaveBeenCalledTimes(1);
+  });
+  it('shows a live attention badge when plans wait on the user or failed', () => {
+    vi.mocked(usePlans).mockReturnValueOnce({
+      rows: [
+        { id: 'pl_1', title: 'A', state: 'toApprove', steps: 1, done: 0, now: 0, blocked: 0, partial: 0, check: 0, percent: 0, ready: 0, createdAt: 1, updatedAt: 1, can: [] },
+        { id: 'pl_2', title: 'B', state: 'running', steps: 1, done: 0, now: 1, blocked: 0, partial: 0, check: 0, percent: 0, ready: 0, createdAt: 1, updatedAt: 1, can: [], live: { say: 'waiting', waits: 'user', working: [], waiting: [], failed: [], lost: [] } },
+      ],
+      error: null,
+      retry: vi.fn(),
+    });
+    const html = renderToStaticMarkup(createElement(PlansButton, { testid: 'orchestrator-plans' }));
+    expect(html).toContain('data-testid="orchestrator-plans-badge"');
+    expect(html).toContain('>2</span>');
   });
 });

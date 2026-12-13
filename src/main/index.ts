@@ -303,21 +303,14 @@ app.whenReady().then(async () => {
   const prepareUpdates = setTimeout(() => { void updates.prepare(); }, 45_000); prepareUpdates.unref();
   // the hybrid brain search (SPEC 23) indexes in its worker a little after the window is up (never delaying the start)
   const startSearch = setTimeout(() => s.hybrid?.start(), 5_000); startSearch.unref();
-  // the taskbar button and window title: what waits for the user (pending + unseen/needs-you requests) and whether an agent works (ADR 0102, 0384)
-  const attentionCount = (): number => {
-    const reqs = s.requests?.list() ?? [];
-    const needsChats = new Set(reqs.filter(r => r.state === 'needs_you' && r.needsChatId).map(r => r.needsChatId!));
-    const unseen = reqs.filter(r => (r.state === 'finished' || r.state === 'blocked') && r.unseen).length;
-    const needs = reqs.filter(r => r.state === 'needs_you').length;
-    const extraPending = s.chats.pending().filter(p => !needsChats.has(p.chatId)).length + s.asks.pending().length;
-    return unseen + needs + extraPending;
-  };
+  // the taskbar button and window title: what waits for the user (ADR 0102)
+  const attentionCount = (): number => s.chats.pending().length + s.asks.pending().length;
   const syncWindowTitle = () => {
     if (!win || win.isDestroyed()) return;
     const n = attentionCount();
     win.setTitle(n > 0 ? `(${n}) second-brain` : 'second-brain');
   };
-  emitter.tap(ch => { if (ch === 'orchestrator:requestsChanged' || ch === 'pending:added' || ch === 'pending:resolved') syncWindowTitle(); });
+  emitter.tap(ch => { if (ch === 'pending:added' || ch === 'pending:resolved') syncWindowTitle(); });
   let stopTaskbar = () => {};
   void windowReady.then(() => { syncWindowTitle(); stopTaskbar = startTaskbar({ window: () => win, chats: () => s.chats.list(), waiting: attentionCount }); });
   // chats whose turn the last quit or crash cut go on by themselves ("ripresa dopo il riavvio"); not on ready-to-show,

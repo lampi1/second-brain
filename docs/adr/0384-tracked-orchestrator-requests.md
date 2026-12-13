@@ -1,6 +1,8 @@
 # ADR 0384 · Tracked Orchestrator requests, transition notices, thread jump, and `app_requests`
 
-Date: 2026-12-11 · Status: accepted · Related: ADR 0383 (retire Orchestrator topics), ADR 0367 (thin rows in the Orchestrator column)
+Date: 2026-12-11 · Status: superseded (removed 2026-12-13) · Related: ADR 0383 (retire Orchestrator topics), ADR 0367 (thin rows in the Orchestrator column)
+
+> **Status note (2026-12-13):** Tracked Orchestrator requests (`RequestTracker`, `app_requests`, `OrchestratorRequests`) have been removed in favour of Plans + Grindhouse unread finished indicators and Orchestrator «Aggiornami» catch-up.
 
 ## Context
 

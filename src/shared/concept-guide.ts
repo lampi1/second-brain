@@ -232,9 +232,9 @@ export const CONCEPTS: readonly ConceptCard[] = [
       // src/main/chats/orchestrator-delivery.ts
       b('Errori subito; risultati, richieste originali e lavori approvati fermi da 15 min raggruppati (30 s); semplici avvii e avanzamenti silenziosi. Le decisioni restano nei pannelli originali, mai nelle risposte di un agente; fuori dal PC (Controllo remoto, telefono) ti porta lui la domanda Sì/No di un lavoro, o il comando che ha lasciato, e rispondi «sì» o «no» (sì su un comando lo lancia sul PC, mai produzione, database o Azure).',
         'Errors arrive immediately; results, original requests and approved work stalled for 15 min are grouped (30 s); plain starts and progress stay quiet. Decisions remain in original panels, never agent replies; away from the PC (Remote Control, phone) it brings you a job\'s yes/no question, or the command it left, and you answer «sì» or «no» (sì on a command runs it on the PC, never production, databases or Azure).'),
-      // src/main/chats/held-news.ts, src/renderer/components/HeldNews.tsx (#88)
-      b('Quello che l’app gli tiene da parte lo vedi sopra il suo campo: «N novità in attesa»; un clic elenca chat, tipo, da quando e perché aspetta. Guardarlo non gli costa un turno.',
-        'What the app holds back for it shows above its input: "N novità in attesa"; a click lists chat, kind, since when and why it waits. Looking costs it no turn.'),
+      // src/main/chats/held-news.ts, src/renderer/components/HeldNews.tsx, src/renderer/components/OrchestratorTile.tsx CatchUpButton
+      b('Quello che l’app gli tiene da parte lo vedi sopra il suo campo: «N novità in attesa»; un clic elenca chat, tipo, da quando e perché aspetta senza spendere token. Il pulsante «Aggiornami» nella sua intestazione mostra in un solo badge novità trattenute, agenti finiti da leggere e piani in attesa e glieli consegna in un clic.',
+        'What the app holds back for it shows above its input: "N news waiting"; a click lists chat, kind, since when and why it waits at zero tokens. The "Catch me up" button in its header badges held news, unread finished agents and plans waiting for you and delivers them in one click.'),
     ],
     analogy: b('Come un caporedattore: non scrive ogni pezzo, sceglie chi lo scrive, sa a che punto è ognuno e legge il pezzo finito.',
       'Like an editor-in-chief: does not write every piece, picks who writes it, knows where each one stands and reads the finished piece.'),
@@ -242,12 +242,12 @@ export const CONCEPTS: readonly ConceptCard[] = [
       tech(DATA, 'Risposta di app_create_chat: { chatId, title, harness, cwd, model, effort, route { source: agent, kind, area, reason, agent { id, version, chosenBy, tier?, modelFrom: role | tier | engine } } }.',
         'app_create_chat result: { chatId, title, harness, cwd, model, effort, route { source: agent, kind, area, reason, agent { id, version, chosenBy, tier?, modelFrom: role | tier | engine } } }.'),
       tech(LIMITS, 'Fino a 16 skill per chat delegata; un figlio non ha mai strumenti o tetto sopra quelli di chi lo avvia.', 'Up to 16 skills per delegated chat; a child never has tools or a ceiling above its launcher’s.'),
-      tech(TOOLS, 'agent_catalog (i ruoli), app_create_chat con roleId e preset (apre il lavoro), task_estimate (la stima), agent_metrics (stato e numeri dei figli), agent_report (il rapporto del figlio).',
-        'agent_catalog (the roles), app_create_chat with roleId and preset (opens the work), task_estimate (the estimate), agent_metrics (the children’s state and numbers), agent_report (the child’s report).'),
+      tech(TOOLS, 'agent_catalog (i ruoli), app_create_chat con roleId e preset (apre il lavoro), task_estimate (la stima), agent_metrics (stato e numeri dei figli), agent_report (il rapporto del figlio), IPC orchestrator:catchUp («Aggiornami»).',
+        'agent_catalog (the roles), app_create_chat with roleId and preset (opens the work), task_estimate (the estimate), agent_metrics (the children’s state and numbers), agent_report (the child’s report), IPC orchestrator:catchUp ("Catch me up").'),
       tech(WHERE, 'MCP dell’app su 127.0.0.1 (tool app_*, agent_catalog, agent_metrics), ognuno con il suo endpoint e token.',
         'The app’s MCP on 127.0.0.1 (app_*, agent_catalog, agent_metrics tools), each with its own endpoint and token.'),
     ],
-    sources: ['src/main/agents/orchestrator-role.ts', 'src/main/agents/task-estimate.ts', 'src/main/chats/orchestrator-service.ts', 'src/main/agents/discovery.ts', 'src/main/appctl/tools.ts', 'src/main/agents/run-feedback.ts', 'src/shared/newchat.ts', 'src/main/chats/orchestrator-delivery.ts', 'src/main/chats/held-news.ts', 'src/renderer/lib/orchestrator-route.ts', 'src/main/agents/request-tracker.ts', 'src/main/appctl/requests.ts', 'src/renderer/components/OrchestratorRequests.tsx'],
+    sources: ['src/main/agents/orchestrator-role.ts', 'src/main/agents/task-estimate.ts', 'src/main/chats/orchestrator-service.ts', 'src/main/agents/discovery.ts', 'src/main/appctl/tools.ts', 'src/main/agents/run-feedback.ts', 'src/shared/newchat.ts', 'src/main/chats/orchestrator-delivery.ts', 'src/main/chats/held-news.ts', 'src/renderer/components/OrchestratorTile.tsx', 'src/renderer/lib/orchestrator-route.ts'],
   },
   {
     id: 'runs',
@@ -542,18 +542,18 @@ export const CONCEPTS: readonly ConceptCard[] = [
       // src/main/chats/manager-delegation.ts settleReport; src/main/chats/auto-close.ts; src/renderer/components/AutoCloseNotice.tsx (ADR 0084)
       b('Un agente conclude l’incarico con un report finale esplicito, non con una mail di avanzamento. Quando non lavora più si chiude dopo il tempo scelto in Impostazioni (lo ritrovi con Ctrl+K). Se aspetta te, un permesso, i colleghi, figli o task in background resta aperto. Un piano non concluso lo tiene aperto fino al report finale, che chiude il piano (i passi rimasti diventano parziali).',
         'An agent completes its assignment with an explicit final report, not progress mail. Once idle it closes after the delay set in Settings (Ctrl+K finds it). It stays open while waiting for you, a permission, colleagues, children or background tasks. An unfinished plan keeps it open until its final report, which closes the plan (steps left become partial).'),
-      // src/renderer/components/ChatTile.tsx
-      b('Un banco mostra agente, attività e stato; un clic apre la chat, con modello, costi e cronologia. Per i lavori delegati di solito scrivi all’Orchestrator, ma ogni chat, anche quella di un agente delegato, mantiene il suo campo di risposta e «Continua»: puoi sempre scrivere a un agente direttamente. Le sue domande e i suoi comandi invece aspettano nell’Orchestrator: sul banco trovi solo «Vai». Sotto il nome ci sono le skill usate come piccoli chip (per Claude quelle che ha caricato; per gli altri motori quelle di cui ha letto lo SKILL.md, altrimenti «uso non tracciato»). La voce Grindhouse del menu, Ctrl+1 ed Esc ti portano sempre alla panoramica con tutti gli agenti, non al singolo agente. Chiudi una chat dal suo menu o con Ctrl+W.',
-        'A bench shows agent, activity and state; a click opens the chat, with the model, the costs and the history. For delegated work you usually write to the Orchestrator, but every chat, a delegated agent’s too, keeps its reply field and Continue: you can always write to an agent directly. Its questions and commands wait in the Orchestrator instead: the bench only shows «Go». Under the name the skills used show as small chips (for Claude the ones it loaded; for other engines the ones whose SKILL.md it read, otherwise "use not tracked"). The Grindhouse entry of the menu, Ctrl+1 and Esc always take you to the overview with all the agents, not to a single agent. Close a chat from its menu or with Ctrl+W.'),
+      // src/renderer/components/ChatTile.tsx, src/shared/chat-unread.ts
+      b('Un banco mostra agente, attività e stato; un clic apre la chat, con modello, costi e cronologia. Gli agenti finiti con esito non ancora aperto restano segnati «Da leggere» finché non apri la chat o clicchi segna come letto. Per i lavori delegati di solito scrivi all’Orchestrator, ma ogni chat, anche quella di un agente delegato, mantiene il suo campo di risposta e «Continua»: puoi sempre scrivere a un agente direttamente. Le sue domande e i suoi comandi invece aspettano nell’Orchestrator: sul banco trovi solo «Vai». Sotto il nome ci sono le skill usate come piccoli chip (per Claude quelle che ha caricato; per gli altri motori quelle di cui ha letto lo SKILL.md, altrimenti «uso non tracciato»). La voce Grindhouse del menu, Ctrl+1 ed Esc ti portano sempre alla panoramica con tutti gli agenti, non al singolo agente. Chiudi una chat dal suo menu o con Ctrl+W.',
+        'A bench shows agent, activity and state; a click opens the chat, with the model, the costs and the history. Finished agents whose outcome has not been opened yet stay marked "To read" until you open the chat or mark them as read. For delegated work you usually write to the Orchestrator, but every chat, a delegated agent’s too, keeps its reply field and Continue: you can always write to an agent directly. Its questions and commands wait in the Orchestrator instead: the bench only shows «Go». Under the name the skills used show as small chips (for Claude the ones it loaded; for other engines the ones whose SKILL.md it read, otherwise "use not tracked"). The Grindhouse entry of the menu, Ctrl+1 and Esc always take you to the overview with all the agents, not to a single agent. Close a chat from its menu or with Ctrl+W.'),
     ],
     analogy: b('Come il banco di orchestrator di uno studio: un fader per ogni canale, e il monitor di ciascuno sotto.',
       'Like a studio mixing desk: one fader per channel, and each one’s monitor below it.'),
     tech: [
-      tech(WHERE, 'Pagina «home» (brain/pages/Home.tsx), strisce in components/AgentStrips.tsx, ordine in lib/agent-order.ts; ADR 0068.',
-        'Page "home" (brain/pages/Home.tsx), strips in components/AgentStrips.tsx, order in lib/agent-order.ts; ADR 0068.'),
+      tech(WHERE, 'Pagina «home» (brain/pages/Home.tsx), strisce in components/AgentStrips.tsx, ordine in lib/agent-order.ts, stato non letto in shared/chat-unread.ts (IPC chat:markSeen); ADR 0068.',
+        'Page "home" (brain/pages/Home.tsx), strips in components/AgentStrips.tsx, order in lib/agent-order.ts, unread tracking in shared/chat-unread.ts (IPC chat:markSeen); ADR 0068.'),
       tech(DATA, 'Una striscia è aperta se prefs.chatExpanded[id]; la vista è prefs.agentView[id] (chat, split, browser) e la proporzione prefs.agentSplit[id]; nessun ordine salvato, nessun trascinamento. ADR 0287.', 'A strip is expanded if prefs.chatExpanded[id]; its view is prefs.agentView[id] (chat, split, browser) and the ratio prefs.agentSplit[id]; no saved order, no dragging. ADR 0287.'),
     ],
-    sources: ['src/renderer/brain/pages/Home.tsx', 'src/renderer/components/AgentStrips.tsx', 'src/renderer/lib/agent-order.ts', 'src/renderer/lib/grid.ts', 'src/renderer/components/ChatTile.tsx', 'src/renderer/components/RunEstimate.tsx', 'src/renderer/components/BrowserTile.tsx', 'src/main/chats/manager-delegation.ts'],
+    sources: ['src/renderer/brain/pages/Home.tsx', 'src/renderer/components/AgentStrips.tsx', 'src/renderer/lib/agent-order.ts', 'src/renderer/lib/grid.ts', 'src/renderer/components/ChatTile.tsx', 'src/renderer/components/RunEstimate.tsx', 'src/renderer/components/BrowserTile.tsx', 'src/shared/chat-unread.ts', 'src/main/chats/manager-delegation.ts'],
   },
   {
     id: 'memory-hub',
@@ -1168,41 +1168,6 @@ export const CONCEPTS: readonly ConceptCard[] = [
     sources: ['src/main/chats/held-news.ts', 'src/main/chats/orchestrator-delivery.ts', 'src/main/chats/orchestrator-wake.ts', 'src/main/chats/manager.ts', 'src/shared/sys.ts', 'src/renderer/components/HeldNews.tsx', 'src/main/chats/manager-delegation.ts'],
   },
   {
-    id: 'orchestrator-requests',
-    title: b('Le richieste all’Orchestrator', 'Orchestrator requests'),
-    summary: b('Un elenco unico e ordinato delle richieste che mandi all’Orchestrator, con stato, avvisi sui cambiamenti reali e salto in un clic.',
-      'One ordered list of the requests you send to the Orchestrator, with state, notices on real changes and 1-click jump.'),
-    points: [
-      // src/shared/requests.ts, src/main/agents/request-tracker.ts (ADR 0384)
-      b('Ogni messaggio nuovo all’Orchestrator che non è una semplice conferma o risposta diventa una richiesta tracciata; aggiunte brevi vicine si uniscono alla stessa richiesta.',
-        'Every new message to the Orchestrator that is not a plain acknowledgement or answer becomes a tracked request; short follow-ups nearby join the same request.'),
-      // src/main/agents/request-tracker.ts reconcile
-      b('Lo stato (richiesta, al lavoro, ti aspetta, finita, bloccata, vista) si aggiorna da solo da chat, turni, deleghe, rapporti e domande aperte, senza chiamare modelli.',
-        'The state (asked, working, needs you, finished, blocked, seen) updates automatically from chats, turns, delegations, reports and open questions, with zero model calls.'),
-      // src/renderer/components/OrchestratorRequests.tsx, src/shared/requests.ts sortRequests
-      b('Nella colonna dell’Orchestrator il pulsante «Richieste» le ordina così: chi aspetta te, poi finite o bloccate non ancora viste, poi al lavoro e richieste appena mandate; le «Viste» sono filtrabili.',
-        'In the Orchestrator column the "Requests" button orders them as: needs you first, then unseen finished or blocked ones, then working and newly asked; "Seen" ones stay searchable.'),
-      // src/main/agents/request-tracker.ts publishFeed, src/renderer/store/store.ts handleRequestNotice
-      b('Avvisi in app, notifiche Windows e contatore su icona e titolo partono solo quando una richiesta entra davvero in «ti aspetta», «finita» o «bloccata», rispettano il focus e non si ripetono al riavvio.',
-        'In-app notices, Windows notifications and taskbar/title count fire only on a real transition into needs you, finished or blocked, stay quiet when you focus another chat and never re-fire on restart.'),
-      // src/renderer/actions.ts openTrackedRequest, jumpNextNeedsYou; src/renderer/components/AgentStrips.tsx, FullTools.tsx
-      b('Un clic su una riga apre la chat che lavora o aspetta te e segna viste le finite; da qualunque chat o schermata intera torni all’elenco «Richieste» o salti alla prossima che ti aspetta.',
-        'One click on a row opens the working or asking thread and marks finished ones seen; from any chat or full-screen view you can jump back to Requests or to the next one waiting for you.'),
-      // src/main/appctl/requests.ts
-      b('L’Orchestrator legge esattamente lo stesso elenco tramite lo strumento dedicato alle richieste, così quello che dice e quello che vedi sullo schermo non divergono.',
-        'The Orchestrator reads the exact same list through its dedicated requests tool, so what it reports matches the screen.'),
-    ],
-    analogy: b('Come la lavagna degli ordini in cucina: ogni richiesta ha il suo biglietto che passa da «in preparazione» a «pronto» una sola volta, senza leggere due volte lo stesso scontrino.',
-      'Like an order board in a kitchen: each request has one ticket moving from cooking to ready once, never ringing twice for the same slip.'),
-    tech: [
-      tech(DATA, 'TrackedRequest (stati asked | working | needs_you | finished | blocked | seen); IPC orchestrator:requests, orchestrator:requestSeen; eventi orchestrator:requestsChanged, orchestrator:requestNotice.',
-        'TrackedRequest (states asked | working | needs_you | finished | blocked | seen); IPC orchestrator:requests, orchestrator:requestSeen; events orchestrator:requestsChanged, orchestrator:requestNotice.'),
-      tech(TOOLS, 'app_requests (includeSeen?, limit?) sull’endpoint dell’Orchestrator.', 'app_requests (includeSeen?, limit?) on the Orchestrator endpoint.'),
-      tech(FILES, 'userData/orchestrator-requests.json (stato visto/non visto e fino a 100 richieste).', 'userData/orchestrator-requests.json (seen/unseen flags and up to 100 requests).'),
-    ],
-    sources: ['src/shared/requests.ts', 'src/main/agents/request-tracker.ts', 'src/main/agents/request-tracker-store.ts', 'src/main/appctl/requests.ts', 'src/renderer/components/OrchestratorRequests.tsx', 'docs/adr/0384-tracked-orchestrator-requests.md'],
-  },
-  {
     id: 'context',
     title: b('Il contesto e il passaggio di una chat lunga', 'Context and hand-off of a long chat'),
     summary: b('Una chat rilegge tutta la sua storia a ogni passo: più è lunga, più costa. L’app la riassume o la fa ripartire da un passaggio di consegne.',
@@ -1595,18 +1560,18 @@ export const CONCEPTS: readonly ConceptCard[] = [
     summary: b('Ogni lavoro e ogni idea è un Piano: obiettivo, passi con il loro stato vero, percentuale di avanzamento, dubbi, decisioni, chat e versioni, in una sola pagina.',
       'Every job and idea is a Plan: goal, steps with their true state, percentage done, doubts, decisions, chats and versions, on one page.'),
     points: [
-      // src/renderer/components/plans/PlansPage.tsx PlansPage, PlanList; src/renderer/lib/plans.ts arrange, PLAN_GROUPS
-      b('La pagina Piani (G B) li raggruppa così: «Aspettano te», «In corso», «Fermi», «Idee» e «Finiti» (chiuso di default). Si cerca per parole e si filtra per progetto. Ogni riga dice titolo, stato, «2 di 6» con la percentuale, il prossimo passo, chi ci lavora e l’ultimo aggiornamento; le azioni sono Apri, Riprendi, Riprogetta, Archivia ed Elimina.',
-        'The Plans page (G B) groups them like this: "Waiting for you", "In progress", "Stopped", "Ideas" and "Finished" (closed by default). You search by words and filter by project. Each row shows title, state, "2 of 6" with the percentage, the next step, who works on it and the last update; the actions are Open, Resume, Replan, Archive and Delete.'),
-      // src/shared/plan-steps.ts progressOf, turnsOf, readySteps; src/renderer/components/plans/PlanSteps.tsx PlanSteps
-      b('Dentro un piano la lista dei passi è pulita: ogni passo ha il suo stato (da fare, in corso, bloccato, fatto in parte, fatto, annullato, da verificare), le sue prove e da cosa dipende. I passi che possono andare insieme stanno nello stesso turno, affiancati e segnati «in parallelo»; la barra mostra la percentuale e, quando ogni passo ha una stima, il tempo di fila e quello in parallelo.',
-        'Inside a plan the step list is clean: every step has its state (to do, in progress, blocked, partly done, done, cancelled, to verify), its proofs and what it depends on. Steps that can go together share a turn, side by side and marked "in parallel"; the bar shows the percentage and, when every step has an estimate, the time one after the other and in parallel.'),
+      // src/renderer/components/plans/PlansPage.tsx PlansPage, PlanList; src/renderer/components/PlansButton.tsx; src/renderer/lib/plans.ts arrange, PLAN_GROUPS
+      b('La pagina Piani (G B) li raggruppa così: «Aspettano te», «In corso», «Fermi», «Idee» e «Finiti» (chiuso di default); l’icona Piani mostra un badge con quanti piani richiedono attenzione. Si cerca per parole e si filtra per progetto. Ogni riga dice titolo, stato, «2 di 6» con la percentuale e il prossimo passo; le azioni dalla lista sono Apri, Riprendi, Archivia ed Elimina, mentre modifiche e cambi di rotta passano dalla conversazione con l’Orchestrator.',
+        'The Plans page (G B) groups them like this: "Waiting for you", "In progress", "Stopped", "Ideas" and "Finished" (closed by default); the Plans button badges how many plans need attention. You search by words and filter by project. Each row shows title, state, "2 of 6" with the percentage and the next step; list actions are Open, Resume, Archive and Delete, while edits and plan revisions go through the Orchestrator conversation.'),
+      // src/shared/plan-steps.ts planProgress, turnsOf, readySteps; src/renderer/components/plans/PlanSteps.tsx PlanSteps; src/renderer/components/ModelPicker.tsx
+      b('Dentro un piano ogni passo occupa al massimo due righe essenziali (dettagli opzionali e prove chiusi a tendina), con il proprio stato, l’eventuale dipendenza e il modello ed effort: i passi già partiti o conclusi mostrano il modello reale con cui hanno girato, mentre sui passi ancora «da fare» puoi cambiare motore, modello ed effort con un clic (esclusi motori disattivati o non ammessi dall’albero). I passi che possono andare insieme stanno nello stesso turno, affiancati e segnati «in parallelo»; la barra è sincronizzata con il totale.',
+        'Inside a plan each step stays on at most two readable lines (optional details and proofs collapsed behind a toggle), with its state, wait info and model + effort: started or finished steps show the real model they ran on, while on "to do" steps you can override engine, model and effort in one click (excluding disabled or tree-excluded engines). Steps that can go together share a turn, side by side and marked "in parallel"; the progress bar stays synced everywhere.'),
       // src/shared/plan-steps.ts proved; src/shared/strategy.ts finishPlan
       b('«Fatto» vuol dire un esito vero con la sua prova (cosa è stato eseguito, letto o visto). Chiudere un piano o perdere una chat non cambia mai lo stato di un passo: un lavoro finito a metà resta a metà. Il «Aspetta te» è un segnale a parte, non uno stato.',
         '"Done" means a real outcome with its proof (what was run, read or seen). Closing a plan or losing a chat never changes the state of a step: a half-finished job stays half-finished. "Waiting for you" is a separate signal, not a state.'),
       // src/shared/strategy.ts PARALLEL_RULE; src/main/agents/strategy-tools.ts strategyTools; src/main/plans/service.ts act
-      b('Con Plan lo Strategist propone il piano nella pagina Piani (G B), con i passi che possono andare insieme già affiancati: lì lo leggi e, a dubbi chiusi, lo decidi con «Approva e parti», «Approva, parti dopo» o «Cambia il piano». Divide il lavoro per farlo andare più in fretta, ma solo dove i passi non si pestano i piedi e la qualità non ne risente.',
-        'With Plan the Strategist proposes the plan on the Plans page (G B), with the steps that can go together already side by side: you read it there and, once its doubts are closed, decide it with «Approva e parti», «Approva, parti dopo» or «Cambia il piano». It splits the work to go faster, but only where steps do not step on each other and quality does not suffer.'),
+      b('Con Plan lo Strategist propone il piano nella pagina Piani (G B), con i passi che possono andare insieme già affiancati: lì lo leggi e, a dubbi chiusi, lo approvi con «Approva e parti» o «Approva, parti dopo»; per cambiarlo scrivi all’Orchestrator. Divide il lavoro per farlo andare più in fretta, ma solo dove i passi non si pestano i piedi e la qualità non ne risente.',
+        'With Plan the Strategist proposes the plan on the Plans page (G B), with the steps that can go together already side by side: you read it there and, once its doubts are closed, approve it with «Approva e parti» or «Approva, parti dopo»; to revise it, talk to the Orchestrator. It splits the work to go faster, but only where steps do not step on each other and quality does not suffer.'),
       // src/main/plans/service.ts act, ownerChat, begin; src/main/plans/start.ts startPrompt
       b('«Riprendi» mostra lo stato vero, cosa manca e quale chat riparte: va alla chat più nuova o ancora attiva, senza aprire un secondo Stratega, e funziona anche con tutte le chat chiuse o dopo un aggiornamento. Se stato e prove non coincidono lo dice.',
         '"Resume" shows the true state, what is missing and which chat restarts: it goes to the newest or still active chat, never opens a second Strategist, and works with every chat closed or after an update. If state and proofs disagree it says so.'),
@@ -1623,10 +1588,10 @@ export const CONCEPTS: readonly ConceptCard[] = [
     analogy: b('Come il quaderno di un cantiere: per ogni lavoro i passi, chi li fa, cosa è davvero finito e cosa no, e si può rileggere com’era ieri.',
       'Like a building site logbook: for every job the steps, who does them, what is really finished and what is not, and you can read what it was like yesterday.'),
     tech: [
-      tech(DATA, 'Un piano sta in userData/plans/<id>/plan.json con history.jsonl; i passi in shared/plan-steps.ts, le modifiche in shared/plan-edit.ts, lo stato dal vivo in plans/live.ts.',
-        'A plan lives in userData/plans/<id>/plan.json with history.jsonl; the steps in shared/plan-steps.ts, the edits in shared/plan-edit.ts, the live state in plans/live.ts.'),
+      tech(DATA, 'Un piano sta in userData/plans/<id>/plan.json con history.jsonl; i passi in shared/plan-steps.ts, le modifiche in shared/plan-edit.ts (plans:change anche per routing per passo), lo stato dal vivo in plans/live.ts.',
+        'A plan lives in userData/plans/<id>/plan.json with history.jsonl; the steps in shared/plan-steps.ts, the edits in shared/plan-edit.ts (plans:change also for per-step routing), the live state in plans/live.ts.'),
     ],
-    sources: ['src/renderer/components/plans/PlansPage.tsx', 'src/renderer/components/plans/PlanView.tsx', 'src/renderer/components/plans/PlanSteps.tsx', 'src/renderer/lib/plans.ts', 'src/shared/plan.ts', 'src/shared/plan-steps.ts', 'src/shared/plan-edit.ts', 'src/shared/strategy.ts', 'src/main/plans/service.ts', 'src/main/plans/tools.ts', 'src/main/plans/migrate.ts', 'src/main/plans/start.ts'],
+    sources: ['src/renderer/components/plans/PlansPage.tsx', 'src/renderer/components/plans/PlanView.tsx', 'src/renderer/components/plans/PlanSteps.tsx', 'src/renderer/components/PlansButton.tsx', 'src/renderer/components/ModelPicker.tsx', 'src/renderer/lib/plans.ts', 'src/shared/plan.ts', 'src/shared/plan-steps.ts', 'src/shared/plan-edit.ts', 'src/shared/strategy.ts', 'src/main/plans/service.ts', 'src/main/plans/tools.ts', 'src/main/plans/migrate.ts', 'src/main/plans/start.ts'],
   },
   {
     id: 'activities',

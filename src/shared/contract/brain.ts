@@ -125,7 +125,7 @@ export interface BrainInvokeMap {
   'plans:replan': [{ id: string; text: string }, Plan];
   'plans:archive': [{ id: string }, Plan];
   'plans:reopen': [{ id: string }, Plan];
-  /** the user looked at a finished map: it moves to the archive by itself */
+  /** the user looked at a finished map: sets seenAt without moving it to the archive */
   'plans:seen': [{ id: string }, Plan];
   /** to the trash, and back from it (ADR 0359); nothing of the plan changes */
   'plans:delete': [{ id: string }, Plan];

@@ -48,7 +48,7 @@ describe('the buttons of a map', () => {
   it('are only those of PlanInfo.can', () => {
     expect(draw(info([])).ids).toEqual([]);
     hook.values = []; hook.refs = [];
-    expect(draw(info(['approve', 'keep', 'replan', 'archive'])).ids).toEqual(['pl-actions', 'pl-do-approve', 'pl-do-keep', 'pl-do-replan', 'pl-do-archive']);
+    expect(draw(info(['approve', 'keep', 'replan', 'archive'])).ids).toEqual(['pl-actions', 'pl-do-approve', 'pl-do-keep', 'pl-do-archive']);
     hook.values = []; hook.refs = [];
     expect(draw(info(['seen', 'archive'], { state: 'finished' })).ids).toEqual(['pl-actions', 'pl-do-archive']);
   });
@@ -81,33 +81,14 @@ describe('the buttons of a map', () => {
   });
 });
 
-describe('changing the plan', () => {
-  const write = (i: PlanInfo, v: string) => (draw(i).at('pl-replan-text').onChange as (e: unknown) => void)({ target: { value: v } });
-  const send = (i: PlanInfo) => (draw(i).at('pl-replan').onSubmit as (e: unknown) => void)({ preventDefault() {} });
-  it('opens its box first and sends the words', async () => {
-    const i = info(['approve', 'replan']);
-    expect(draw(i).ids).not.toContain('pl-replan');
-    press(i, 'replan');
-    expect(invoke).not.toHaveBeenCalled();
-    expect(draw(i).at('pl-replan-send').disabled).toBe(true);
-    write(i, ' Prima i test ');
-    send(i); await settle();
-    expect(invoke.mock.calls).toEqual([['plans:replan', { id: i.id, text: 'Prima i test' }]]);
-    expect(draw(i).ids).not.toContain('pl-replan');
-  });
-  it('keeps the words after a refusal and when the user comes back', async () => {
-    const i = info(['replan']);
-    press(i, 'replan'); write(i, 'Togli il passo 2');
-    invoke.mockRejectedValueOnce(new Error('no'));
-    send(i); await settle();
-    expect(draw(i).at('pl-replan-text').value).toBe('Togli il passo 2');
-    hook.values = []; hook.refs = []; // left and opened again
-    expect(draw(i).at('pl-replan-text').value).toBe('Togli il passo 2');
-  });
-  it('is not there when the map does not allow it', () => {
-    const i = info(['replan']);
-    press(i, 'replan'); write(i, 'x');
-    expect(draw({ ...i, can: ['archive'] }).ids).toEqual(['pl-actions', 'pl-do-archive']);
+describe('removed UI controls', () => {
+  it('never renders replan or inline-edit buttons on a plan card even if PlanInfo.can includes replan', () => {
+    const i = info(['approve', 'keep', 'replan', 'archive']);
+    const d = draw(i);
+    expect(d.ids).not.toContain('pl-do-replan');
+    expect(d.ids).not.toContain('pl-replan');
+    expect(d.ids).not.toContain('pl-edit');
+    expect(d.ids).not.toContain('pl-edit-orchestrator');
   });
 });
 

@@ -132,6 +132,7 @@ export interface StoredChat {
   /** how its last turn ended and what its last answer waits for: a restored chat closes by itself only after a clean
    *  result that waits for nobody (ADR 0134) */
   lastResult?: { at: number; isError: boolean; interrupted?: true };
+  seenAt?: number;
   waitsOn?: 'user' | 'colleagues';
   waitsOnWork?: true;
   /** stopped on its provider's credit limit: it waits for another model on its role's card (ADR 0346) */
@@ -256,6 +257,7 @@ function extras(c: Record<string, unknown>): Partial<StoredChat> {
     ...(isLang(c.replyLang) ? { replyLang: c.replyLang } : {}),
     ...(Array.isArray(c.pastSessions) ? { pastSessions: c.pastSessions.flatMap(p => { const x = p as Record<string, unknown>; return isUuid(x?.sessionId) && num(x.at) && typeof x.notePath === 'string' ? [{ sessionId: x.sessionId, at: x.at, notePath: x.notePath }] : []; }).slice(-20) } : {}),
     ...(num(c.handoffAt) ? { handoffAt: c.handoffAt, handoffSource: c.handoffSource === 'auto' ? 'auto' as const : 'chat' as const } : {}),
+    ...(num(c.seenAt) ? { seenAt: c.seenAt } : {}),
     ...(typeof c.planId === 'string' && PLAN_ID.test(c.planId) ? { planId: c.planId } : {}),
     ...(from ? { continuedFrom: from } : {}), ...(by ? { continuedBy: by } : {}),
     ...(c.inWorktree === true ? { inWorktree: true } : {}),

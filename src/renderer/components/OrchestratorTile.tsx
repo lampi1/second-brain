@@ -16,8 +16,11 @@ import { chatCost, formatCost, modelWithEffort } from '../lib/format';
 import { sameTally, tallyOf } from '../lib/chat-derived';
 import { engineName } from '../lib/engines';
 import { isBusy, sameList, showsWork } from '../store/state';
-import { ensureOrchestrator, stop, useApp } from '../store/store';
+import { catchUpOrchestrator, ensureOrchestrator, stop, useApp } from '../store/store';
 import { setFocused, ui } from '../store/ui';
+import { isChatUnread } from '@shared/chat-unread';
+import { planAttentionCount } from '../lib/plans';
+import { usePlans } from '../store/plans';
 import { t } from '../i18n';
 import { pairHover, usePair } from '../lib/pairs';
 import { awaitingCard, clearOrchestratorNow, go } from '../actions';
@@ -39,8 +42,7 @@ import { useFlash } from './ChatTile';
 import { StrategyPanel } from './StrategyPanel';
 import { planCards } from '../lib/plan-ask';
 import { OrchestratorAsks } from './QuestionsWindow';
-import { OrchestratorRequestsButton, OrchestratorRequestsPanel } from './OrchestratorRequests';
-import { HarnessMark, IconEraser, IconMore, IconSearch, IconStop, IconX } from './Icons';
+import { HarnessMark, IconEraser, IconMore, IconRefresh, IconSearch, IconStop, IconX } from './Icons';
 import { IconButton, StatePill } from './ui';
 import { Select } from './Select';
 import { requestFocus } from '../store/ui';
@@ -68,6 +70,52 @@ function OrchestratorSetup() {
     <button type="button" className="btn btn-primary btn-m" disabled={!engine || busy || !info?.brainRoot} onClick={() => void create()} data-testid="orchestrator-create">{t('dialogs.orchestrator.createButton')}</button>
     {!info?.brainRoot && <button type="button" className="btn btn-ghost btn-m" onClick={() => go({ page: 'agenti' })}>{t('home.manageAgents')}</button>}
   </div>;
+}
+
+export function CatchUpButton() {
+  const { rows: planRows } = usePlans();
+  const planCount = planAttentionCount(planRows);
+  const unreadCount = useApp(s => Object.values(s.chats).filter(isChatUnread).length);
+  const [heldCount, setHeldCount] = useState(0);
+  const [catching, setCatching] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    void window.sb?.invoke?.('orchestrator:held', undefined)?.then(
+      st => { if (live) setHeldCount(st.items.length); },
+      () => {},
+    );
+    const off = window.sb?.on?.('orchestrator:heldChanged', st => {
+      if (live) setHeldCount(st.items.length);
+    });
+    return () => {
+      live = false;
+      off?.();
+    };
+  }, []);
+
+  const total = heldCount + unreadCount + planCount;
+  return (
+    <button
+      type="button"
+      className="orch-catchup-btn"
+      disabled={catching}
+      title={t('chat.orch.catchUpTip')}
+      onClick={() => {
+        setCatching(true);
+        void catchUpOrchestrator().finally(() => setCatching(false));
+      }}
+      data-testid="orchestrator-catchup"
+    >
+      <IconRefresh size={13} className={catching ? 'spin' : undefined} />
+      <span>{t('chat.orch.catchUp')}</span>
+      {total > 0 && (
+        <span className="orch-catchup-badge" data-testid="orchestrator-catchup-badge">
+          {total}
+        </span>
+      )}
+    </button>
+  );
 }
 
 /** chatId = the Orchestrator shown (the overlay's tab); null = none yet */
@@ -160,8 +208,8 @@ export const OrchestratorTile = memo(function OrchestratorTile({ chatId: id }: {
           <AwayButton />
           <RemoteButton chat={chat} reveal={() => { setRemoteHidden(false); setRemoteOpen(v => !v); }} />
           {/* the plans from the Orchestrator's head too (ADR 0301): they open where the user talks to it */}
+          <CatchUpButton />
           <PlansButton testid="orchestrator-plans" size={14} />
-          <OrchestratorRequestsButton />
           {busy && <IconButton label={t('dialogs.orchestrator.stopLabel')} shortcut={t('dialogs.orchestrator.stopShortcut')} tone="danger" onClick={() => void stop(chat.id)} testid="orchestrator-stop"><IconStop size={14} /></IconButton>}
           <IconButton label={t('chat.clearContext')} disabled={busy} onClick={() => void clearOrchestratorNow(chat.id)} testid="orchestrator-clear"><IconEraser size={14} /></IconButton>
           <IconButton ref={menuBtn} label={t('dialogs.orchestrator.menuLabel')} onClick={() => setMenu(m => !m)} aria-expanded={menu} aria-haspopup="menu" testid="orchestrator-menu"><IconMore /></IconButton>
@@ -190,7 +238,6 @@ export const OrchestratorTile = memo(function OrchestratorTile({ chatId: id }: {
           <span className="th-sub-text">{[!['Orchestrator', 'Orchestrator'].includes(chat.title.trim()) ? chat.title : '', modelWithEffort(chat), chatCost(chat)].filter(Boolean).join(' · ')}</span>
         </div>
       </header>
-      <OrchestratorRequestsPanel />
       {/* the Orchestrator's own sub-agents (its background Agent tools): visible here, it sits outside the strips */}
       <ChildStrips chatId={chat.id} />
       {/* "Mentre eri via" in one line while strips (or another page) take the Grindhouse's place (ADR 0102) */}

@@ -6,11 +6,12 @@
 // page, the live status and the tool build on: the record, its row and view, how the state is derived, which actions it allows
 // now, the steps as they are shown (turn, what each waits for and opens), and the lenient reader of a saved file. Pure: used by
 // main/plans/*, shared/contract/brain.ts and the renderer; pinned by test/unit/plans/shared.test.ts.
+import type { Harness, TaskRouting } from './contract';
 import { openDoubts } from './plan-doubts';
 import type { PresetId } from './model-presets';
 import { ladderText, type LadderQuestion } from './question-ladder';
 import type { WorkRoleId } from './roles';
-import { opens, progressOf, readySteps, timeOf, turnsOf, waitingFor, type StepProof, type StepState } from './plan-steps';
+import { opens, planProgress, readySteps, timeOf, turnsOf, waitingFor, type StepProof, type StepRunModel, type StepState } from './plan-steps';
 import { readPlan, type StrategyPlan } from './strategy';
 
 /** One version of a plan, in the history list. */
@@ -86,6 +87,14 @@ export interface PlanStepView {
   role?: WorkRoleId;
   /** the role card's preset the step asks; never a model (ADR 0346) */
   preset?: PresetId;
+  /** per-step engine, model and effort override chosen on the plan before launch */
+  routing?: TaskRouting;
+  /** actual engine, model and effort used when the step started/finished (immutable vs role card changes) */
+  actual?: StepRunModel;
+  /** resolved tier/catalog default model+effort for todo steps when role card omits explicit model */
+  defaultRouting?: StepRunModel;
+  /** true strictly when underlying step state is 'todo' and not dropped (never true for paused/stopped 'now' steps) */
+  canEditRouting: boolean;
   /** its turn, from 1: steps of one turn may run together */
   turn: number;
   /** it shares its turn with other steps */
@@ -147,6 +156,8 @@ export interface PlanFull {
   record: Plan; info: PlanInfo; steps: PlanStepView[]; history: PlanVersionInfo[];
   /** the questions its chats asked (ADR 0344): the open ones first, then who answered and why; none on an earlier version */
   questions: PlanAsk[];
+  /** engines excluded on this plan's work tree (e.g. cursor outside permessi) */
+  excludedEngines?: Harness[];
 }
 /** A question a chat of the map asked, as it went up (ADR 0344). */
 export interface PlanAsk {
@@ -195,13 +206,14 @@ export function planActions(m: Plan): PlanAction[] {
   return m.owner ? ['stop', 'replan', 'archive'] : ['start', 'archive'];
 }
 
-/** The plan's steps as the page shows them, in order. */
-export function stepViews(plan: StrategyPlan | undefined): PlanStepView[] {
+/** The plan's steps as the page shows them, in order; stopped maps hide live 'now' as 'todo'. */
+export function stepViews(plan: StrategyPlan | undefined, stopped = !!plan?.stopped): PlanStepView[] {
   if (!plan) return [];
   const steps = plan.steps, turns = turnsOf(steps), numberOf = (id: string) => steps.findIndex(x => x.id === id) + 1;
   return steps.map((s, i) => ({
-    n: i + 1, id: s.id, title: s.title, ...(s.detail ? { detail: s.detail } : {}), ...(s.role ? { role: s.role } : {}), ...(s.preset ? { preset: s.preset } : {}),
-    turn: turns[i]!, ...(turns.filter(t => t === turns[i]).length > 1 ? { par: true as const } : {}), state: s.state, ...(s.proof ? { proof: s.proof } : {}),
+    n: i + 1, id: s.id, title: s.title, ...(s.detail ? { detail: s.detail } : {}), ...(s.role ? { role: s.role } : {}), ...(s.preset ? { preset: s.preset } : {}), ...(s.routing ? { routing: s.routing } : {}),
+    ...(s.runModel ? { actual: s.runModel } : {}), canEditRouting: s.state === 'todo' && !s.drop,
+    turn: turns[i]!, ...(turns.filter(t => t === turns[i]).length > 1 ? { par: true as const } : {}), state: stopped && s.state === 'now' ? 'todo' : s.state, ...(s.proof ? { proof: s.proof } : {}),
     after: (s.after ?? []).map(numberOf).filter(n => n > 0), waitsFor: waitingFor(steps, i), opens: opens(steps, i), touches: [...(s.touches ?? [])], ...(s.minutes ? { minutes: s.minutes } : {}),
     chatIds: [...(s.chatIds ?? [])], ...(s.startedAt ? { startedAt: s.startedAt } : {}), ...(s.endedAt ? { endedAt: s.endedAt } : {}), ...(s.added ? { added: true as const } : {}), ...(s.drop ? { drop: true as const } : {}),
   }));
@@ -213,7 +225,7 @@ function doubtsOf(m: Plan): Pick<PlanInfo, 'doubts'> {
 }
 
 export function planInfo(m: Plan): PlanInfo {
-  const all = m.plan?.steps ?? [], steps = all.filter(s => !s.drop && s.state !== 'cancelled'), n = (st: StepState) => steps.filter(s => s.state === st).length;
+  const all = m.plan?.steps ?? [], prog = planProgress(all, { stopped: m.state === 'stopped' });
   const go = m.plan && (m.state === 'running' || m.state === 'planned' || m.state === 'toApprove') ? readySteps(all) : [], time = timeOf(all);
   const p = m.plan?.phase, live = m.state === 'idea' || m.state === 'running';
   return {
@@ -221,7 +233,7 @@ export function planInfo(m: Plan): PlanInfo {
     ...(live && (p === 'asking' || p === 'revising') ? { planning: true as const } : {}),
     ...(m.state === 'toApprove' && m.plan && started(m.plan) ? { replanned: true as const } : {}),
     ...(m.owner ? { ownerChatId: m.owner.chatId } : {}), ...(m.state === 'toApprove' && m.plan ? { planAt: m.plan.at } : {}),
-    steps: steps.length, done: n('done'), now: n('now'), blocked: n('blocked'), partial: n('partial'), check: n('check'), percent: m.plan ? progressOf(all).percent : 0,
+    steps: prog.total, done: prog.done, now: prog.now, blocked: prog.blocked, partial: prog.partial, check: prog.check, percent: m.plan ? prog.percent : 0,
     ...(go.length ? { next: { n: go[0]! + 1, title: all[go[0]!]!.title } } : {}), ready: go.length, ...(time ? { time } : {}),
     ...(m.stopped && m.state === 'stopped' ? { stopped: { ...m.stopped } } : {}),
     createdAt: m.createdAt, updatedAt: m.updatedAt, ...(m.finishedAt !== undefined ? { finishedAt: m.finishedAt } : {}), ...(m.seenAt !== undefined ? { seenAt: m.seenAt } : {}), ...(m.archivedAt !== undefined ? { archivedAt: m.archivedAt } : {}),

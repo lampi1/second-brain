@@ -43,6 +43,7 @@ import { plainOwner, type ResolvedRole } from '../agents/catalog';
 import { folderProblem } from '../agents/worktrees';
 import { FAIL_CLOSED, aboveCeiling, belowParent, narrowest, type AgentPolicy } from '../agents/tool-policy';
 import { runPresetOf } from '../../shared/model-presets';
+import { chatFinishedAt } from '../../shared/chat-unread';
 import type { RunLinks } from '../agents/runs';
 import { newRequest } from '../agents/task-estimate';
 import { splitEstimate } from '../../shared/task-estimate';
@@ -469,10 +470,6 @@ export class ChatManager extends ManagerRemote implements ChatService {
       if (r.s.isOrchestrator) r.userSaid = !appText && typeof text === 'string' ? { text, at: Date.now() } : undefined;
       // what he asks about is told when done (agents/watched-asks.ts, ADR 0371 point 4)
       if (r.s.isOrchestrator && !appText && typeof text === 'string') for (const fn of this.ownerAskListeners) this.hook('onOwnerAsked', () => fn(text));
-      if (r.s.isOrchestrator && !appText && this.opts.onOrchestratorUserMessage) {
-        const msg = typeof text === 'string' ? text : '';
-        this.hook('onOrchestratorUserMessage', () => this.opts.onOrchestratorUserMessage!({ chatId: r.s.id, text: msg, hasImages: checkImages(images).length > 0, at: Date.now() }));
-      }
       this.userWrote(chatId, text);
     }
     // «basta domande» typed in the chat counts like the answer (ADR 0209): plan_propose stops asking for more; never
@@ -770,6 +767,16 @@ export class ChatManager extends ManagerRemote implements ChatService {
   setRouting(chatId: string, routing: WorkRouting | null): ChatSummary {
     const r = this.need(chatId);
     if (routing && (routing.picks && Object.keys(routing.picks).length || routing.exclude?.length)) r.s.routing = structuredClone(routing); else delete r.s.routing;
+    this.persist(true);
+    this.updated(r);
+    return { ...r.s };
+  }
+
+  markSeen(chatId: string): ChatSummary {
+    const r = this.need(chatId);
+    const at = Math.max(Date.now(), chatFinishedAt(r.s));
+    if (r.s.seenAt !== undefined && r.s.seenAt >= at) return { ...r.s };
+    r.s.seenAt = at;
     this.persist(true);
     this.updated(r);
     return { ...r.s };

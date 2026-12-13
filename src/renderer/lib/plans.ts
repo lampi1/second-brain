@@ -4,6 +4,9 @@
 // test/unit/plans/list.test.ts; used by components/plans/*, store/plans.ts, actions.ts, lib/where.ts and StrategyPanel.tsx.
 import { t } from '../i18n';
 import { ago } from './format';
+import type { AgentModelChoice, AgentProfile } from '@shared/agents';
+import type { Effort, Harness } from '@shared/contract';
+import { cardPresets } from '@shared/model-presets';
 import { waitsForUser, waitsOnUser, type PlanAction, type PlanInfo, type PlanSay, type PlanState, type PlanStepView, type PlanWaitFor } from '@shared/plan';
 
 /** The groups of the list, in the order the user decided: what waits for them first, the finished last (closed by default). */
@@ -52,27 +55,31 @@ export function mapOfChat(infos: readonly PlanInfo[], chatId: string): PlanInfo 
   return mine.find(i => i.stopped?.by !== 'replaced' && i.state !== 'archived') ?? mine[mine.length - 1] ?? null;
 }
 
-/** The buttons of a plan in the order they are drawn; `seen` is never one (opening a finished plan says it). */
-export type PlanButton = Exclude<PlanAction, 'seen'>;
-export const PLAN_BUTTONS: readonly PlanButton[] = ['approve', 'keep', 'start', 'resume', 'replan', 'stop', 'reopen', 'archive', 'delete', 'restore'];
+/** The buttons of a plan in the order they are drawn; `seen` and `replan` are never drawn (replanning happens via Orchestrator). */
+export type PlanButton = Exclude<PlanAction, 'seen' | 'replan'>;
+export const PLAN_BUTTONS: readonly PlanButton[] = ['approve', 'keep', 'start', 'resume', 'stop', 'reopen', 'archive', 'delete', 'restore'];
 export const buttonsOf = (i: Pick<PlanInfo, 'can'>): PlanButton[] => PLAN_BUTTONS.filter(a => i.can.includes(a));
 /** The buttons of a row: «Apri» is the row itself. */
-export const ROW_BUTTONS: readonly PlanButton[] = ['resume', 'replan', 'archive', 'delete', 'restore'];
+export const ROW_BUTTONS: readonly PlanButton[] = ['resume', 'archive', 'delete', 'restore'];
+
+/** Plans needing the user's attention right now (to approve, waiting on user, open doubts, or unseen finished). */
+export function planAttentionCount(rows: readonly PlanInfo[] | null | undefined): number {
+  if (!rows) return 0;
+  return rows.filter(p => !p.deleted && (p.state === 'toApprove' || waitsForUser(p) || (p.doubts?.open ?? 0) > 0 || (p.state === 'finished' && p.seenAt === undefined))).length;
+}
 
 /** The versions «Versione» lists under «Adesso», the newest first: never the last one, which is «Adesso» itself. */
 export const earlier = <T extends { version: number }>(history: readonly T[]): T[] => [...history].sort((a, b) => b.version - a.version).slice(1);
 
 export type PlanCall =
   | { channel: 'plans:approve' | 'plans:keep'; args: { id: string; at: number } }
-  | { channel: 'plans:replan'; args: { id: string; text: string } }
   | { channel: 'plans:start' | 'plans:stop' | 'plans:resume' | 'plans:archive' | 'plans:reopen' | 'plans:seen' | 'plans:delete' | 'plans:restore'; args: { id: string } };
-/** The IPC call of an action; null = the plan does not allow it, or it misses what it needs (the plan's revision on screen,
- *  the words of a replan), or an open doubt holds it. */
-export function callOf(i: Pick<PlanInfo, 'id' | 'can' | 'planAt' | 'doubts'>, action: PlanAction, text = ''): PlanCall | null {
-  if (!i.can.includes(action) || heldBy(i) && HELD_ACTIONS.includes(action)) return null;
+/** The IPC call of an action; null = the plan does not allow it, it has no UI button (`replan`), or it misses what
+ *  it needs (the plan's revision on screen), or an open doubt holds it. */
+export function callOf(i: Pick<PlanInfo, 'id' | 'can' | 'planAt' | 'doubts'>, action: PlanAction): PlanCall | null {
+  if (action === 'replan' || !i.can.includes(action) || heldBy(i) && HELD_ACTIONS.includes(action)) return null;
   const id = i.id;
   if (action === 'approve' || action === 'keep') return i.planAt === undefined ? null : { channel: `plans:${action}`, args: { id, at: i.planAt } };
-  if (action === 'replan') return text.trim() ? { channel: 'plans:replan', args: { id, text: text.trim() } } : null;
   return { channel: `plans:${action}`, args: { id } };
 }
 
@@ -129,6 +136,79 @@ export function stateWords(s: Pick<PlanStepView, 'state' | 'startedAt' | 'endedA
   if (s.state === 'now') { const a = s.startedAt ? ago(s.startedAt, now) : ''; return a && a !== t('appText.format.now') ? t('plans.step.nowSince', { at: a }) : t('plans.step.now'); }
   if (s.state === 'done' && s.startedAt && s.endedAt && s.endedAt > s.startedAt) return t('plans.step.doneIn', { time: minutesText(Math.max(1, Math.round((s.endedAt - s.startedAt) / 60_000))) });
   return t(`plans.step.${s.state}`);
+}
+
+export interface StepModelResolved {
+  engine: Harness;
+  model: string | null;
+  effort: Effort | null;
+  overridden: boolean;
+}
+
+/** Resolves a step's engine, model and effort:
+ *  - Started/ended/dropped steps (`!canEditRouting` or non-todo) strictly show their recorded run model (`actual`), never mutable role cards.
+ *  - Editable `todo` steps check `routing` -> `defaultRouting` / role card preset -> catalog model fallback (no bare "predefinito" when a model is known). */
+export function resolveStepRouting(
+  step: Pick<PlanStepView, 'role' | 'preset' | 'routing' | 'actual' | 'defaultRouting'> & Partial<Pick<PlanStepView, 'state' | 'canEditRouting'>>,
+  profiles: readonly AgentProfile[],
+  models?: readonly AgentModelChoice[],
+): StepModelResolved | null {
+  const isTodo = step.canEditRouting !== undefined ? step.canEditRouting : (step.state === undefined || step.state === 'todo');
+  if (!isTodo) {
+    if (step.actual) {
+      return {
+        engine: step.actual.engine,
+        model: step.actual.model,
+        effort: step.actual.effort ?? null,
+        overridden: !!step.routing,
+      };
+    }
+    if (step.routing) {
+      return {
+        engine: step.routing.engine ?? 'claude',
+        model: step.routing.model ?? null,
+        effort: step.routing.effort ?? null,
+        overridden: true,
+      };
+    }
+    return null;
+  }
+  const roleId = step.role ?? 'strategist';
+  const profile = profiles.find(p => p.id === roleId) ?? null;
+  const presetKey = step.preset ?? 'base';
+  const levelFirst = profile?.levels?.[presetKey]?.[0];
+  const presetPick = profile
+    ? (levelFirst ?? cardPresets({ model: profile.model, ...(profile.effort ? { effort: profile.effort } : {}), ...(profile.presets ? { presets: profile.presets } : {}) })[presetKey])
+    : null;
+  let baseEngine = levelFirst?.engine ?? profile?.engine;
+  let baseModel = presetPick?.model ?? profile?.model ?? null;
+  let baseEffort = presetPick?.effort ?? profile?.effort ?? null;
+  if (baseModel === null && step.defaultRouting) {
+    baseEngine = step.defaultRouting.engine;
+    baseModel = step.defaultRouting.model;
+    baseEffort = baseEffort ?? step.defaultRouting.effort ?? null;
+  } else if (!baseEngine && step.defaultRouting) {
+    baseEngine = step.defaultRouting.engine;
+    baseModel = step.defaultRouting.model;
+    baseEffort = step.defaultRouting.effort ?? null;
+  }
+  const pickEngine = step.routing?.engine ?? baseEngine ?? 'claude';
+  const engineChoice = models?.find(m => m.engine === pickEngine);
+  if (!step.routing && baseModel === null && engineChoice?.models.length) {
+    const firstModel = engineChoice.models[0]!;
+    baseModel = firstModel.id;
+    baseEffort = baseEffort ?? firstModel.defaultEffort ?? null;
+  }
+  if (step.routing) {
+    const model = step.routing.model !== undefined ? step.routing.model : baseModel;
+    const modelMeta = model ? engineChoice?.models.find(m => m.id === model) : undefined;
+    const effort = step.routing.effort !== undefined
+      ? step.routing.effort
+      : (step.routing.model !== undefined ? (modelMeta?.defaultEffort ?? null) : baseEffort);
+    return { engine: pickEngine, model, effort, overridden: true };
+  }
+  if (!baseEngine) return null;
+  return { engine: baseEngine, model: baseModel, effort: baseEffort, overridden: false };
 }
 
 /** The heading of a turn: «Turno 2 · 5 insieme · 3 al lavoro, 2 fatti» for steps that run together, counted live. */

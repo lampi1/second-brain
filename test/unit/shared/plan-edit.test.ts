@@ -110,6 +110,17 @@ describe('what a save refuses', () => {
     expect(r).not.toHaveProperty('minutes');
     expect(r).toMatchObject({ role: 'scout', preset: 'max', touches: ['x'] });
   });
+  it('sets and clears per-step routing on todo steps, and refuses it on started steps', () => {
+    const p = base();
+    const setRes = apply([{ op: 'set', step: 3, routing: { engine: 'codex', model: 'gpt-5.4', effort: 'high' } }], p);
+    expect(setRes.steps[2]!.routing).toEqual({ engine: 'codex', model: 'gpt-5.4', effort: 'high' });
+    const cleared = apply([{ op: 'set', step: 3, routing: null }], setRes);
+    expect(cleared.steps[2]).not.toHaveProperty('routing');
+    const added = apply([{ op: 'add', title: 'Check', routing: { engine: 'claude', effort: 'max' } }], p);
+    expect(added.steps.at(-1)!.routing).toEqual({ engine: 'claude', effort: 'max' });
+    expect(() => apply([{ op: 'set', step: 2, routing: { engine: 'codex' } }], p)).toThrow(/già partito/);
+    expect(() => apply([{ op: 'set', step: 3, routing: { effort: 'high' } as never }], p)).toThrow(/serve engine o model/);
+  });
 });
 
 describe('taking in the steps of another plan', () => {

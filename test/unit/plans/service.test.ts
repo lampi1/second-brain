@@ -161,13 +161,17 @@ describe('the lifecycle', () => {
     expect(w.list()[0]).toMatchObject({ planning: true });
   });
 
-  it('finished and seen goes to the archive and can be reopened; a later event does not bring it back', async () => {
+  it('seen marks a finished plan seen without archiving; explicit archive moves it and a later event does not bring it back', async () => {
     const w = maps(), m = saw(w, chat('a', { plan: plan('running') }));
-    expect((await w.act(m.id, 'seen')).state).toBe('running'); // only a finished one moves
+    expect((await w.act(m.id, 'seen')).state).toBe('running'); // only a finished one changes
     w.observe('chat:updated', change('a', { plan: plan('done', 200, steps('done', 'done')) }));
     expect(w.get(m.id)).toMatchObject({ state: 'finished', finishedAt: now });
-    const done = await w.act(m.id, 'seen');
-    expect(done).toMatchObject({ state: 'archived', seenAt: now, archivedAt: now });
+    const seen = await w.act(m.id, 'seen');
+    expect(seen).toMatchObject({ state: 'finished', seenAt: now });
+    expect(seen.archivedAt).toBeUndefined();
+    expect(w.list()).toHaveLength(1);
+    const archived = await w.act(m.id, 'archive');
+    expect(archived).toMatchObject({ state: 'archived', seenAt: now, archivedAt: now });
     expect(w.list()).toEqual([]);
     expect(w.list({ query: 'passo 2' })).toHaveLength(1); // the search looks in the archive
     w.observe('chat:updated', change('a', { closedAt: 5000, closedBy: 'auto' }));
@@ -509,5 +513,38 @@ describe('widening and failing hand-overs (ADR 0372)', () => {
     await w.act(m.id, 'resume');
     expect(w.get(m.id)!.owner!.chatId).toBe('fresh');
     expect(w.get(m.id)!.plan!.steps.map(x => x.state)).toEqual(['done', 'now']);
+  });
+});
+
+describe('actual run model, stopped canEditRouting, and tree-excluded engine validation', () => {
+  it('populates actual run model for started/done steps from chat history, disables canEditRouting when stopped, and blocks excluded engines', async () => {
+    const w = maps({ roleDefault: (r) => r === 'sentinel' ? { engine: 'claude', model: 'claude-haiku-4-5', effort: 'low' } : { engine: 'claude', model: 'claude-sonnet-4-6', effort: 'high' } });
+    const k1 = put(chat('k1', { parentId: 'a', harness: 'codex', model: 'gpt-5.4', effort: 'xhigh', state: 'idle' }));
+    const rawPlan = {
+      ...plan('running', 100, [
+        { id: 's1', title: 'Done', role: 'scout', state: 'done', chatIds: [k1.id], proof: { at: 90, by: 'report', text: 'ok', chatId: k1.id } },
+        { id: 's2', title: 'Paused now', role: 'artisan', state: 'now', startedAt: 95 },
+        { id: 's3', title: 'Pending', role: 'sentinel', state: 'todo' },
+      ]),
+      stopped: true as const,
+    };
+    const m = saw(w, chat('a', { state: 'idle', routing: { exclude: ['cursor'] }, plan: rawPlan } as Partial<ChatSummary>));
+    const v = w.view(m.id)!;
+    expect(v.excludedEngines).toEqual(['cursor']);
+    expect(v.steps[0]!.actual).toEqual({ engine: 'codex', model: 'gpt-5.4', effort: 'xhigh' });
+    expect(v.steps[0]!.canEditRouting).toBe(false);
+    // Paused 'now' step projects state='todo' for display when stopped, but keeps canEditRouting=false.
+    expect(v.steps[1]!.state).toBe('todo');
+    expect(v.steps[1]!.canEditRouting).toBe(false);
+    // Todo step exposes defaultRouting and allows non-excluded routing changes, while blocking excluded engines (cursor).
+    expect(v.steps[2]!.canEditRouting).toBe(true);
+    expect(v.steps[2]!.defaultRouting).toEqual({ engine: 'claude', model: 'claude-haiku-4-5', effort: 'low' });
+    await expect(w.change(m.id, { steps: [{ op: 'set', step: 's3', routing: { engine: 'cursor', model: 'composer-1' } }] }))
+      .rejects.toThrow(/escluso/i);
+    await expect(w.change(m.id, { steps: [{ op: 'set', step: 's3', routing: { engine: ' cursor ', model: 'composer-1' } }] }))
+      .rejects.toThrow(/escluso/i);
+    await expect(w.change(m.id, { steps: [{ op: 'set', step: 's3', routing: { engine: ' Cursor ' } }] }))
+      .rejects.toThrow(/escluso/i);
+    expect(w.view(m.id)!.steps[2]!.routing).toBeUndefined();
   });
 });

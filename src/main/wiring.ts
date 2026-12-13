@@ -159,7 +159,7 @@ import { DailyQuipsService } from './quips/daily';
 const every = (label: string, callback: () => void, ms: number): NodeJS.Timeout => timersFor(`wiring/${label}`).setInterval(callback, ms);
 const { clearInterval } = timersFor('wiring');
 
-import { attachAppTools, attachRequestTracker, createLater, commandRunner, attachCommandAsks, attachOrchestratorWake, attachRunResults, attachPlans, attachArtifacts, createAppSource, createAgentCatalog } from './wiring-shared';
+import { attachAppTools, createLater, commandRunner, attachCommandAsks, attachOrchestratorWake, attachRunResults, attachPlans, attachArtifacts, createAppSource, createAgentCatalog, createCatchUp } from './wiring-shared';
 import type { CommandRunner } from './run/runner';
 import type { Ctx, Wired } from './wiring-types';
 import { buildActivities, buildLearn, buildNews } from './wiring-builders';
@@ -362,7 +362,6 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
   const awayOn = () => brain.settings().awayMode === true;
   // the runs of Esegui, built after the manager (#371, #372): a Yes and a user step are read against them
   const runsRef: { current: CommandRunner | null } = { current: null };
-  const requestsRef: { current: ReturnType<typeof attachRequestTracker> | null } = { current: null };
   // list prices for the runs whose engine reported tokens and no cost (ADR 0284): the standings and the estimates
   const priceOf = tokenPriceOf(() => brain.modelRegistry());
   // the Orchestrator's topics are retired (ADR 0383): <userData>/orchestrator-topics.json is neither read nor deleted
@@ -479,7 +478,6 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
     // Cursor's fast from the chat's role card (was Settings orchestratorChats.cursorFast; the reasoning is the card's effort)
     acpModelConfig: roleId => ({ reasoning: '', fast: agents.launchFlags(roleId).fast }),
     onTurnEnd: info => {
-      requestsRef.current?.onTurnEnd({ chatId: info.chatId, isError: info.isError, interrupted: info.interrupted, errorText: info.errorText });
       replyRules.turnEnded(info.chatId, info.reply, info.isError);
       credits.observe(info.harness, info.model, info.errorText, info.isError, info.startedAt ?? Date.now() - info.durationMs); // a limit error or a clean turn (ADR 0354)
       // a limit makes its plan spent: a chat waiting on it may now move to the next model of its level (ADR 0348)
@@ -518,7 +516,6 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
         } });
       }
     },
-    onOrchestratorUserMessage: m => requestsRef.current?.onUserMessage({ orchestratorChatId: m.chatId, text: m.text, hasImages: m.hasImages, at: m.at }),
     onWaiting: (chatId, p) => { brain.publish([{ kind: 'question', title: titleOf(chatId), detail: p.title, chatId }]); remotePushRef.current?.waiting(chatId, p); },
     onDone: chatId => { const e = doneEvent(manager.list().find(c => c.id === chatId)); if (e) brain.publish([e]); },
     onCrash: (chatId, error) => { const e = doneEvent(manager.list().find(c => c.id === chatId), error); if (e) brain.publish([e]); },
@@ -573,7 +570,6 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
   // brain domains (ADR 0059): a new chat reads the brain, so the remote's changes land first (bounded, throttled)
   syncBeforeCreate(manager, () => brain.syncBeforeRead());
   const chats: ChatService = manager;
-  const requests = requestsRef.current = attachRequestTracker(ctx, chats, brain);
   // idle engines released after engineIdleMin, orphans of ended engines swept every 15 min (ADR 0026; zero tokens)
   const sweeper = new EngineSweeper({ userData: ctx.userData, owners: () => manager.engines(), releaseIdle: ms => manager.releaseIdle(ms), idleMin: () => brain.settings().engineIdleMin ?? 30, spareLeased: () => jobGuard.loosenLeased() });
   setLeaseReader(() => readLeasedPids(brain.info().brainRoot));
@@ -626,7 +622,7 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
   // brain_script_add on every chat's own endpoint: a work chat saves the script it ran with success itself
   addChatTools([chatScriptAddTool(brainScripts, id => chats.list().find(c => c.id === id)?.title ?? null, roleSkillOf)]);
   // the plans (ADR 0271): drawn and kept current by the agents (their own endpoint), live state from the chats
-  const plans = attachPlans(ctx, chats, brain);
+  const plans = attachPlans(ctx, chats, brain, undefined, agents);
   // brain_query_add the same way: a query that ran and someone reruns goes to its skill's assets/queries/ (ADR 0124, 0263)
   addChatTools([chatQueryAddTool(brainQueries, id => chats.list().find(c => c.id === id)?.title ?? null, roleSkillOf)]);
   const asks = attachCommandAsks(ctx, runner, brain, undefined, chats);
@@ -865,7 +861,7 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
       if (!p) throw new Error(`ruolo sconosciuto: ${c.agentId ?? ''}`);
       agentPacks.learning.save(changedDraft(p, c.key, c.value), p.id, roleReason(c.reason));
     } });
-  const appDeps: Parameters<typeof attachAppTools>[1] = { workflows, away: { on: awayOn, log: e => awayLog.add(e) }, recordings, news: { state: () => news.state(), editEdition: e => news.editEdition(e), editSources: e => news.editSources(e), testSource: u => news.testSource(u), refresh: id => news.refresh(id), mark: m => news.mark(m) }, runFeedback, priceOf, contextSince: id => manager.contextSince(id), resolveRole: (req, o) => resolveStart(req, o), creditOf: (engine, model) => credits.verdict(engine, model), creditFresh: () => credits.freshAll(), agentLearning: agentPacks.learning, chats, browser, brain, agents: () => agents.list(), window: ctx.window, version: app.getVersion(), runs: chatId => runner.list(chatId), commandAsks: () => asks.pending(), emitUi: cmd => ctx.emitter.emit('ui:command', cmd), tasks: () => tasks.get(), activities: { state: () => activities.state(), save: a => activities.save(a), enable: a => activities.enable(a), remove: a => activities.remove(a), run: a => activities.run(a), history: a => activities.history(a.id), pause: a => activities.pause(a) }, agentStats, skillTools, brainScripts: { scripts: brainScripts, changelog: brainChangelog }, plans, requests: { list: () => requests.list(), touchChat: id => requests.onOrchestratorTouchedChat(id) },
+  const appDeps: Parameters<typeof attachAppTools>[1] = { workflows, away: { on: awayOn, log: e => awayLog.add(e) }, recordings, news: { state: () => news.state(), editEdition: e => news.editEdition(e), editSources: e => news.editSources(e), testSource: u => news.testSource(u), refresh: id => news.refresh(id), mark: m => news.mark(m) }, runFeedback, priceOf, contextSince: id => manager.contextSince(id), resolveRole: (req, o) => resolveStart(req, o), creditOf: (engine, model) => credits.verdict(engine, model), creditFresh: () => credits.freshAll(), agentLearning: agentPacks.learning, chats, browser, brain, agents: () => agents.list(), window: ctx.window, version: app.getVersion(), runs: chatId => runner.list(chatId), commandAsks: () => asks.pending(), emitUi: cmd => ctx.emitter.emit('ui:command', cmd), tasks: () => tasks.get(), activities: { state: () => activities.state(), save: a => activities.save(a), enable: a => activities.enable(a), remove: a => activities.remove(a), run: a => activities.run(a), history: a => activities.history(a.id), pause: a => activities.pause(a) }, agentStats, skillTools, brainScripts: { scripts: brainScripts, changelog: brainChangelog }, plans,
     // app_config (ADR 0149): each area through the module the app's own page uses
     config: {
       held: pendingConfig,
@@ -1037,11 +1033,10 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
     creditRetry: pool => credits.retry(pool),
     workflows, brainModel, research, memoryReview, learningReview, queries: brainQueries,
     morning, dailyOpening,
-    requests,
     mcpServers,
     phonePort: createPhonePort(manager, ctx.emitter, awayCommands),
     worktreePool,
-    chats, browser, recordings, learn, news, activities, plans, brain, mcp, addChatTools, runner, asks, pendingConfig, briefYes: (id: string, ask: string) => artifacts.briefYes(id, ask), wake, heldNews, tasks, skills, skillLibrary, skillLessons, source, later, engines, modelLists, agents, runFeedback, agentLifecycle: lifecycleApi, agentPacks, oneShot, agentRuns: manager.runs, autoClose: autoCloseService, hybrid, quips, userCorrections,
+    chats, browser, recordings, learn, news, activities, plans, brain, mcp, addChatTools, runner, asks, pendingConfig, briefYes: (id: string, ask: string) => artifacts.briefYes(id, ask), wake, heldNews, catchUpOrchestrator: createCatchUp(chats, wake, () => mail.tick()), tasks, skills, skillLibrary, skillLessons, source, later, engines, modelLists, agents, runFeedback, agentLifecycle: lifecycleApi, agentPacks, oneShot, agentRuns: manager.runs, autoClose: autoCloseService, hybrid, quips, userCorrections,
     updateChats: {
       problem: () => manager.updateReadiness() ?? (runner.list().some(r => r.state === 'running') ? 'Un comando è ancora in esecuzione.' : asks.pending().length ? 'Ci sono comandi da verificare prima di aggiornare.' : null),
       checkpoint: () => manager.checkpointForUpdate(),

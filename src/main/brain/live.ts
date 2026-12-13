@@ -33,9 +33,6 @@ export const KINDS: Record<string, { label: string; priority: Priority }> = {
   'chat-done': { label: 'Chat finita', priority: 'quiet' },     // pull-only (the user, 2026-10-13: 627 toasts a day)
   'chat-failed': { label: 'Chat finita con errore', priority: 'urgent' }, // an app chat's turn ended with an error
   'chat-closed': { label: 'Chat chiusa', priority: 'quiet' },  // the Orchestrator closed a chat (app_close_chat)
-  'request-finished': { label: 'Richiesta finita', priority: 'urgent' },     // ADR 0384: per user request on real transition
-  'request-needs-you': { label: 'Richiesta ti aspetta', priority: 'urgent' },
-  'request-blocked': { label: 'Richiesta bloccata', priority: 'urgent' },
   error: { label: 'Errore registrato', priority: 'normal' },
   idea: { label: 'Idea aggiunta', priority: 'normal' },
   reflection: { label: "Riflessione dell'IA", priority: 'normal' },

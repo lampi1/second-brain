@@ -219,4 +219,81 @@ describe('agent_delegate routing validation and forwarding', () => {
     }, { params: { chatId: 'strat' } } as never)).rejects.toThrow(/excluded for this work tree/i);
     expect(created).toHaveLength(0);
   });
+
+  it('uses per-step routing fallback in agent_delegate and overrides/inherits in agent_assign_task', async () => {
+    const dir = tmpDir();
+    const cat = new AgentCatalogService({ userData: dir, models: () => MODELS, tierModel: e => e === 'codex' ? 'gpt-5.4' : 'claude-sonnet-4-6' });
+    const created: NewChat[] = [];
+    const assignedCalls: unknown[] = [];
+    const elsewhereCalls: unknown[] = [];
+    const plan = {
+      phase: 'running' as const, at: 1, clarified: [],
+      steps: [
+        { id: 's1', title: 'Step codex', role: 'artisan' as const, state: 'todo' as const, routing: { engine: 'codex', model: 'gpt-5.4', effort: 'high' as const } },
+        { id: 's2', title: 'Step claude', role: 'artisan' as const, state: 'todo' as const, routing: { engine: 'claude', model: 'claude-sonnet-4-6', effort: 'low' as const } },
+      ],
+    };
+    const parent = {
+      id: 'strat', title: 'Plan', harness: 'claude', cwd: dir, state: 'running', isOrchestrator: false,
+      agent: { id: 'strategist', source: 'catalog', version: 1, revision: 1 },
+      run: { runId: 'r-strat', chatId: 'strat' },
+      plan,
+    } as unknown as ChatSummary;
+    const claudeChild = {
+      id: 'child-art', title: 'Artisan', harness: 'claude', model: 'claude-sonnet-4-6', effort: 'high', cwd: dir, parentId: 'strat', state: 'idle', isOrchestrator: false,
+      agent: { id: 'artisan', source: 'catalog', version: 1, revision: 1 },
+      delegation: { role: 'artisan', goal: 'old', doneWhen: ['ok'], at: 1 },
+      run: { runId: 'r-art', chatId: 'child-art', taskVersion: 1 },
+    } as unknown as ChatSummary;
+    const tools = delegationTools({
+      chats: {
+        list: () => [parent, claudeChild],
+        create: async req => { created.push(req); return { id: 'kid-step', title: req.title ?? '', harness: req.harness, model: req.model ?? null, cwd: req.cwd, state: 'idle' } as unknown as ChatSummary; },
+        assignTask: async (_id, _prompt, opts) => { assignedCalls.push(opts); },
+        assignElsewhere: async (_id, _prompt, opts, dest) => { elsewhereCalls.push({ opts, dest }); return { id: 'linked-codex', cwd: dir, harness: dest.on?.harness ?? 'codex' } as unknown as ChatSummary; },
+        planOf: () => plan,
+        planDelegated: () => {},
+        userEvents: () => ({ latestSeq: 0, acknowledgedSeq: 0, events: [] }),
+        agentPolicy: () => null,
+        reportDelegation: () => ({ parentId: 'strat', delivered: true }),
+        limitNotice: () => {},
+        send: async () => {},
+        ladderAsk: () => ({ asked: 'q1' }),
+        ladderReply: async () => ({ answered: 'q1', askUser: false }),
+      },
+      roles: () => cat.list(),
+      settings: () => DELEGATION_DEFAULTS,
+      engineRefusal: () => null,
+      label: 'Delegated',
+      runs: () => [],
+      presetChoice: (roleId, ask, delegator, opts) => cat.presetChoice(roleId, ask, delegator, opts),
+    });
+    const del = tools.find(t => t.name === 'agent_delegate')!;
+    const assign = tools.find(t => t.name === 'agent_assign_task')!;
+
+    // agent_delegate picks step 1's routing when t.routing is omitted, and rejects conflicting caller t.routing
+    await del.run({
+      tasks: [
+        { role: 'artisan', title: 'Step 1 · inherited', step: 1, contract },
+        { role: 'artisan', title: 'Step 2 · matching', step: 2, routing: { engine: 'claude', model: 'claude-sonnet-4-6', effort: 'low' }, contract },
+      ],
+    }, { params: { chatId: 'strat' } } as never);
+    expect(created[0]).toMatchObject({ harness: 'codex', taskRouting: { engine: 'codex', model: 'gpt-5.4', effort: 'high' } });
+    expect(created[1]).toMatchObject({ harness: 'claude', taskRouting: { engine: 'claude', model: 'claude-sonnet-4-6', effort: 'low' } });
+
+    await expect(del.run({
+      tasks: [{ role: 'artisan', title: 'Step 2 · conflict', step: 2, routing: { engine: 'codex', model: 'gpt-5.4' }, contract }],
+    }, { params: { chatId: 'strat' } } as never)).rejects.toThrow(/conflicts with the user-selected override/);
+
+    // agent_assign_task: rejects conflicting a.routing, and applies user's step 2 override when a.routing is omitted
+    await expect(assign.run({ chatId: 'child-art', roleId: 'artisan', mode: 'continue', step: 2, routing: { engine: 'codex', model: 'gpt-5.4' }, contract }, { params: { chatId: 'strat' } } as never))
+      .rejects.toThrow(/conflicts with the user-selected override/);
+
+    await assign.run({ chatId: 'child-art', roleId: 'artisan', mode: 'continue', step: 2, contract }, { params: { chatId: 'strat' } } as never);
+    expect(assignedCalls.at(-1)).toMatchObject({ preset: { switchTo: { model: 'claude-sonnet-4-6', effort: 'low' } } });
+
+    // agent_assign_task: cross-engine step moves to linked chat via assignElsewhere (`on`)
+    await assign.run({ chatId: 'child-art', roleId: 'artisan', mode: 'continue', step: 1, contract }, { params: { chatId: 'strat' } } as never);
+    expect(elsewhereCalls.at(-1)).toMatchObject({ dest: { on: { harness: 'codex', model: 'gpt-5.4', effort: 'high' } } });
+  });
 });

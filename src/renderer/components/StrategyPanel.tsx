@@ -3,7 +3,8 @@
 // and «apri mappa». The plan itself is seen, approved and followed only on its map (plans/PlanView.tsx). Used by
 // ChatTile.tsx and OrchestratorTile.tsx; the plan is ChatSummary.plan (shared/strategy.ts).
 import type { ChatSummary, PendingRequest } from '@shared/contract';
-import { ENOUGH_QUESTIONS, planCount, type StrategyPlan } from '@shared/strategy';
+import { planProgress } from '@shared/plan-steps';
+import { ENOUGH_QUESTIONS, type StrategyPlan } from '@shared/strategy';
 import { t } from '../i18n';
 import { answer } from '../store/store';
 import { openPlanOf, reqKey } from '../actions';
@@ -37,16 +38,16 @@ export function StrategyPanel({ chat, question, compact }: { chat: ChatSummary; 
     </div>;
   }
 
-  const { done, total, percent } = planCount(plan);
+  const { done, total, percent, steps } = planProgress(plan.steps, { stopped: !!plan.stopped });
   const note = plan.phase === 'proposed' ? 'tree.plan.ready'
     : plan.steps.some(s => s.state === 'blocked') ? 'tree.plan.blocked'
         : plan.steps.some(s => s.state === 'partial') ? 'tree.plan.partial' : null;
   return <div tabIndex={-1} className={`sp-card sp-progress${compact ? ' is-compact' : ''}`} data-testid={`plan-${id}`} data-phase={plan.phase}>
     <div className="sp-summary">
       <span className="sp-kicker">{t('tree.plan.title')}</span>
-      {/* one round dot per step: done filled, the one under way half, a blocked one amber, the next ones empty (ADR 0311) */}
+      {/* one round dot per counted step: done green, under way accent, partial/check amber, blocked red (ADR 0311) */}
       <span className="sp-dots" aria-hidden="true">
-        {plan.steps.map((s, i) => <i key={i} className={`is-${s.state}`} />)}
+        {steps.map((s, i) => <i key={i} className={`is-${s.state}`} />)}
       </span>
       <span className="sp-count" data-testid={`plan-percent-${id}`}>{percent}% · {done}/{total}</span>
       {note && <span className={plan.phase === 'proposed' ? 'sp-wait' : 'sp-blocked'}>{t(note)}</span>}

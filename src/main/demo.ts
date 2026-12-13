@@ -33,6 +33,7 @@ import { splitMode } from '../shared/newchat';
 import type { AgentMetrics, AgentRunOutcome } from '../shared/agents';
 import { demoAgentMetrics } from './demo-agent-runs';
 import { localize, tr } from './demo-text';
+import { chatFinishedAt } from '../shared/chat-unread';
 
 /** The fixed "now" of SB_DEMO_FREEZE=1 (2026-10-11 10:30 Rome). The UI receives it through ui:command 'clock'. */
 export const FROZEN_EPOCH = Date.UTC(2026, 9, 11, 8, 30, 0);
@@ -199,7 +200,7 @@ export function seed(E: number): Seed {
       agentChildren: children(child({ key: 'acp:tool:s1', nativeId: null, toolCallId: 's1', task: 'Riproduci il bug con il cliente di prova', agentType: 'sentinel', state: 'running', startedAt: E - 50_000 })) }),
     chat({ id: 'feedback', title: 'App · Feedback', workMs: 2 * MIN, model: 'claude-sonnet-4-5', effort: 'medium', state: 'waiting', pending: 1, costUsd: 0.35, updatedAt: E - 2 * MIN,
       lastText: 'Lancio la suite e2e completa.' }),
-    chat({ id: 'mappa', title: 'App · Mappa 3D', workMs: 27 * MIN, costUsd: 3.1, contextTokens: 172_000, contextMaxTokens: 200_000, updatedAt: E - 25 * MIN, lastText: 'v2 in main (48e6086). 14 test verdi, screenshot nel report.' }),
+    chat({ id: 'mappa', title: 'App · Mappa 3D', workMs: 27 * MIN, costUsd: 3.1, contextTokens: 172_000, contextMaxTokens: 200_000, updatedAt: E - 25 * MIN, lastResult: { at: E - 25 * MIN, isError: false }, lastText: 'v2 in main (48e6086). 14 test verdi, screenshot nel report.' }),
     // finished long ago: closed by the auto-close, as in the real app (found with Ctrl+K, reopened with their history)
     chat({ id: 'review', title: 'Review confronto', model: 'claude-sonnet-4-5', costUsd: 2.4, updatedAt: E - 120 * MIN, ...closedBy(E - 118 * MIN), lastText: 'Confronto pronto: 3 differenze, nessuna bloccante.' }),
     chat({ id: 'report', title: 'Report settimanale', model: 'claude-sonnet-4-5', costUsd: 1.2, updatedAt: E - 26 * 60 * MIN, ...closedBy(E - 26 * 60 * MIN + 2 * MIN), lastText: 'Report pronto: 9 PR, 3 bug chiusi.' }),
@@ -488,9 +489,6 @@ export class DemoChats implements ChatService {
   browser: DemoBrowserHooks | null = null;
   /** feed hook (DemoBrain): a chat started waiting / finished */
   onEvent: ((kind: 'chat-waiting' | 'chat-done', chat: ChatSummary, detail: string) => void) | null = null;
-  onOrchestratorUserMessage: ((m: { chatId: string; text: string; hasImages: boolean; at: number }) => void) | null = null;
-  onOrchestratorTurnEnd: ((chatId: string) => void) | null = null;
-  onOrchestratorChatCreated: ((chatId: string) => void) | null = null;
 
   private chats = new Map<string, ChatSummary>();
   private itemsOf = new Map<string, ChatItem[]>();
@@ -621,7 +619,6 @@ export class DemoChats implements ChatService {
     if (!c) throw new Error(`demo: no chat ${chatId}`);
     if (c.closedAt) await this.reopen(chatId);
     if (this.runs.has(chatId)) { this.sends.set(chatId, [...(this.sends.get(chatId) ?? []), text]); return; }
-    if (c.isOrchestrator) this.onOrchestratorUserMessage?.({ chatId, text, hasImages: (images?.length ?? 0) > 0, at: this.now() });
     const thumbs = (images ?? []).flatMap(im => (im.thumb ? [im.thumb] : []));
     this.startRun(chatId, async run => { run.user(text, thumbs); await (c.isOrchestrator ? orchestratorReply(run, text, this) : genericReply(run, text)); });
   }
@@ -763,6 +760,14 @@ export class DemoChats implements ChatService {
     return c;
   }
 
+  markSeen(chatId: string): ChatSummary {
+    const c = this.chats.get(chatId);
+    if (!c) throw new Error('Chat non trovata.');
+    const at = Math.max(this.now(), chatFinishedAt(c));
+    if (c.seenAt !== undefined && c.seenAt >= at) return c;
+    return this.patch(chatId, { seenAt: at })!;
+  }
+
   // ---- long chats: an in-memory hand-off per chat, "Riprendi" = a new chat linked both ways
   private handoffsOf = new Map<string, HandoffInfo>();
 
@@ -840,7 +845,6 @@ export class DemoChats implements ChatService {
         this.runs.delete(chatId);
         const c = this.patch(chatId, { state: 'idle' });
         if (c && !c.isOrchestrator) this.onEvent?.('chat-done', c, c.lastText);
-        if (c?.isOrchestrator) this.onOrchestratorTurnEnd?.(chatId);
         const next = this.sends.get(chatId)?.shift();
         if (next !== undefined) void this.send(chatId, next);
       },
@@ -965,7 +969,6 @@ async function orchestratorReply(run: Run, text: string, d: DemoChats): Promise<
     const ask = nc.text.trim();
     const title = tr(`Demo · ${titleFrom(ask) || 'nuova richiesta'}`).slice(0, 80);
     const c = await d.create({ harness: 'claude', cwd: d.list().find(x => x.id === run.chatId)?.cwd ?? '', title, prompt: ask });
-    d.onOrchestratorChatCreated?.(c.id);
     await run.tool('mcp__app__app_create_chat', `app_create_chat · ${title}`, { title, prompt: ask }, 600, { output: JSON.stringify({ chatId: c.id, title: c.title, harness: 'claude', cwd: c.cwd, model: null, effort: null }, null, 1) });
     await run.say(`Aperta «${c.title}»: ci lavora lei, ti scrive quando ha finito.`);
     return;

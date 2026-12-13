@@ -6,13 +6,25 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 vi.mock('../../../src/renderer/actions', () => ({ openChatRef: () => {} }));
 vi.mock('../../../src/renderer/sb', () => ({ sb: { invoke: vi.fn(), on: () => () => {} } }));
+vi.mock('../../../src/renderer/store/agents', () => ({
+  useAgents: () => ({
+    catalog: {
+      profiles: [
+        { id: 'scout', engine: 'claude', model: 'claude-haiku-4-5-20251001', effort: 'low' },
+        { id: 'artisan', engine: 'claude', model: 'claude-sonnet-4-6', effort: 'high' },
+        { id: 'strategist', engine: 'claude', model: 'claude-opus-4-6', effort: 'medium' },
+      ],
+    },
+  }),
+}));
+vi.mock('../../../src/renderer/components/ModelPicker', () => ({ ModelPicker: () => null }));
 import { setLang } from '../../../src/renderer/i18n';
 import { startsText, stateWords, turnLabel, whoOf } from '../../../src/renderer/lib/plans';
 import { PlanSteps } from '../../../src/renderer/components/plans/PlanSteps';
 import type { PlanFull, PlanStepView } from '../../../src/shared/plan';
 
 const step = (n: number, state: PlanStepView['state'], turn: number, more: Partial<PlanStepView> = {}): PlanStepView =>
-  ({ n, id: `s${n}`, title: `Passo ${n}`, turn, state, after: [], waitsFor: [], opens: [], touches: [], chatIds: [], ...more });
+  ({ n, id: `s${n}`, title: `Passo ${n}`, turn, state, canEditRouting: state === 'todo' && !more.drop, after: [], waitsFor: [], opens: [], touches: [], chatIds: [], ...more });
 const MIN = 60_000;
 
 beforeAll(() => setLang('it'));
@@ -60,13 +72,13 @@ describe('steps that run together', () => {
 
 describe('the step list as the page draws it', () => {
   const view = (steps: PlanStepView[]) => ({ record: { id: 'pl_1' }, info: {}, steps, history: [], questions: [] }) as unknown as PlanFull;
-  const render = (steps: PlanStepView[]) => renderToStaticMarkup(createElement(PlanSteps, { view: view(steps), now: 20 * MIN, edit: false, ops: [], onOp: () => {} }));
-  it('draws the steps of one turn side by side in one framed block, each with who, what it waits for and its proof', () => {
+  const render = (steps: PlanStepView[], canEdit = true) => renderToStaticMarkup(createElement(PlanSteps, { view: view(steps), now: 20 * MIN, canEdit }));
+  it('draws crisp 2-line steps per turn with collapsed details and resolved model+effort pills on row 2', () => {
     const html = render([
-      step(1, 'done', 1, { role: 'scout', preset: 'min', proof: { at: 1, by: 'report', text: 'trovato dove si calcola' }, opens: [2, 3] }),
-      step(2, 'now', 2, { role: 'artisan', preset: 'base', startedAt: 10 * MIN, waitsFor: [], touches: ['src/a.ts'] }),
+      step(1, 'done', 1, { role: 'scout', preset: 'min', actual: { engine: 'claude', model: 'claude-haiku-4-5-20251001', effort: 'low' }, proof: { at: 1, by: 'report', text: 'trovato dove si calcola' }, opens: [2, 3] }),
+      step(2, 'now', 2, { role: 'artisan', preset: 'base', actual: { engine: 'claude', model: 'claude-sonnet-4-6', effort: 'high' }, startedAt: 10 * MIN, waitsFor: [], touches: ['src/a.ts'] }),
       step(3, 'todo', 2, { role: 'artisan', waitsFor: [], touches: ['src/b.ts'] }),
-      step(4, 'todo', 3, { waitsFor: [2, 3], minutes: 90 }),
+      step(4, 'todo', 3, { waitsFor: [2, 3], minutes: 90, routing: { engine: 'codex', model: 'gpt-5.3-codex', effort: 'xhigh' } }),
     ]);
     expect(html.match(/data-testid="pl-turn-\d"/g)).toHaveLength(3);
     expect(html).toContain('Turno 2 · 2 insieme · 1 al lavoro, 1 da fare');
@@ -75,9 +87,29 @@ describe('the step list as the page draws it', () => {
     expect(html).toContain('Artisan · Base');
     expect(html).toContain('in corso da 10 min');
     expect(html).toContain('Aspetta il passo 2, 3');
-    expect(html).toContain('trovato dove si calcola');
     expect(html).toContain('1 h 30');
-    expect(html).not.toMatch(/claude|sonnet|opus/i);
+    // Row 1 contains only title + state chip (no model chip wrapping row 1); Row 2 carries the model chip cleanly.
+    for (const row1 of html.match(/<div class="pl-step-row1">.*?<\/div>/g) ?? []) {
+      expect(row1).not.toContain('pl-step-model');
+    }
+    expect(html).toContain('data-testid="pl-step-more-1"');
+    expect(html).toContain('Prova');
+    expect(html).not.toContain('trovato dove si calcola');
+    expect(html).toContain('data-testid="pl-step-model-1"');
+    expect(html).toContain('data-testid="pl-step-model-3"');
+    expect(html).toContain('data-testid="pl-step-model-4"');
+    expect(html).toContain('data-overridden=""');
+    expect(html).toContain('GPT-5.3-CODEX · xhigh');
+  });
+  it('renders paused/stopped steps with canEditRouting=false read-only and uses actual model instead of changed role card', () => {
+    const html = render([
+      step(1, 'todo', 1, { role: 'artisan', canEditRouting: false, actual: { engine: 'claude', model: 'claude-opus-4-6', effort: 'medium' } }),
+      step(2, 'todo', 2, { role: 'sentinel', canEditRouting: true, defaultRouting: { engine: 'codex', model: 'gpt-5.3-codex', effort: 'high' } }),
+    ]);
+    expect(html).toContain('Opus 4.6 · medium');
+    expect(html).not.toContain('is-editable" aria-haspopup="dialog" aria-expanded="false" title="Clicca per scegliere modello ed effort di questo passo" data-testid="pl-step-model-1"');
+    expect(html).toContain('GPT-5.3-CODEX · high');
+    expect(html).not.toContain('predefinito');
   });
   it('a plan with no steps says so', () => {
     expect(render([])).toContain('pl-steps-empty');

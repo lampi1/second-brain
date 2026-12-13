@@ -4,6 +4,7 @@
 // A step is «fatto» only with a proof: a chat's report, the Strategist's own words on what it did and how it knows, or the user's. Nothing
 // else moves a step: a plan closed, a chat lost or a save that leaves it out changes no state. Pure: used by shared/strategy.ts,
 // shared/plan.ts, main (chats, delegation, plans) and the renderer; pinned by test/unit/shared/plan-steps.test.ts.
+import type { Effort, Harness, TaskRouting } from './contract';
 import type { DelegationOutcome } from './delegation';
 import { isPresetId, type PresetId } from './model-presets';
 import { currentRoleId, isWorkRole, type WorkRoleId } from './roles';
@@ -14,6 +15,8 @@ export type StepState = 'todo' | 'now' | 'blocked' | 'partial' | 'done' | 'cance
 export const STEP_STATES: readonly StepState[] = ['todo', 'now', 'blocked', 'partial', 'done', 'cancelled', 'check'];
 /** Why a step is «fatto»: whose word it is and what it says. */
 export interface StepProof { at: number; by: 'report' | 'strategist' | 'user'; text: string; chatId?: string }
+/** Recorded engine, model and effort used when a step started or finished. */
+export interface StepRunModel { engine: Harness; model: string | null; effort?: Effort | null }
 
 export interface PlanStep {
   /** stable within its plan: dependencies, edits and the history name it, whatever its place */
@@ -39,6 +42,10 @@ export interface PlanStep {
   added?: true;
   /** the role card's preset the step runs on (ADR 0336); never a model (ADR 0346) */
   preset?: PresetId;
+  /** per-step engine, model and effort override chosen by the user or Strategist */
+  routing?: TaskRouting;
+  /** actual engine, model and effort recorded when the step was delegated/executed */
+  runModel?: StepRunModel;
   /** a replan takes this started step away (ADR 0342): it goes on until the user approves, then its chats stop */
   drop?: true;
 }
@@ -159,6 +166,88 @@ export function progressOf(steps: readonly PlanStep[]): { done: number; total: n
   // 100 only when everything is done
   return { done, total: all.length, percent: done === all.length && all.length ? 100 : Math.min(99, Math.floor(share * 100)) };
 }
+
+export interface PlanProgress {
+  total: number;
+  done: number;
+  partial: number;
+  check: number;
+  now: number;
+  blocked: number;
+  todo: number;
+  percent: number;
+  /** Bar segment widths in 0–100%: partial uses 0.5 weight matching percent. */
+  segments: { donePct: number; partialPct: number; checkPct: number; nowPct: number; blockedPct: number };
+  /** Counted steps with stopped plans hiding live 'now' as 'todo'. */
+  steps: { state: StepState }[];
+}
+
+/** Shared progress counters, bar segments (0.5 weight for partial, check included), and dot states across list, map and strips. */
+export function planProgress(steps: readonly PlanStep[], opts?: { stopped?: boolean }): PlanProgress {
+  const stopped = !!opts?.stopped;
+  const active = counted(steps).map(s => (stopped && s.state === 'now' ? { ...s, state: 'todo' as const } : s));
+  const countOf = (st: StepState) => active.filter(s => s.state === st).length;
+  const done = countOf('done');
+  const partial = countOf('partial');
+  const check = countOf('check');
+  const now = countOf('now');
+  const blocked = countOf('blocked');
+  const todo = countOf('todo');
+  const total = active.length;
+  const { percent } = progressOf(active);
+  const pct = (n: number) => (total ? (n / total) * 100 : 0);
+  return {
+    total, done, partial, check, now, blocked, todo, percent,
+    segments: {
+      donePct: pct(done),
+      partialPct: pct(partial * 0.5),
+      checkPct: pct(check),
+      nowPct: pct(now),
+      blockedPct: pct(blocked),
+    },
+    steps: active.map(s => ({ state: s.state })),
+  };
+}
+
+const STEP_EFFORTS: readonly Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
+const ROUTING_STR_MAX = 160;
+/** Narrows an arbitrary effort string (from chat status/config) to Effort if known. */
+export const asStepEffort = (v: unknown): Effort | undefined => (STEP_EFFORTS as readonly unknown[]).includes(v) ? (v as Effort) : undefined;
+
+/** Parse and validate a per-step TaskRouting object; returns value on success or an Italian reason when invalid. */
+export function parseTaskRouting(v: unknown): { ok: true; value: TaskRouting | undefined } | { ok: false; error: string } {
+  if (v === undefined || v === null) return { ok: true, value: undefined };
+  if (typeof v !== 'object' || Array.isArray(v)) return { ok: false, error: 'serve { engine?, model?, effort? }.' };
+  const o = v as Record<string, unknown>;
+  if (Object.keys(o).some(k => k !== 'engine' && k !== 'model' && k !== 'effort')) return { ok: false, error: 'solo engine, model ed effort.' };
+  if (o.engine === undefined && o.model === undefined) return { ok: false, error: 'serve engine o model.' };
+  const out: TaskRouting = {};
+  if (o.engine !== undefined) {
+    if (typeof o.engine !== 'string' || !o.engine.trim() || o.engine.trim().length > ROUTING_STR_MAX) return { ok: false, error: 'engine non valido.' };
+    out.engine = o.engine.trim();
+  }
+  if (o.model !== undefined) {
+    if (typeof o.model !== 'string' || !o.model.trim() || o.model.trim().length > ROUTING_STR_MAX) return { ok: false, error: 'model non valido.' };
+    out.model = o.model.trim();
+  }
+  if (o.effort !== undefined) {
+    if (!STEP_EFFORTS.includes(o.effort as Effort)) return { ok: false, error: `effort: ${STEP_EFFORTS.join(', ')}.` };
+    out.effort = o.effort as Effort;
+  }
+  return { ok: true, value: out };
+}
+
+/** Parse and validate a persisted actual run model snapshot (`{ engine, model, effort? }`). */
+export function readStepRunModel(v: unknown): StepRunModel | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const o = v as Record<string, unknown>;
+  if (typeof o.engine !== 'string' || !o.engine.trim() || o.engine.trim().length > ROUTING_STR_MAX) return undefined;
+  const model = o.model === null ? null : (typeof o.model === 'string' && o.model.trim() && o.model.trim().length <= ROUTING_STR_MAX ? o.model.trim() : undefined);
+  if (model === undefined) return undefined;
+  const effort = o.effort === undefined || o.effort === null ? undefined : (STEP_EFFORTS.includes(o.effort as Effort) ? (o.effort as Effort) : null);
+  if (effort === null) return undefined;
+  return { engine: o.engine.trim(), model, ...(effort !== undefined ? { effort } : {}) };
+}
 export interface PlanTimeEstimate {
   /** Total estimated minutes sequentially and in parallel across steps with estimates. */
   row: number;
@@ -236,11 +325,14 @@ export function readSteps(v: unknown): PlanStep[] | null {
     else if (state === 'done' && s.outcome === 'blocked') state = 'blocked';
     else if (state === 'done' && !proof) state = 'check';
     const role = stepRole(s.role);
+    const parsedRouting = s.routing !== undefined ? parseTaskRouting(s.routing) : null;
+    const routing = parsedRouting?.ok ? parsedRouting.value : undefined;
+    const runModel = readStepRunModel(s.runModel);
     out.push({ id, title: (s.title as string).trim(), ...(text(s.detail, STEP_DETAIL_MAX) ? { detail: s.detail } : {}), ...(role ? { role } : {}), state, ...(proof ? { proof } : {}),
       ...(Array.isArray(s.chatIds) && s.chatIds.length ? { chatIds: s.chatIds.filter((x): x is string => typeof x === 'string' && CHAT.test(x)).slice(-STEP_CHATS_MAX) } : {}),
       ...(time(s.startedAt) ? { startedAt: s.startedAt } : {}), ...(time(s.endedAt) ? { endedAt: s.endedAt } : {}), ...(after.length ? { after } : {}),
       ...(Array.isArray(s.touches) && s.touches.length ? { touches: s.touches.filter((x): x is string => text(x, TOUCH_LEN)).slice(0, TOUCHES_MAX) } : {}),
-      ...(time(s.minutes) ? { minutes: s.minutes } : {}), ...(s.added === true ? { added: true as const } : {}), ...(isPresetId(s.preset) ? { preset: s.preset } : {}), ...(s.drop === true ? { drop: true as const } : {}) });
+      ...(time(s.minutes) ? { minutes: s.minutes } : {}), ...(s.added === true ? { added: true as const } : {}), ...(isPresetId(s.preset) ? { preset: s.preset } : {}), ...(routing ? { routing } : {}), ...(runModel ? { runModel } : {}), ...(s.drop === true ? { drop: true as const } : {}) });
   }
   return out;
 }

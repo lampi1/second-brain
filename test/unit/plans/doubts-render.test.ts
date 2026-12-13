@@ -4,7 +4,9 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-vi.mock('../../../src/renderer/actions', () => ({ openChatRef: () => {} }));
+vi.mock('../../../src/renderer/sb', () => ({ sb: { invoke: vi.fn(), on: () => () => {} } }));
+vi.mock('../../../src/renderer/store/store', () => ({ useApp: (fn: (s: { pending: unknown[] }) => unknown) => fn({ pending: [] }) }));
+vi.mock('../../../src/renderer/actions', () => ({ openChatRef: () => {}, openQueue: () => {}, reqKey: (r: { chatId: string; id: string }) => `${r.chatId}/${r.id}` }));
 import { PlanDoubts } from '../../../src/renderer/components/plans/PlanDoubts';
 import { sayLabel } from '../../../src/renderer/components/plans/LiveBits';
 import { setLang } from '../../../src/renderer/i18n';
@@ -48,7 +50,10 @@ describe('the questions of its chats', () => {
     expect(html).not.toContain('aspetta te');
   });
   it('with the user, then who answered and why', () => {
-    expect(render(view([], [ask({ level: 'user', trail: [step('user', 'utente', 'asked')] })]))).toContain('aspetta te');
+    const userQ = render(view([], [ask({ level: 'user', trail: [step('user', 'utente', 'asked')] })]));
+    expect(userQ).toContain('aspetta te');
+    expect(userQ).toContain('data-testid="pl-q-jump-0"');
+    expect(userQ).toContain('Rispondi');
     const html = render(view([], [ask({ answered: { by: 'strategist', name: 'Strategist «Resi»', answer: 'No', why: 'lo dice la richiesta', at: 5 } as LadderQuestion['answered'] })]));
     expect(html).toContain('Strategist «Resi» ha risposto: «No»');
     expect(html).toContain('perché: lo dice la richiesta');

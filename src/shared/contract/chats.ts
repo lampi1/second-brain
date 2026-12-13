@@ -15,7 +15,6 @@ import type { SysCode, SysParams } from '../sys';
 import type { Harness } from './engines';
 import type { RouteDecision } from './settings';
 import type { AnswerLater, ChatCommand, HeldNewsState } from './ui';
-import type { TrackedRequest } from '../requests';
 
 /** running: the model is working · waiting: a question/permission needs the user · idle: turn ended, input open ·
  *  starting: process booting · error: the process failed (see lastError) · closed: process gone (can be resumed). */
@@ -100,6 +99,8 @@ export interface ChatSummary {
   /** the last hand-off saved for this chat (chat:handoffRead shows it): when, and who wrote it */
   handoffAt?: number;
   handoffSource?: HandoffSource;
+  /** when the user last viewed/acknowledged this finished chat's latest output (Opzione 1); superseded by newer turns/reports */
+  seenAt?: number;
   /** the chat is writing its hand-off now (a turn the app asked for) */
   handoffBusy?: boolean;
   /** "Riprendi" links: this chat continues that one / continues in that one (the old one stays readable) */
@@ -550,6 +551,8 @@ export interface ChatsInvokeMap {
   'chat:undoTurn': [{ chatId: string }, { restored: number; removed: number }];
   /** the "Stato" view: the git branch checked out in each chat folder, read from disk (null = not a git folder) */
   'chat:branches': [{ cwds: string[] }, Record<string, string | null>];
+  /** Mark a finished agent/work chat as seen at max(now, chatFinishedAt) so unread badge clears (Opzione 1). */
+  'chat:markSeen': [{ chatId: string }, ChatSummary];
   /** the user clicked "Esegui" under a shell block (never an agent): confirmProd = the second click on a production one;
    *  confirmRerun = his yes to «Eseguito N min fa… Rieseguire?» (ADR 0299) */
   'run:start': [{ chatId: string; itemId: string; code: string; lang?: string; confirmProd?: boolean; confirmRerun?: boolean }, RunStart];
@@ -566,8 +569,6 @@ export interface ChatsInvokeMap {
   'orchestrator:held': [void, HeldNewsState];
   /** the user opened a held news item's chat from the list: that chat's items are read, never wake the Orchestrator (#123) */
   'orchestrator:heldSeen': [{ chatId: string }, HeldNewsState];
-  /** tracked requests in the Orchestrator (ADR 0384), ordered most urgent first */
-  'orchestrator:requests': [void, TrackedRequest[]];
-  /** marks a finished/blocked/seen tracked request as seen or unseen without emitting a state notice */
-  'orchestrator:requestSeen': [{ id: string; seen: boolean }, TrackedRequest[]];
+  /** Explicit "Aggiornami" button (Opzione 1): flushes held wake buffer + ticks mail + sends catch-up prompt to Orchestrator. */
+  'orchestrator:catchUp': [void, { chatId: string; flushed: number }];
 }

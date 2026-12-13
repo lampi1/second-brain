@@ -1,0 +1,141 @@
+// Unit tests for Opzione 1 backend/shared functionality: shared/chat-unread.ts (chatFinishedAt, isChatUnread),
+// ChatManager.markSeen persistence across restarts and superseding on a new finished turn/report, and
+// OrchestratorWake.takeHeldForCatchUp / restoreHeldFromCatchUp + createCatchUp (orchestrator:catchUp).
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { chatFinishedAt, isChatUnread } from '../../../src/shared/chat-unread';
+import type { ChatSummary } from '../../../src/shared/contract';
+import { ChatManager } from '../../../src/main/chats/manager';
+import { plainOwner } from '../../../src/main/agents/catalog';
+import { OrchestratorWake } from '../../../src/main/chats/orchestrator-wake';
+import { createCatchUp } from '../../../src/main/wiring-shared';
+import type { HarnessSession, SessionSink } from '../../../src/main/chats/session';
+
+const dirs: string[] = [], managers: ChatManager[] = [];
+afterEach(async () => {
+  for (const m of managers.splice(0)) await m.shutdown();
+  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
+});
+
+const tmpDir = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-unread-')); dirs.push(d); return d; };
+const chat = (id: string, o: Partial<ChatSummary> = {}): ChatSummary => ({
+  id, harness: 'claude', origin: 'app', title: `Chat ${id}`, cwd: 'C:\\repo', sessionId: null, model: null, effort: null, permissionMode: null,
+  state: 'idle', costUsd: 0, pending: 0, isOrchestrator: false, lastText: '', updatedAt: 100, browserTabIds: [], ...o,
+});
+
+describe('chatFinishedAt and isChatUnread', () => {
+  it('detects finished turns and reports, ignores interrupted/busy/Orchestrator, and clears once seenAt catches up', () => {
+    expect(isChatUnread(chat('o', { isOrchestrator: true, lastResult: { at: 500, isError: false } }))).toBe(false);
+    expect(isChatUnread(chat('busy', { state: 'running', lastResult: { at: 500, isError: false } }))).toBe(false);
+    expect(isChatUnread(chat('cut', { lastResult: { at: 500, isError: true, interrupted: true } }))).toBe(false);
+    const done = chat('w', { lastResult: { at: 500, isError: false } });
+    expect(chatFinishedAt(done)).toBe(500);
+    expect(isChatUnread(done)).toBe(true);
+    expect(isChatUnread({ ...done, seenAt: 500 })).toBe(false);
+    expect(isChatUnread({ ...done, seenAt: 500, delegation: { role: 'artisan', goal: 'x', doneWhen: ['ok'], at: 1, result: { outcome: 'done', summary: 'ok', at: 600, doneWhen: [] } } })).toBe(true);
+  });
+});
+
+describe('ChatManager.markSeen persistence and superseding', () => {
+  const makeManager = (dir: string, turns: number[]) => {
+    const m = new ChatManager({
+      userData: dir,
+      emitter: { emit() {} },
+      coldEveryMs: 0,
+      runEveryMs: 0,
+      env: { CLAUDE_CONFIG_DIR: path.join(dir, 'home') },
+      sessionFactory: (_h, _o, s: SessionSink) => {
+        let state = 'idle';
+        return {
+          harness: 'claude', sessionId: null, pid: null, root: null, alive: true,
+          get busy() { return state === 'running'; },
+          start() { s.changed({ state: 'idle' }); },
+          send() {
+            const at = turns.shift() ?? Date.now();
+            state = 'running'; s.changed({ state: 'running' });
+            s.item({ kind: 'assistant', id: `a-${at}`, at, text: 'Completato' }, false);
+            s.item({ kind: 'result', id: `r-${at}`, at, isError: false, costUsd: 0, durationMs: 1, turns: 1 }, false);
+            state = 'idle'; s.changed({ state: 'idle' });
+          },
+          close: async () => { state = 'closed'; s.changed({ state: 'closed' }); s.exit({ code: 0, error: null }); },
+          killNow() {}, interrupt: async () => {}, answer: () => false,
+          rename: async () => {}, setModel: async () => {}, setEffort: async () => {}, setPermissionMode: async () => {},
+          contextUsage: async () => null, usage: async () => null,
+        } as unknown as HarnessSession;
+      },
+    });
+    managers.push(m);
+    return m;
+  };
+
+  it('persists seenAt across reload and clears it when a later finished turn lands', async () => {
+    const dir = tmpDir();
+    const t1 = Date.now() - 5_000, t2 = Date.now() + 10_000;
+    const m1 = makeManager(dir, [t1, t2]);
+    const worker = await m1.create({ harness: 'claude', cwd: dir, title: 'Artisan · fix' }, 'agent',
+      { owner: { ...plainOwner('claude', null), source: 'catalog', id: 'artisan', version: 1 }, instructions: 'Fix.', policy: null });
+    await m1.send(worker.id, 'Fai la modifica');
+    expect(isChatUnread(m1.list().find(c => c.id === worker.id)!)).toBe(true);
+
+    const marked = m1.markSeen(worker.id);
+    expect(marked.seenAt).toBeGreaterThanOrEqual(t1);
+    expect(isChatUnread(marked)).toBe(false);
+    await m1.shutdown();
+
+    const m2 = makeManager(dir, [t2]);
+    const restored = m2.list().find(c => c.id === worker.id)!;
+    expect(restored.seenAt).toBe(marked.seenAt);
+    expect(isChatUnread(restored)).toBe(false);
+
+    // a newer finished turn clears old seenAt so the agent is unread again
+    await m2.send(worker.id, 'Secondo turno');
+    const afterSecondTurn = m2.list().find(c => c.id === worker.id)!;
+    expect(afterSecondTurn.seenAt).toBeUndefined();
+    expect(isChatUnread(afterSecondTurn)).toBe(true);
+  });
+});
+
+describe('OrchestratorWake catch-up and createCatchUp', () => {
+  it('pops held wake events, ticks mail, sends prompt, and restores held events on send failure', async () => {
+    const orch = chat('orch', { isOrchestrator: true, title: 'Orchestrator', state: 'waiting', pending: 1 });
+    const worker = chat('w1', { title: 'Scout · ricerca', state: 'running' });
+    const wake = new OrchestratorWake({
+      list: () => [orch, worker],
+      enabled: () => true,
+      send: async () => {},
+      now: () => 2000,
+    });
+    wake.observe('chat:updated', orch);
+    wake.observe('chat:updated', worker);
+    wake.observe('chat:updated', { ...worker, state: 'idle', lastResult: { at: 2000, isError: false }, lastText: 'Trovato bug.' });
+    expect(wake.queued()).toHaveLength(1);
+
+    let sendFail = true;
+    const sent: { id: string; text: string }[] = [];
+    const tickMail = vi.fn(async () => {});
+    const catchUp = createCatchUp(
+      {
+        list: () => [orch, worker],
+        send: async (id, text) => { if (sendFail) throw new Error('busy'); sent.push({ id, text }); },
+      },
+      wake,
+      tickMail,
+    );
+
+    await expect(catchUp()).rejects.toThrow('busy');
+    expect(wake.queued()).toHaveLength(1); // restored cleanly on failure
+    expect(tickMail).not.toHaveBeenCalled();
+
+    sendFail = false;
+    const res = await catchUp();
+    expect(res).toEqual({ chatId: 'orch', flushed: 1 });
+    expect(wake.queued()).toHaveLength(0);
+    expect(tickMail).toHaveBeenCalledTimes(1);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.id).toBe('orch');
+    expect(sent[0]!.text).toContain('«Aggiornami»');
+    expect(sent[0]!.text).toContain('Scout · ricerca');
+  });
+});

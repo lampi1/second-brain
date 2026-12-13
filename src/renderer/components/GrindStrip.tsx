@@ -7,7 +7,8 @@
 // renders them without the store.
 import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { ChatSummary } from '@shared/contract';
-import { planCount, type StrategyPlan } from '@shared/strategy';
+import { planProgress } from '@shared/plan-steps';
+import type { StrategyPlan } from '@shared/strategy';
 import { childRows } from '../lib/agent-children';
 import { folderName, modelWithEffort } from '../lib/format';
 import { estimateText, useRunEstimates } from '../lib/run-estimates';
@@ -93,12 +94,13 @@ export function planOutcome(plan: StrategyPlan | undefined): 'tree.plan.blocked'
  *  step is blocked or partial (planOutcome), with a progress bar for screen readers. Nothing while it still asks or has
  *  no step. */
 export function PlanDots({ id, plan }: { id: string; plan: StrategyPlan | undefined }) {
-  if (!plan || !plan.steps.length || plan.phase === 'asking' || plan.phase === 'revising') return null;
-  const { done, total } = planCount(plan);
+  if (!plan || plan.phase === 'asking' || plan.phase === 'revising') return null;
+  const { done, total, percent, steps } = planProgress(plan.steps, { stopped: !!plan.stopped });
+  if (!total) return null;
   const note = planOutcome(plan);
   return <span className="gs-plan" data-testid={`plan-${id}`} data-phase={plan.phase}>
-    <span className="gs-steps" aria-hidden="true">{plan.steps.map((s, i) => <i key={i} className={`is-${s.state}`} />)}</span>
-    <b className="gs-pct" data-testid={`plan-pct-${id}`} aria-hidden="true">{total ? Math.round((done / total) * 100) : 0}%</b>
+    <span className="gs-steps" aria-hidden="true">{steps.map((s, i) => <i key={i} className={`is-${s.state}`} />)}</span>
+    <b className="gs-pct" data-testid={`plan-pct-${id}`} aria-hidden="true">{percent}%</b>
     <small data-testid={`plan-percent-${id}`} aria-hidden="true">{done}/{total}</small>
     {note && <small className="gs-plan-note" data-testid={`plan-note-${id}`}>{t(note)}</small>}
     <span className="sr-only" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label={t('tree.plan.progress', { done, total })} />

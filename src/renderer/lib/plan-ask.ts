@@ -16,8 +16,9 @@ const PREFIX = 'plan@';
 export const planAskId = (at: number): string => `${PREFIX}${at}`;
 export const planAskKey = (chatId: string, at: number): string => `${chatId}/${planAskId(at)}`;
 
-/** A chat whose plan waits for the user's ok (an open, proposed plan). */
-export const planWaits = (c: Pick<ChatSummary, 'plan' | 'closedAt'> | undefined): boolean => !!c && !c.closedAt && c.plan?.phase === 'proposed';
+/** A chat whose plan waits for the user's ok (open, or auto-closed while waiting, never user-closed or stopped). */
+export const planWaits = (c: Pick<ChatSummary, 'plan' | 'closedAt' | 'closedBy'> | undefined): boolean =>
+  !!c && (!c.closedAt || c.closedBy === 'auto') && c.plan?.phase === 'proposed' && !c.plan.stopped;
 
 /** The keys of every plan waiting for the user, oldest first: primitives, so a selector over them renders only on a change. */
 export function planAskKeys(s: Pick<AppState, 'chats'>): string[] {
@@ -43,11 +44,12 @@ export function withPlans<T extends { type: string; at: number }>(reqs: readonly
 /** The Strategist plan cards the Orchestrator shows, each with its open question (#351: «pulito ed essenziale»): a plan
  *  still asking only while its interview question is open (no «Prima di partire» card with nothing to answer, one per
  *  chat), a revision or a plan to approve as before; never for a closed chat. */
-export function planCards<C extends Pick<ChatSummary, 'id' | 'plan' | 'closedAt'>>(chats: readonly C[], reqs: readonly PendingRequest[]): { chat: C; question?: PendingRequest }[] {
+export function planCards<C extends Pick<ChatSummary, 'id' | 'plan' | 'closedAt' | 'closedBy'>>(chats: readonly C[], reqs: readonly PendingRequest[]): { chat: C; question?: PendingRequest }[] {
   const seen = new Set<string>();
   return chats.flatMap(chat => {
     const phase = chat.plan?.phase;
-    if (chat.closedAt || seen.has(chat.id) || !phase || !['asking', 'revising', 'proposed'].includes(phase)) return [];
+    const closedHidden = !!chat.closedAt && !(chat.closedBy === 'auto' && phase === 'proposed' && !chat.plan?.stopped);
+    if (closedHidden || seen.has(chat.id) || !phase || !['asking', 'revising', 'proposed'].includes(phase)) return [];
     seen.add(chat.id);
     const own = reqs.filter(r => r.chatId === chat.id), question = planQuestion(chat, own, false);
     // asking: any open question of the engine counts (a group of questions too: the questions window answers it)

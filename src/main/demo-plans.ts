@@ -27,7 +27,7 @@ function toSteps(list: readonly DemoStep[]): PlanStep[] {
     if (d.par && i > 0) turn.push(id); else { before = turn; turn = [id]; }
     const state: StepState = d.state === 'done' && d.outcome ? d.outcome : d.state;
     const after = d.par && i > 0 ? before : before.length && i > 0 ? before : [];
-    return { id, title: d.title, ...(d.detail ? { detail: d.detail } : {}), ...(d.role ? { role: d.role } : {}), state, ...(d.preset ? { preset: d.preset } : {}), ...(d.drop ? { drop: true as const } : {}), ...(d.chatIds ? { chatIds: d.chatIds } : {}),
+    return { id, title: d.title, ...(d.detail ? { detail: d.detail } : {}), ...(d.role ? { role: d.role } : {}), state, ...(d.preset ? { preset: d.preset } : {}), ...(state !== 'todo' ? { runModel: { engine: 'claude' as const, model: 'claude-opus-5-5', effort: 'high' as const } } : {}), ...(d.drop ? { drop: true as const } : {}), ...(d.chatIds ? { chatIds: d.chatIds } : {}),
       ...(d.startedAt ? { startedAt: d.startedAt } : {}), ...(d.endedAt ? { endedAt: d.endedAt } : {}), ...(d.minutes ? { minutes: d.minutes } : {}), ...(after.length ? { after: [...after] } : {}),
       ...(state === 'done' || state === 'partial' ? { proof: { at: d.endedAt ?? 1, by: 'report' as const, text: state === 'done' ? 'Fatto e controllato: il report del passo lo conferma.' : 'Fatto in parte: resta il caso dei resi.' } } : {}) };
   });

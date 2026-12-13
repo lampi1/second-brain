@@ -5,7 +5,9 @@
 import { ladderText, type LadderStep } from '@shared/question-ladder';
 import type { PlanDoubt } from '@shared/plan-doubts';
 import type { PlanAsk, PlanFull as View } from '@shared/plan';
-import { openChatRef } from '../../actions';
+import { openChatRef, reqKey } from '../../actions';
+import { openQueue } from '../../lib/later';
+import { useApp } from '../../store/store';
 import { t } from '../../i18n';
 import { ago } from '../../lib/format';
 import { IconChat } from '../Icons';
@@ -36,11 +38,14 @@ function Question({ a, i, now }: { a: PlanAsk; i: number; now: number }) {
   const { question: q } = a, done = q.answered;
   const state = done ? 'done' : q.level === 'user' ? 'you' : 'held';
   const holder = q.trail.findLast(s => s.level === q.level)?.name ?? '';
+  const pendingReq = useApp(s => s.pending.find(p => p.chatId === a.chatId && p.type === 'question'));
+  const jump = () => { if (pendingReq) openQueue(reqKey(pendingReq)); else openChatRef(a.chatId); };
   return <li className="pl-q" data-s={state} data-testid={`pl-q-${i}`}>
     <div className="pl-q-head">
       <button type="button" className="pl-boxchat" onClick={() => openChatRef(a.chatId)} title={a.title} data-testid={`pl-q-chat-${i}`}><IconChat size={11} /><span>{a.title}</span></button>
       {a.n !== undefined && <small>{t('plans.chats.step', { n: a.n })}</small>}
       <small>{ago(q.at, now)}</small>
+      {!done && state === 'you' && <button type="button" className="btn btn-primary btn-s pl-q-jump" onClick={jump} data-testid={`pl-q-jump-${i}`}>{t('plans.q.answer')}</button>}
     </div>
     <b className="pl-pre">{ladderText(q)}</b>
     <Way trail={q.trail} />

@@ -72,6 +72,14 @@ describe('the steps as shown', () => {
     expect(stepViews(undefined)).toEqual([]);
     expect(stepViews(plan('asking', []))).toEqual([]);
   });
+  it('hides live now steps as todo when stopped and propagates per-step routing', () => {
+    const p = { ...plan('running', [step('Cerco', 'now', { role: 'scout', routing: { engine: 'codex', model: 'gpt-5.4', effort: 'high' } })]), stopped: true as const };
+    const v = stepViews(p);
+    expect(v[0]).toMatchObject({ state: 'todo', routing: { engine: 'codex', model: 'gpt-5.4', effort: 'high' } });
+    const stoppedMap = map({ owner, plan: plan('running', [step('Cerco', 'now'), step('Fatto', 'partial')]), stopped: { at: 5, by: 'user' } });
+    expect(planInfo(stoppedMap)).toMatchObject({ state: 'stopped', now: 0, partial: 1, percent: 25 });
+    expect(stepViews(stoppedMap.plan, true)[0]!.state).toBe('todo');
+  });
 });
 
 describe('the list row and the text', () => {

@@ -600,7 +600,9 @@ describe('what a plan guarantees (ADR 0361)', () => {
     await f.m.shutdown();
     const g = fixture({ dir: f.dir });
     const view = g.maps().view(id)!;
-    expect(view.steps.map(x => x.state)).toEqual(before);
+    expect(view.info.state).toBe('stopped');
+    expect(view.steps.map(x => x.state)).toEqual(['done', 'todo', 'todo']);
+    expect(g.maps().get(id)!.plan!.steps.map(x => x.state)).toEqual(before);
     expect(view.info).toMatchObject({ done: 1, percent: 33 });
     expect(view.steps[0]!.proof).toBeDefined();
     const strategists = () => g.m.list().filter(c => c.agent?.id === 'strategist' && !c.parentId).length;

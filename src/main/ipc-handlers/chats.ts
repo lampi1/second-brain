@@ -70,6 +70,11 @@ export function chatsHandlers({ s, activity, orchestrator, clip }: HandlerContex
       const cwds = Array.isArray(a?.cwds) ? a.cwds.filter(c => typeof c === 'string' && known.has(c) && !/^[\\/]{2}/.test(c)) : [];
       return (s.branches ?? gitBranches)(cwds);
     },
+    'chat:markSeen': a => {
+      if (typeof a?.chatId !== 'string' || !a.chatId) throw new Error('chatId non valido.');
+      if (!s.chats.markSeen) throw new Error('markSeen non disponibile.');
+      return s.chats.markSeen(a.chatId);
+    },
     // a run answers the "Comando da eseguire" request of that block (Esegui on the card or under the block); a run that
     // did not start (already: the identical command runs, or ended recently and needs a yes, ADR 0299) answers nothing
     'run:start': a => {
@@ -90,10 +95,9 @@ export function chatsHandlers({ s, activity, orchestrator, clip }: HandlerContex
     'later:set': a => s.later.set(a?.on === true),
     'orchestrator:held': () => s.heldNews?.get() ?? { items: [] },
     'orchestrator:heldSeen': a => { if (typeof a?.chatId !== 'string' || !a.chatId || a.chatId.length > 100) throw new Error('chatId required'); return s.heldNews?.seen(a.chatId) ?? { items: [] }; },
-    'orchestrator:requests': () => s.requests?.list() ?? [],
-    'orchestrator:requestSeen': a => {
-      if (!a || typeof a.id !== 'string' || !a.id || a.id.length > 100 || typeof a.seen !== 'boolean') throw new Error('Richiesta non valida.');
-      return s.requests?.markSeen(a.id, a.seen) ?? [];
+    'orchestrator:catchUp': async () => {
+      if (!s.catchUpOrchestrator) throw new Error('Aggiornami non disponibile.');
+      return s.catchUpOrchestrator();
     },
   };
 }

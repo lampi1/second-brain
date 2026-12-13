@@ -17,6 +17,7 @@ import { engineOf } from '../engines/registry';
 import { creditCardKey } from '../agents/credit-wait';
 import { MAX_CORRECTIONS, RESULT_OUTPUT_MAX, checkResult, resultMessage, type DelegationResult, type TaskSource } from '../../shared/delegation';
 import { finishPlan, afterReport } from '../../shared/strategy';
+import { ended } from '../../shared/plan-steps';
 import { APP_EVENT_LABEL } from './orchestrator-wake';
 import type { SubmissionReceipt, TurnEndInfo, Rec } from './manager-types';
 import { clearTimeout, sameChildResult, uniqueChildResults, turnReply, turnErrors, lastAnswer, sysItem, ORCHESTRATOR_OUTPUT_MAX, CHILD_RESULTS_MS, CHILD_RESULTS_CAP, supersededResult } from './manager-helpers';
@@ -68,6 +69,11 @@ export abstract class ManagerDelegation extends ManagerRollover {
     if (result.verdict !== undefined || result.verified !== undefined) throw new Error('Delegated reports cannot claim independent review fields.');
     if (this.closedByUser(r)) throw new Error('agent_report: the user closed this chat and cancelled its work; nothing more is needed. Stop here.');
     this.checkReportVersion(r, result);
+    // «done» while a running plan still has unfinished steps (todo/now/check/blocked) would freeze them: refuse
+    const openDelegation = r.s.plan?.phase === 'running' && result.outcome === 'done'
+      ? r.s.plan.steps.flatMap((s, i) => !ended(s) ? [`${i + 1}. ${s.title}`] : [])
+      : [];
+    if (openDelegation.length) throw new Error(`agent_report: outcome "done" refused, the plan still has unfinished steps: ${openDelegation.join('; ')}. Mark each one with plan_update (done with its proof, or cancelled), or report outcome "partial".`);
     // a plan kept for later is not over with the chat's report (ADR 0342)
     if (r.s.plan && r.s.plan.phase !== 'approved' && result.outcome !== 'blocked') r.s.plan = finishPlan(r.s.plan, Date.now());
     // a correction (amends: true) replaces the result already given, up to MAX_CORRECTIONS; without amends a second
@@ -88,6 +94,7 @@ export abstract class ManagerDelegation extends ManagerRollover {
     r.report = { text: result.summary, at, final: true, ...(result.outcome === 'blocked' ? { blocked: true } : {}) };
     // the deliverable is written only in the report now: its summary is the chat's last line (strip, digest, notices)
     r.s.lastText = cut(result.summary, 300);
+    delete r.s.seenAt;
     this.persist();
     this.updated(r);
     const delegator = this.chats.get(parentId), parent = delegator && this.planHolder(delegator), moved = parent !== delegator;
@@ -356,8 +363,8 @@ export abstract class ManagerDelegation extends ManagerRollover {
     if (review && (!['success', 'partial', 'fail'].includes(result.verdict ?? '') || !['yes', 'partial', 'no'].includes(result.verified ?? ''))) throw new Error('Independent reviews require explicit verdict and verified fields.');
     if (review && (run.endedAt !== undefined || r.s.closedAt)) throw new Error('The review assignment has already ended.');
     this.checkReportVersion(r, result);
-    // «done» while the running plan still has open steps would freeze them as never done: refused, nothing changes
-    const open = r.s.plan?.phase === 'running' && result.outcome === 'done' ? r.s.plan.steps.flatMap((s, i) => ['todo', 'now', 'check'].includes(s.state) ? [`${i + 1}. ${s.title}`] : []) : [];
+    // «done» while the running plan still has unfinished steps (todo/now/check/blocked) would freeze them: refused, nothing changes
+    const open = r.s.plan?.phase === 'running' && result.outcome === 'done' ? r.s.plan.steps.flatMap((s, i) => !ended(s) ? [`${i + 1}. ${s.title}`] : []) : [];
     if (open.length) throw new Error(`agent_report: outcome "done" refused, the plan still has unfinished steps: ${open.join('; ')}. Mark each one with plan_update (done with its proof, or cancelled), or report outcome "partial".`);
     if (r.s.plan && r.s.plan.phase !== 'approved' && result.outcome !== 'blocked') r.s.plan = finishPlan(r.s.plan, Date.now());
     const reported = run.report?.via === 'agent_report' || r.rootReportAt !== undefined && r.rootReportAt >= (r.s.work?.updatedAt ?? 0);
@@ -376,6 +383,7 @@ export abstract class ManagerDelegation extends ManagerRollover {
     r.report = { text: result.summary, at, final: true, ...(result.outcome === 'blocked' ? { blocked: true } : {}) };
     // the deliverable is written only in the report now: its summary is the chat's last line (strip, digest, notices)
     r.s.lastText = cut(result.summary, 300);
+    delete r.s.seenAt;
     r.rootReportAt = at;
     this.persist();
     this.updated(r);
@@ -775,6 +783,7 @@ export abstract class ManagerDelegation extends ManagerRollover {
     this.goOnAfterRefusal(r, item);
     this.recordTurnEnd(r);
     r.s.lastResult = { at: item.at, isError: item.isError, ...(item.interrupted ? { interrupted: true } : {}) };
+    if (!item.interrupted) delete r.s.seenAt;
     // the provider's credit or plan limit ended it (ADR 0346): a role chat waits for its card; any other end is no wait
     if (!(item.isError && !item.interrupted && this.creditStop(r, turnErrors(r.items)))) delete r.s.creditWait;
     r.unfinished = false;

@@ -108,6 +108,25 @@ describe('PlanDots', () => {
   it('shows nothing without a plan, without steps, or while the Strategist still asks', () => {
     for (const p of [undefined, plan('running', []), plan('asking', ['todo']), plan('revising', ['todo'])]) expect(renderToStaticMarkup(createElement(PlanDots, { id: 'p', plan: p }))).toBe('');
   });
+  it('uses unified 0.5-weighted partial percent, excludes cancelled/dropped steps, and hides now when stopped', () => {
+    const mixed = {
+      phase: 'running', at: 0, clarified: [],
+      steps: [
+        { id: 's1', title: 't1', state: 'done' },
+        { id: 's2', title: 't2', state: 'partial' },
+        { id: 's3', title: 't3', state: 'cancelled' },
+        { id: 's4', title: 't4', state: 'now', drop: true },
+        { id: 's5', title: 't5', state: 'now' },
+      ],
+    } as unknown as StrategyPlan;
+    const html = renderToStaticMarkup(createElement(PlanDots, { id: 'u', plan: mixed }));
+    expect(html.match(/<i class="is-[a-z]+"><\/i>/g)).toEqual(['<i class="is-done"></i>', '<i class="is-partial"></i>', '<i class="is-now"></i>']);
+    expect(html).toContain('<b class="gs-pct" data-testid="plan-pct-u" aria-hidden="true">50%</b>');
+    expect(html).toContain('<small data-testid="plan-percent-u" aria-hidden="true">1/3</small>');
+
+    const stoppedHtml = renderToStaticMarkup(createElement(PlanDots, { id: 'st', plan: { ...mixed, stopped: true } }));
+    expect(stoppedHtml.match(/<i class="is-[a-z]+"><\/i>/g)).toEqual(['<i class="is-done"></i>', '<i class="is-partial"></i>', '<i class="is-todo"></i>']);
+  });
 });
 
 describe('StripMeta figures', () => {

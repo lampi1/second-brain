@@ -29,9 +29,9 @@ import { RunResults } from './run/results';
 import { precheckCommand } from './run/precheck';
 import { PlanStore } from './plans/store';
 import { migratePlans } from './plans/migrate';
-import { Plans } from './plans/service';
+import { Plans, type PlansDeps } from './plans/service';
 import { strategistStarter } from './plans/start';
-import { OrchestratorWake } from './chats/orchestrator-wake';
+import { APP_EVENT_LABEL, OrchestratorWake, wakeLine } from './chats/orchestrator-wake';
 import { AppSourceService, cleanEnv, findNode } from './update/source';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -39,10 +39,36 @@ import path from 'node:path';
 import { errText, log } from './log';
 import { AnswerLaterStore } from './later';
 import { Artifacts } from './genui/artifacts';
-import { RequestTracker } from './agents/request-tracker';
 import { releaseId } from './release';
 import { launcherName, restartWaiter, sharedDir } from './platform';
 import type { Ctx } from './wiring-types';
+
+/** Explicit "Aggiornami" catch-up (Opzione 1): flushes held wake buffer + ticks mail + sends one catch-up prompt to the Orchestrator. */
+export function createCatchUp(
+  chats: Pick<ChatService, 'list' | 'send'>,
+  wake: Pick<OrchestratorWake, 'takeHeldForCatchUp' | 'restoreHeldFromCatchUp'>,
+  tickMail?: () => Promise<unknown>,
+): () => Promise<{ chatId: string; flushed: number }> {
+  return async () => {
+    const orch = chats.list().find(c => c.isOrchestrator && !c.closedAt);
+    if (!orch) throw new Error('Nessun Orchestrator aperto al momento.');
+    const events = wake.takeHeldForCatchUp();
+    const lines = events.map(wakeLine);
+    const prompt = [
+      APP_EVENT_LABEL,
+      'L’utente ha cliccato «Aggiornami». Chiama app_digest (since "last") e dagli un punto sintetico su cosa sta succedendo, piani e agenti fermi o in attesa.',
+      ...(lines.length ? ['', 'Novità in coda incluse ora:', ...lines] : []),
+    ].join('\n');
+    try {
+      await chats.send(orch.id, prompt);
+      if (tickMail) await tickMail().catch(() => undefined);
+      return { chatId: orch.id, flushed: events.length };
+    } catch (e) {
+      wake.restoreHeldFromCatchUp(events);
+      throw e;
+    }
+  };
+}
 
 /** app-control results → MCP tool output (objects as JSON text, screenshots as images with their captions). */
 export function toMcp(out: ToolOut): ToolOutput {
@@ -101,38 +127,6 @@ export function attachAppTools(mcp: McpServer, deps: Omit<Parameters<typeof appC
 /** "Rispondi dopo" (main/later.ts): the flag, sent to the page as 'later:changed'. */
 export const createLater = (ctx: Pick<Ctx, 'emitter' | 'userData'>): AnswerLaterStore =>
   new AnswerLaterStore(path.join(ctx.userData, 'answer-later.json'), st => ctx.emitter.emit('later:changed', st));
-
-/** Shared by wiring.ts and demo-wiring.ts: tracks Orchestrator user requests from real app events (ADR 0384). */
-export function attachRequestTracker(
-  ctx: Pick<Ctx, 'emitter' | 'userData'>,
-  chats: ChatService,
-  brain: Pick<BrainService, 'publish'>,
-  now?: () => number,
-): RequestTracker {
-  const seen = new Set(chats.list().map(c => c.id));
-  const tracker = new RequestTracker({
-    userData: ctx.userData,
-    chats: () => chats.list(),
-    pending: () => chats.pending(),
-    emit: (ch, p) => ctx.emitter.emit(ch, p as never),
-    publishFeed: events => brain.publish(events),
-    ...(now ? { now } : {}),
-  });
-  ctx.emitter.tap((channel, payload) => {
-    if (channel === 'chat:updated') {
-      const c = payload as ChatSummary;
-      if (!seen.has(c.id)) { seen.add(c.id); tracker.onChatCreated(c); }
-      else tracker.onChatUpdated(c);
-    } else if (channel === 'chat:removed') {
-      const id = (payload as { chatId: string }).chatId;
-      seen.delete(id);
-      tracker.onChatRemoved(id);
-    } else if (channel === 'pending:added' || channel === 'pending:resolved') {
-      tracker.onPendingChanged();
-    }
-  });
-  return tracker;
-}
 
 /** The runner of "Esegui": blocks are checked against the chat's own assistant messages, run in the chat's folder; the
  *  Orchestrator's note of a worker's step (sys «userStep», ADR 0269) runs its one command in that worker's folder. */
@@ -219,7 +213,20 @@ export function attachRunResults(ctx: Pick<Ctx, 'emitter'>, chats: Pick<ChatServ
 /** The plans (ADR 0359): one per Strategist job or idea, kept by the app from the chats' own events (the emitter tapped once
  *  more); in the app's data, so they outlive the chats and a restart. Their live status is read again once a minute until
  *  stop(); tellTo(wake) says who hears of a job stopped by itself. */
-export function attachPlans(ctx: Pick<Ctx, 'emitter' | 'userData'>, chats: ChatService, brain: Pick<BrainService, 'info' | 'settings' | 'publish'>, now?: () => number): Plans {
+export function roleDefaultOf(agents: Pick<AgentCatalogService, 'list' | 'levelsFor'>): NonNullable<PlansDeps['roleDefault']> {
+  return (role, preset = 'base') => {
+    const cat = agents.list();
+    const profile = cat.profiles.find(p => p.id === role);
+    if (!profile) return null;
+    const pick = agents.levelsFor(profile)[preset][0];
+    if (!pick) return null;
+    const modelMeta = pick.model ? cat.models.find(m => m.engine === pick.engine)?.models.find(x => x.id === pick.model) : undefined;
+    const effort = pick.effort ?? modelMeta?.defaultEffort ?? profile.effort ?? null;
+    return { engine: pick.engine, model: pick.model, ...(effort ? { effort } : {}) };
+  };
+}
+
+export function attachPlans(ctx: Pick<Ctx, 'emitter' | 'userData'>, chats: ChatService, brain: Pick<BrainService, 'info' | 'settings' | 'publish'>, now?: () => number, agents?: Pick<AgentCatalogService, 'list' | 'levelsFor'>): Plans {
   // the old plans and plans become plans, once; the old files stay as they were (plans/migrate.ts)
   const moved = migratePlans({ userData: ctx.userData, brainRoot: brain.info().brainRoot, ...(now ? { now } : {}), reportOf: id => {
     const c = chats.list().find(x => x.id === id), r = c?.delegation?.result ?? (c?.run?.report && c.run.report.via === 'agent_report' ? c.run.report : null);
@@ -230,7 +237,7 @@ export function attachPlans(ctx: Pick<Ctx, 'emitter' | 'userData'>, chats: ChatS
   const orchestrator = (): ChatSummary | undefined => chats.list().find(c => c.isOrchestrator && !c.closedAt);
   const maps = new Plans({ store: new PlanStore(path.join(ctx.userData, 'plans')), chats, emit: id => ctx.emitter.emit('plans:changed', { id }), show: chatId => ctx.emitter.emit('ui:command', { action: 'plan', value: chatId }),
     startStrategist: strategistStarter({ chats, harness: () => brain.settings().orchestratorChats.harness,
-      folderOf: m => [m.owner?.chatId, ...(m.past ?? []).slice().reverse()].map(id => id && chats.list().find(c => c.id === id)?.cwd).find(f => f && fs.existsSync(f)) ?? orchestrator()?.cwd ?? brain.info().brainRoot }), ...(now ? { now } : {}) });
+      folderOf: m => [m.owner?.chatId, ...(m.past ?? []).slice().reverse()].map(id => id && chats.list().find(c => c.id === id)?.cwd).find(f => f && fs.existsSync(f)) ?? orchestrator()?.cwd ?? brain.info().brainRoot }), ...(now ? { now } : {}), ...(agents ? { roleDefault: roleDefaultOf(agents) } : {}) });
   const send = ctx.emitter.emit.bind(ctx.emitter);
   ctx.emitter.emit = (ch, p) => { send(ch, p); maps.observe(ch, p); };
   maps.adopt();

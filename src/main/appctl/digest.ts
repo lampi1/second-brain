@@ -7,7 +7,9 @@
 // ~470k tokens of context re-read per call) and a "stato" took ~11 tool calls (~1 $); this answers it in one call.
 // Used by appctl/tools.ts (tool app_digest); pinned by test/unit/appctl-digest.test.ts.
 import { pickLines } from '../../shared/model-levels';
+import { isChatUnread } from '../../shared/chat-unread';
 import type { ChatSummary, TasksState, PendingRequest, RunInfo } from '../../shared/contract';
+import type { PlanInfo } from '../../shared/plan';
 import { chatName } from '../../shared/orchestrator';
 import { redact } from '../log';
 import { engineLabel } from '../engines/registry';
@@ -30,6 +32,8 @@ export interface DigestInput {
   branch?: (cwd: string) => string | null;
   /** Exactly Workflows.list(): no second chat-derived job state. */
   works?: ProjectedWork[];
+  /** Live plans from Plans.list(). */
+  plans?: PlanInfo[];
 }
 
 const one = (s: string | undefined, n: number): string => { const t = (s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
@@ -93,7 +97,8 @@ export function digest(inp: DigestInput): string {
   const line = (c: ChatSummary, head: string, last = true) => {
     const e = extra(c);
     const tail = last && c.lastText ? ` · ultima riga «${one(c.lastText, 240)}»` : '';
-    return `- ${name(c)}: ${head}${e ? ` · ${e}` : ''}${tail}`;
+    const unread = isChatUnread(c) ? ' · non letto' : '';
+    return `- ${name(c)}: ${head}${e ? ` · ${e}` : ''}${tail}${unread}`;
   };
 
   const wait: string[] = [], err: string[] = [], run: string[] = [], done: string[] = [], same: string[] = [], orchestrators: string[] = [];
@@ -122,14 +127,38 @@ export function digest(inp: DigestInput): string {
 
   const from = since ?? now - 24 * 3600_000;
   const closed = inp.chats.filter(c => c.closedAt && c.closedAt >= from && c.id !== inp.selfId)
-    .map(c => `- «${c.title}» chiusa ${ago(now - c.closedAt!)} fa (${c.closedBy === 'user' ? 'a mano con ✕' : 'automaticamente'}; chiusura ≠ lavoro completato)${c.closedWith ? ` · lavoro aperto tagliato: ${one(c.closedWith, 300)}` : ''}${c.lastText ? ` · ultima riga «${one(c.lastText, 160)}»` : ''}`);
+    .map(c => `- «${c.title}» chiusa ${ago(now - c.closedAt!)} fa (${c.closedBy === 'user' ? 'a mano con ✕' : 'automaticamente'}; chiusura ≠ lavoro completato)${c.closedWith ? ` · lavoro aperto tagliato: ${one(c.closedWith, 300)}` : ''}${c.lastText ? ` · ultima riga «${one(c.lastText, 160)}»` : ''}${isChatUnread(c) ? ' · non letto' : ''}`);
   const titleOf = (id: string) => inp.chats.find(c => c.id === id)?.title ?? id;
   const runs = inp.runs.filter(r => (r.endedAt ?? r.startedAt) >= (since ?? now - 2 * 3600_000))
     .map(r => `- «${titleOf(r.chatId)}»: \`${one(redact(r.code.split('\n')[0] ?? ''), 120)}\` ${r.state === 'running' ? 'in corso' : `${r.state}, uscita ${r.exitCode ?? '-'}`}`);
 
+  const planStateLabel = (p: PlanInfo): string | null => {
+    if (p.state === 'toApprove') return 'aspetta approvazione';
+    if (p.state === 'running') return 'in corso';
+    if (p.state === 'stopped') return 'fermo';
+    if (p.state === 'idea' && p.planning) return 'in intervista';
+    if (p.state === 'finished' && p.seenAt === undefined) return 'finito · non letto';
+    if (p.doubts?.open) return 'con dubbi aperti';
+    return null;
+  };
+  const planLines = (inp.plans ?? []).flatMap(p => {
+    const label = planStateLabel(p);
+    if (!label) return [];
+    const sticky = p.state === 'toApprove' || p.state === 'stopped' || (p.state === 'finished' && p.seenAt === undefined) || !!p.doubts?.open;
+    if (since !== null && p.updatedAt < since && !sticky) return [];
+    const progress = p.steps ? ` · ${p.done}/${p.steps} (${p.percent}%)` : '';
+    const extraParts = [
+      p.blocked ? `${p.blocked} bloccati` : '',
+      p.partial ? `${p.partial} parziali` : '',
+      p.doubts?.open ? `${p.doubts.open} dubbi aperti` : '',
+    ].filter(Boolean);
+    return [`- «${p.title}» (${p.id}): ${label}${progress}${extraParts.length ? ` · ${extraParts.join(' · ')}` : ''}`];
+  });
+
   const counts = [`${open.filter(c => !c.isOrchestrator).length} chat aperte`, wait.length + toldWait && `${wait.length + toldWait} richieste per l'utente`, err.length + toldErr && `${err.length + toldErr} in errore`, run.length && `${run.length} al lavoro`].filter(Boolean).join(', ');
   const out = [`Stato alle ${hhmm(now)}${since !== null ? ` (novità dalle ${hhmm(since)})` : ''}: ${counts}.`];
   const section = (title: string, rows: string[]) => { if (rows.length) out.push('', `${title}:`, ...rows); };
+  section('Piani', planLines);
   section('Lavori (stessa proiezione di app_work_list)', (inp.works ?? []).filter(w => since === null || w.updatedAt >= since || w.coordination.state !== 'done').map(w => {
     const p = w.coordination;
     return `- «${w.title}» (${w.id}, v${w.version}): ${p.state} · fase ${w.stage}${p.waitingOn ? ` · attesa: ${one(p.waitingOn, 300)}` : ''}${p.nextAction ? ` · prossima azione: ${one(p.nextAction, 300)}` : ''}\n  Prove: ${p.evidence.map(e => `${e.source}:${e.id} ${one(e.detail, 240)}`).join(' · ')}`;

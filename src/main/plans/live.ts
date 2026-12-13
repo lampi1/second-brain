@@ -125,7 +125,7 @@ function whyStopped(m: Plan, owner: ChatSummary | undefined, i: LiveInput): Plan
 
 /** The live status of a map: one entry per box (undefined = nothing to say beyond its state), and the map's row. */
 export function liveOf(m: Plan, i: LiveInput): { boxes: (StepLive | undefined)[]; map: PlanLive | undefined } {
-  const { byId, below } = index(i.chats), ownerId = m.owner?.chatId, drawn = stepViews(m.plan);
+  const { byId, below } = index(i.chats), ownerId = m.owner?.chatId, drawn = stepViews(m.plan, m.state === 'stopped');
   const worker = (id: string, n: number | undefined, deep: boolean): PlanWorker => {
     const c = byId.get(id);
     return { chatId: id, title: c?.title ?? '', ...readingOf(c, i.asks), ...(n ? { n } : {}), ...(deep ? { below: true as const } : {}) };

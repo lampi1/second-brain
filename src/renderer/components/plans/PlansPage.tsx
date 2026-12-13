@@ -19,7 +19,7 @@ import { IconChat, IconSearch, IconX } from '../Icons';
 import { Select } from '../Select';
 import { LiveLine, whyOf } from './LiveBits';
 import { actionLabel, ProgressBar, StateChip, usePlanAction } from './PlanBits';
-import { PlanView, wantReplan } from './PlanView';
+import { PlanView } from './PlanView';
 import './plans.css';
 
 const START: PlanFilter = { trash: false, query: '', project: '', sort: 'recent' };
@@ -117,7 +117,7 @@ export function PlanRow({ info, now }: { info: PlanInfo; now: number }) {
     </button>
     <span className="pl-row-actions">
       {ROW_BUTTONS.filter(a => can.has(a)).map(a => <button key={a} type="button" className="btn btn-ghost btn-s" disabled={busy}
-        onClick={() => { if (a === 'replan') { wantReplan(info.id); open(); } else void run(info, a); }} data-testid={`pl-do-${a}-${info.id}`}>{actionLabel(a, info.state)}</button>)}
+        onClick={() => void run(info, a)} data-testid={`pl-do-${a}-${info.id}`}>{actionLabel(a, info.state)}</button>)}
       {info.deleted && (sure
         ? <button type="button" className="btn btn-s pl-danger" onClick={() => void forget()} data-testid={`pl-forget-yes-${info.id}`} title={t('plans.forget.ask')}>{t('plans.forget.yes')}</button>
         : <button type="button" className="btn btn-ghost btn-s" onClick={() => setSure(true)} data-testid={`pl-forget-${info.id}`}>{t('plans.do.forget')}</button>)}

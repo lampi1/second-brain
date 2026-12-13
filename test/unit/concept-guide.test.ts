@@ -16,8 +16,19 @@ describe('the plan of a job in the cards (ADR 0361)', () => {
       expect(p.en).not.toMatch(/on the (job|project)’s map/);
     }
     const plan = all.find(p => p.it.startsWith('Con Plan lo Strategist'))!;
-    for (const words of ['Piani (G B)', '«Approva e parti»', '«Approva, parti dopo»', '«Cambia il piano»']) expect(plan.it).toContain(words);
-    for (const words of ['Plans page (G B)', '«Approva e parti»', '«Approva, parti dopo»', '«Cambia il piano»']) expect(plan.en).toContain(words);
+    for (const words of ['Piani (G B)', '«Approva e parti»', '«Approva, parti dopo»', 'Orchestrator']) expect(plan.it).toContain(words);
+    for (const words of ['Plans page (G B)', '«Approva e parti»', '«Approva, parti dopo»', 'Orchestrator']) expect(plan.en).toContain(words);
+    // Removed UI actions (Riprogetta / Replan / Cambia il piano / tracked Richieste) stay out of Plans & Orchestrator cards.
+    const plansCard = CONCEPTS.find(c => c.id === 'plans')!;
+    const orchCard = CONCEPTS.find(c => c.id === 'orchestrator')!;
+    const grindCard = CONCEPTS.find(c => c.id === 'grindhouse')!;
+    for (const p of plansCard.points) {
+      expect(p.it).not.toMatch(/Riprogetta|Cambia il piano/);
+      expect(p.en).not.toMatch(/\bReplan\b|Cambia il piano/);
+    }
+    expect(plansCard.points.map(p => p.it).join(' ')).toContain('da fare');
+    expect(grindCard.points.map(p => p.it).join(' ')).toContain('Da leggere');
+    expect(orchCard.points.map(p => p.it).join(' ')).toContain('Aggiornami');
   });
 });
 

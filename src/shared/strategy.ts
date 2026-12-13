@@ -14,7 +14,7 @@ import { isWorkRole, type WorkRoleId } from './roles';
 import type { DelegationOutcome } from './delegation';
 import { reservedText } from './away';
 import { isPresetId, PRESET_IDS, type PresetId } from './model-presets';
-import { circleOf, clashes, ended, nextStepId, progressOf, readSteps, readySteps, stepState, waitingFor, STEP_CHATS_MAX, STEP_PROOF_MAX, STEPS_ALL_MAX, TOUCHES_MAX, TOUCH_LEN, type PlanStep, type StepProof, type StepState } from './plan-steps';
+import { circleOf, clashes, ended, nextStepId, progressOf, readSteps, readySteps, stepState, waitingFor, STEP_CHATS_MAX, STEP_PROOF_MAX, STEPS_ALL_MAX, TOUCHES_MAX, TOUCH_LEN, type PlanStep, type StepProof, type StepRunModel, type StepState } from './plan-steps';
 import { readDoubts, type PlanDoubt } from './plan-doubts';
 
 /** asking = it questions the user · proposed = the plan waits for the user's ok · revising = the user asked for changes ·
@@ -22,7 +22,7 @@ import { readDoubts, type PlanDoubt } from './plan-doubts';
  *  under way · done = the job is over: its steps stay what they are (ADR 0359) */
 export type PlanPhase = 'asking' | 'proposed' | 'revising' | 'approved' | 'running' | 'done';
 const PLAN_PHASES: readonly PlanPhase[] = ['asking', 'proposed', 'revising', 'approved', 'running', 'done'];
-export type { PlanStep, StepState, StepProof } from './plan-steps';
+export type { PlanStep, StepState, StepProof, StepRunModel } from './plan-steps';
 /** One answer the user gave while it asked: what was asked (the question's short header, else the question) and the answer. */
 export interface Clarified {
   q: string; a: string;
@@ -316,13 +316,13 @@ export function withAdded(plan: StrategyPlan, step: PlanStep, now: number): Stra
   return { ...plan, phase: 'running', at: plan.phase === 'done' ? now : plan.at, steps: [...plan.steps, { ...step, state: 'todo', added: true }] };
 }
 
-/** Step i got these delegated chats: it is under way. */
-export function withDelegated(plan: StrategyPlan, i: number, chatIds: string[], now: number): StrategyPlan {
+/** Step i got these delegated chats: it is under way, with an immutable snapshot of the launched model. */
+export function withDelegated(plan: StrategyPlan, i: number, chatIds: string[], now: number, runModel?: StepRunModel): StrategyPlan {
   const s = plan.steps[i]!;
   // A reused conversation now belongs to this step; its prior run remains in the run ledger.
   const moved = { ...plan, steps: plan.steps.map((step, k) => k === i || !step.chatIds ? step : { ...step, chatIds: step.chatIds.filter(id => !chatIds.includes(id)) }) };
   const next = withStep(moved, i, 'now', now);
-  next.steps[i] = { ...next.steps[i]!, chatIds: [...new Set([...(s.chatIds ?? []), ...chatIds])].slice(-STEP_CHATS_MAX) };
+  next.steps[i] = { ...next.steps[i]!, chatIds: [...new Set([...(s.chatIds ?? []), ...chatIds])].slice(-STEP_CHATS_MAX), ...(runModel ? { runModel } : {}) };
   return next;
 }
 
@@ -344,8 +344,9 @@ export function afterReopen(plan: StrategyPlan, chatId: string): StrategyPlan {
   return i < 0 ? plan : withStep(plan, i, 'now', Date.now());
 }
 
-/** The Strategist's final report ends the plan, and changes no step: what was not done stays what it was (ADR 0359). */
+/** The Strategist's final report ends the plan when every step has ended; open steps keep the plan unfinished (ADR 0359). */
 export function finishPlan(plan: StrategyPlan, now: number): StrategyPlan {
+  if (plan.steps.some(s => !ended(s))) return plan;
   const { stopped: _x, putAway: _p, ...rest } = plan;
   return { ...rest, phase: 'done', at: now };
 }

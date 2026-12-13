@@ -23,13 +23,16 @@
 // test/unit/plans/service.test.ts and test/unit/agents/plan-chats.test.ts.
 import crypto from 'node:crypto';
 import type { ChatSummary, PendingRequest } from '@shared/contract';
+import type { PresetId } from '@shared/model-presets';
 import { approvalGate } from '@shared/plan-doubts';
 import { PLAN_LIMITS, planActions, stepViews, waitsForUser, planInfo, type Plan, type PlanAction, type PlanInfo, type PlanLink, type PlanState, type PlanFull } from '@shared/plan';
 import { applySteps, type StepOp } from '@shared/plan-edit';
+import type { WorkRoleId } from '@shared/roles';
 import type { StrategyPlan } from '@shared/strategy';
+import { routingFor } from '../agents/catalog';
 import { errText, log } from '../log';
 import { ORCHESTRATOR_USER_LABEL } from '@shared/agent-label';
-import { ended } from '@shared/plan-steps';
+import { asStepEffort, ended, parseTaskRouting, type StepRunModel } from '@shared/plan-steps';
 import { HANDED_TEXT } from './start';
 import { follow, left, ownsJob, requestOf, settle, stateLine, summaryOf, taskOf, titleOf } from './follow';
 import { asksOf, liveOf, movesBelow, type LiveInput } from './live';
@@ -76,6 +79,8 @@ export interface PlansDeps {
   startStrategist?(map: Plan, change: string | undefined, by: string, cwd?: string, handed?: boolean): Promise<ChatSummary>;
   /** a plan just came to wait for the user's ok: its page opens (the chat that owns it) */
   show?(chatId: string): void;
+  /** resolves a role+preset default engine/model/effort for editable todo steps when role card omits model */
+  roleDefault?(role: WorkRoleId, preset?: PresetId): StepRunModel | null;
   now?: () => number;
   newId?: () => string;
 }
@@ -350,11 +355,28 @@ export class Plans {
     if (!now) return null;
     const m = version === undefined || version === now.version ? now : this.d.store.version(id, version);
     if (!m) return null;
-    const record = structuredClone(m), steps = stepViews(record.plan), history = this.d.store.history(id), chats = this.d.chats.list();
+    const record = structuredClone(m), steps = stepViews(record.plan, record.state === 'stopped'), history = this.d.store.history(id), chats = this.d.chats.list();
+    const chatsById = new Map(chats.map(c => [c.id, c]));
+    const excluded = record.owner ? routingFor(record.owner.chatId, chats).exclude : [];
+    const enrichedSteps = steps.map(b => {
+      if (!b.canEditRouting) {
+        if (b.actual) return b;
+        const cid = [...b.chatIds].reverse().find(id2 => chatsById.has(id2)) ?? b.proof?.chatId;
+        const c = cid ? chatsById.get(cid) : undefined;
+        if (!c) return b;
+        const eff = asStepEffort(c.effortStatus?.effective ?? c.effortStatus?.submitted ?? c.effort);
+        return { ...b, actual: { engine: c.harness, model: c.model || null, ...(eff ? { effort: eff } : {}) } };
+      }
+      if (!b.routing && this.d.roleDefault) {
+        const def = this.d.roleDefault(b.role ?? 'strategist', b.preset);
+        if (def) return { ...b, defaultRouting: def };
+      }
+      return b;
+    });
     // an earlier version is only what it was
-    if (record.version !== now.version) return { record, info: { ...planInfo(record), can: [] }, steps, history, questions: [] };
+    if (record.version !== now.version) return { record, info: { ...planInfo(record), can: [] }, steps: enrichedSteps, history, questions: [], ...(excluded.length ? { excludedEngines: excluded } : {}) };
     const live = this.live(record, chats);
-    return { record, info: { ...planInfo(record), ...(live.map ? { live: live.map } : {}) }, steps: steps.map((b, i) => (live.boxes[i] ? { ...b, live: live.boxes[i] } : b)), history, questions: structuredClone(asksOf(record, chats)) };
+    return { record, info: { ...planInfo(record), ...(live.map ? { live: live.map } : {}) }, steps: enrichedSteps.map((b, i) => (live.boxes[i] ? { ...b, live: live.boxes[i] } : b)), history, questions: structuredClone(asksOf(record, chats)), ...(excluded.length ? { excludedEngines: excluded } : {}) };
   }
 
   /** A plan from an idea alone: no chat is started. */
@@ -411,6 +433,19 @@ export class Plans {
     if (this.busy.has(id)) throw new Error('Un’azione su questo piano è già in corso.');
     const words = c.set || c.add || c.remove ? this.withWords(m, c) : m;
     if (c.steps?.length) {
+      const excluded = m.owner ? routingFor(m.owner.chatId, this.d.chats.list()).exclude : [];
+      if (excluded.length) {
+        const excludedLower = excluded.map(e => e.toLowerCase());
+        for (const op of c.steps) {
+          if ('routing' in op && op.routing !== undefined) {
+            const parsed = parseTaskRouting(op.routing);
+            if (!parsed.ok) throw new Error(parsed.error);
+            if (parsed.value?.engine && excludedLower.includes(parsed.value.engine.toLowerCase())) {
+              throw new Error(`${parsed.value.engine} è escluso per questo albero di lavoro.`);
+            }
+          }
+        }
+      }
       const chat = this.liveChat(m);
       // a live chat carries the plan: the steps change there, and the plan follows it
       if (chat && this.d.chats.planEdit) {
@@ -624,7 +659,8 @@ export class Plans {
         return;
       case 'seen': {
         const now = this.now();
-        this.edit(m.id, by, x => settle({ ...x, seenAt: x.seenAt ?? now, archivedAt: now }));
+        this.edit(m.id, by, x => ({ ...x, seenAt: x.seenAt ?? now }));
+        return;
       }
     }
   }

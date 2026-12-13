@@ -424,6 +424,30 @@ export class OrchestratorWake {
     return true;
   }
 
+  /** Pop held buffer items for an explicit manual catch-up ("Aggiornami"), clearing active wake timers. */
+  takeHeldForCatchUp(): WakeEvent[] {
+    for (const [k, e] of this.buffer) if (!this.kept(e)) this.buffer.delete(k);
+    const events = [...this.buffer.values()].sort((a, b) => a.at - b.at);
+    if (events.length) {
+      this.buffer.clear();
+      if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+      this.dueAt = 0;
+      this.changed();
+    }
+    return events;
+  }
+
+  /** Re-queue held items if a manual catch-up failed to reach the Orchestrator. */
+  restoreHeldFromCatchUp(events: readonly WakeEvent[]): void {
+    if (!events.length) return;
+    for (const e of events) {
+      const key = slotOf(e);
+      if (!this.buffer.has(key) && this.kept(e)) this.buffer.set(key, e);
+    }
+    this.changed();
+    this.reschedule();
+  }
+
   /** The thread moved again (workflows/driver.ts): its stalled news, if still waiting, would restart work already going. */
   unstalled(threadId: string): void {
     if (!this.buffer.delete(slotOf({ chatId: `work:${threadId}`, kind: 'stalled', at: 0 }))) return;

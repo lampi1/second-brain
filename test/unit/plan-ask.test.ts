@@ -30,12 +30,18 @@ describe('lib/plan-ask.ts', () => {
     expect(planQuestion(chat, [form, group], false)).toBeUndefined();
     expect(planQuestion(chat, [form, group, native], false)).toBe(native);
   });
-  it('lists the plans waiting for the user, oldest first, as keys that read back', () => {
+  it('lists the plans waiting for the user, oldest first, as keys that read back; keeps app-closed proposed plans', () => {
     const s = { chats: {
       b: { id: 'b', plan: plan({ at: 20 }) }, a: { id: 'a', plan: plan({ at: 10 }) },
+      auto: { id: 'auto', closedAt: 6, closedBy: 'auto', plan: plan({ at: 15 }) },
+      userClosed: { id: 'uc', closedAt: 6, closedBy: 'user', plan: plan({ at: 16 }) },
+      stoppedProp: { id: 'sp', closedAt: 6, closedBy: 'auto', plan: plan({ at: 17, stopped: true }) },
       run: { id: 'run', plan: plan({ phase: 'running' }) }, gone: { id: 'gone', closedAt: 5, plan: plan() }, none: { id: 'none' },
     } } as unknown as { chats: Record<string, ChatSummary> };
-    expect(planAskKeys(s)).toEqual(['a/plan@10', 'b/plan@20']);
+    expect(planAskKeys(s)).toEqual(['a/plan@10', 'auto/plan@15', 'b/plan@20']);
+    expect(planWaits(s.chats.auto)).toBe(true);
+    expect(planWaits(s.chats.userClosed)).toBe(false);
+    expect(planWaits(s.chats.stoppedProp)).toBe(false);
     expect(planAskKey('a', 10)).toBe('a/plan@10');
     expect(planAskOf('a/plan@10')).toEqual({ type: 'plan', id: 'plan@10', chatId: 'a', at: 10 });
     expect(planAskOf('c/x/plan@7')).toMatchObject({ chatId: 'c/x', at: 7 });
