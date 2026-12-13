@@ -1663,8 +1663,10 @@ export class AcpSession implements HarnessSession {
 
   private pending(req: Omit<PendingRequest, 'chatId'>, whole?: unknown): void {
     log.info('chats', 'acp asks', { chat: this.opts.chatId, op: 'execute_tool', data: { engine: this.engine, requestId: req.id, type: req.type, tool: req.tool } });
-    this.setState('waiting');
+    // Run the gates before transitioning to waiting so auto-permitted/answered requests never emit a spurious
+    // waiting -> running transition mid-turn (#514), and user-facing requests populate pending before waiting.
     this.sink.pending(req, whole);
+    if (this.asks.has(req.id)) this.setState('waiting');
   }
 
   private onNotification(method: string, p: Obj): void {

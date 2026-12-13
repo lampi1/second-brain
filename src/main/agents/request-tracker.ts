@@ -57,7 +57,7 @@ const cut = (s: string | undefined, n = 140): string => {
 };
 
 const isWorkingChat = (c: ChatSummary): boolean =>
-  !c.closedAt && (c.state === 'running' || c.state === 'starting' || !!c.queued || !!c.background || c.plan?.phase === 'running' || c.plan?.phase === 'approved');
+  !c.closedAt && (c.state === 'running' || c.state === 'starting' || c.state === 'waiting' || !!c.queued || !!c.background || c.plan?.phase === 'running' || c.plan?.phase === 'approved');
 
 const isBlockedChat = (c: ChatSummary): boolean =>
   c.state === 'error'
@@ -259,7 +259,8 @@ export class RequestTracker {
       const prevState = r.state;
       const waitingInfo = this.findWaiting(r, tree, byId, pendingByChat, isCurrentOrchTurn);
       const anyThreadWorking = tree.some(isWorkingChat);
-      const orchWorking = !!orch && !orch.closedAt && (orch.state === 'running' || orch.state === 'starting') && isCurrentOrchTurn;
+      // Waiting without a visible pending request (e.g. mid-turn gate/runtime-host check or answer resolution) is still working (#514).
+      const orchWorking = !!orch && !orch.closedAt && (orch.state === 'running' || orch.state === 'starting' || orch.state === 'waiting') && isCurrentOrchTurn;
       const working = anyThreadWorking || orchWorking;
 
       if (waitingInfo || working) r.startedWorking = true;

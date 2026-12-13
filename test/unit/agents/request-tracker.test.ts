@@ -170,4 +170,94 @@ describe('RequestTracker', () => {
     expect(joined.id).toBe(first.id);
     expect(joined.updatedAt).toBeGreaterThan(first.updatedAt);
   });
+
+  it('never emits request-finished when Orchestrator or worker enters waiting with no user-facing pending request (#514)', () => {
+    const h = makeHarness();
+    const tracker = h.create();
+
+    const r1 = tracker.onUserMessage({ orchestratorChatId: 'orch', text: 'Leggi i file del repository e verifica' })!;
+    h.step(500);
+    // Orchestrator starts running
+    const running = chat({ id: 'orch', title: 'Orchestrator', isOrchestrator: true, state: 'running', updatedAt: 1_000_500 });
+    h.setChats([running]);
+    tracker.onChatUpdated(running);
+    expect(tracker.list().find(r => r.id === r1.id)?.state).toBe('working');
+
+    // Transient waiting with empty pending() (e.g. runtime-host auto-permit or mid-turn gate check)
+    h.step(10);
+    const waitingNoPending = chat({ id: 'orch', title: 'Orchestrator', isOrchestrator: true, state: 'waiting', pending: 0, updatedAt: 1_000_510 });
+    h.setChats([waitingNoPending]);
+    tracker.onChatUpdated(waitingNoPending);
+    expect(tracker.list().find(r => r.id === r1.id)?.state).toBe('working');
+    expect(h.notices()).toHaveLength(0);
+    expect(h.feeds).toHaveLength(0);
+
+    // Resumes running
+    h.step(10);
+    h.setChats([chat({ id: 'orch', title: 'Orchestrator', isOrchestrator: true, state: 'running', updatedAt: 1_000_520 })]);
+    tracker.onChatUpdated();
+    expect(tracker.list().find(r => r.id === r1.id)?.state).toBe('working');
+    expect(h.notices()).toHaveLength(0);
+
+    // Non-auto-permitted permission shows up in pending() -> needs_you (never finished)
+    h.step(100);
+    h.setPending([{ id: 'p1', chatId: 'orch', type: 'permission', tool: 'Write', title: 'Write file', detail: '', input: {}, at: 1_000_620 }]);
+    h.setChats([chat({ id: 'orch', title: 'Orchestrator', isOrchestrator: true, state: 'waiting', pending: 1, updatedAt: 1_000_620 })]);
+    tracker.onPendingChanged();
+    tracker.onChatUpdated();
+    expect(tracker.list().find(r => r.id === r1.id)?.state).toBe('needs_you');
+    expect(h.notices().map(n => n.state)).toEqual(['needs_you']);
+
+    // User answers: pending clears before state flips back to running -> stays working (never finished)
+    h.step(500);
+    h.setPending([]);
+    h.setChats([chat({ id: 'orch', title: 'Orchestrator', isOrchestrator: true, state: 'waiting', pending: 0, updatedAt: 1_001_120 })]);
+    tracker.onPendingChanged();
+    expect(tracker.list().find(r => r.id === r1.id)?.state).toBe('working');
+    expect(h.notices().map(n => n.state)).toEqual(['needs_you']);
+
+    // Real turn end -> finished once
+    h.step(500);
+    h.setChats([chat({ id: 'orch', title: 'Orchestrator', isOrchestrator: true, state: 'idle', lastText: 'Fatto', updatedAt: 1_001_620 })]);
+    tracker.onTurnEnd({ chatId: 'orch', isError: false });
+    expect(tracker.list().find(r => r.id === r1.id)?.state).toBe('finished');
+    expect(h.notices().map(n => n.state)).toEqual(['needs_you', 'finished']);
+    expect(h.feeds.map(f => f.kind)).toEqual(['request-needs-you', 'request-finished']);
+  });
+
+  it('keeps worker thread in working when thread state is waiting without user-facing pending request (#514)', () => {
+    const h = makeHarness();
+    const tracker = h.create();
+
+    const r1 = tracker.onUserMessage({ orchestratorChatId: 'orch', text: 'Controlla il servizio di stampa' })!;
+    h.step(500);
+    h.setChats([
+      chat({ id: 'orch', title: 'Orchestrator', isOrchestrator: true, state: 'idle', updatedAt: 1_000_500 }),
+      chat({ id: 'w1', title: 'Scout', state: 'running', updatedAt: 1_000_500 }),
+    ]);
+    tracker.onOrchestratorTouchedChat('w1');
+    expect(tracker.list().find(r => r.id === r1.id)?.state).toBe('working');
+
+    // Worker hits auto-permitted tool over runtime host -> waiting with pending: 0
+    h.step(10);
+    const wWaiting = chat({ id: 'w1', title: 'Scout', state: 'waiting', pending: 0, updatedAt: 1_000_510 });
+    h.setChats([
+      chat({ id: 'orch', title: 'Orchestrator', isOrchestrator: true, state: 'idle', updatedAt: 1_000_500 }),
+      wWaiting,
+    ]);
+    tracker.onChatUpdated(wWaiting);
+    expect(tracker.list().find(r => r.id === r1.id)?.state).toBe('working');
+    expect(h.notices()).toHaveLength(0);
+
+    // Worker finishes -> finished once
+    h.step(500);
+    const wDone = chat({ id: 'w1', title: 'Scout', state: 'idle', lastText: 'Tutto ok', updatedAt: 1_001_010 });
+    h.setChats([
+      chat({ id: 'orch', title: 'Orchestrator', isOrchestrator: true, state: 'idle', updatedAt: 1_000_500 }),
+      wDone,
+    ]);
+    tracker.onChatUpdated(wDone);
+    expect(tracker.list().find(r => r.id === r1.id)?.state).toBe('finished');
+    expect(h.notices().map(n => n.state)).toEqual(['finished']);
+  });
 });
