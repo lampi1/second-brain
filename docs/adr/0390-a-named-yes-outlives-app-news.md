@@ -1,7 +1,8 @@
 # ADR 0390 · The user's «Sì» to a named action is not voided by app news or agents' mail, only by his own words
 
 Date: 2026-12-11 · Status: accepted (owner, 2026-12-11: a message written by the app or by an agent never cancels the
-user's Sì; only his own later message or a different action does) · Amends: ADR 0371 (strict changes) · Builds on:
+user's Sì; only his own later message or a different action does; owner, 2026-12-13: connector `test` no longer asks for
+consent at all, while awaiting connectors stay refused and strict actions keep the named-Sì rule) · Amends: ADR 0371 (strict changes) · Builds on:
 ADR 0149, ADR 0207, ADR 0361
 
 ## Context
@@ -24,11 +25,12 @@ word (`names`), passes whatever came after it. The connector actions, the undos 
 ## Decision
 
 1. Every strict action that goes through `asked` now has its canonical sentence, the same kind ADR 0361 gives a setting:
-   `Prova il connettore «X».`, `Togli il connettore «X».`, `Aggiungi il connettore «X».`,
+   `Togli il connettore «X».`, `Aggiungi il connettore «X».`,
    `Connettore «X», <campo>: <valore>.` (env and headers by their names only, never a value),
    `Connettore «X», accesso di <ruolo>: <valore>.`, `Annulla la modifica <id> dei connettori.`,
    `Annulla la modifica <id> delle impostazioni.`, `<Ruolo>: torna alla versione <n>.`,
    `Il mio profilo, <campo>: <valore>.`, and the setting's own sentence for a folder setting.
+   (Connector `test` initially used `Prova il connettore «X».` too, until the owner decided on 2026-12-13 that testing an already-activated connector needs no consent.)
 2. When `userAsked` fails, a recent «Sì» (10 minutes, `CONFIG_ASK_MIN`) whose card holds that sentence as one sentence
    is the proof, whatever the app or an agent wrote after it. It is spent with the action: one yes, one action.
 3. Only the user's own later words end that «Sì» (`userWords`: a message he typed on the PC, or one from the phone; never
