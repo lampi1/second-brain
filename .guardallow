@@ -166,6 +166,7 @@ test/unit/flows/package.test.ts assigned-secret sha256:e15458704bfd8fa9401686603
 
 # Public Microsoft App Service task/build-policy IDs; synthetic fixtures and pre-existing dummy redaction secrets.
 # Exact content reviewed for unattended routine contracts; no company configuration or credentials.
+docs/routine-test-targets.md guid sha256:b250b7d1d6e18cced61cf9b0fa2df8902bdbf261312ec018d3ee703c70449452
 src/main/flows/app-service-target.ts guid sha256:9ed7622aa6b6f39a05e06cbe9f365e3f6f0e4a481dfbde656bf22b0c5257004a
 src/main/flows/pr-validation.ts guid sha256:6d55b300535fa39b90a78d9780f41cb87ad9ad64f4eba4bb43b37b0201e4d3af
 # Same public Azure DevOps Build policy type id; only sameArtifact became exported for link-pr.
@@ -195,6 +196,9 @@ test/unit/flows/browser-write.test.ts url-credentials sha256:3bb14568f2bb15b5496
 test/unit/flows/browser-write.test.ts email sha256:3bb14568f2bb15b549647e85f6ab429da2eac66daae0bbd7d6a4e8f5f303149b
 test/unit/log.test.ts assigned-secret sha256:6bc1441b9e4d2e63366cef188a6de7414e5c7a344871d328bd51a4906b85abef
 test/unit/browser-site-vault.test.ts assigned-secret sha256:d775d7d97fdce3f9018dd34ca46e13543afa2401420f98850ed43a4965cc1bd0
+# Retained sha256 pins for pre-#450 commits in unpushed multi-commit pushes (guard-push validates commits against tip .guardallow).
+packages/routine-runtime/src/devops-host/app-service-target.ts guid sha256:bd1fb5655f951e404f8ab0b800720f7ad5be1a8a8e73d682606d8f3d404839a1
+packages/routine-runtime/src/devops-host/pr-validation.ts guid sha256:d5b439c4cd2a35d3eb76afaa80cf4410dcfb409c059aed8d2db717896cc8e740
 docs/screenshots/browser.webp binary-media sha256:5ac0906fa5ed67bb9a4deb199551c7cf20a7e8e0b2a37bf409cdf666c2a5ec82
 docs/screenshots/plan.webp binary-media sha256:c3a2737eb6c09195f6f3c84f32903f4e2670119b33526509424b62af229fb1d5
 docs/screenshots/costs.webp binary-media sha256:c2e6d6733dafe8e3aba50a5f8d71a8fe01e304d65db927b9baa526505a0956bc
