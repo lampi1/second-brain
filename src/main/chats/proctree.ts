@@ -17,7 +17,7 @@ import { errText, log } from '../log';
 import { etimeSeconds } from '../platform';
 import { killTrees } from './cli';
 import { jobGuard, type JobMember } from './jobguard';
-import { leasedIn, leasedPids } from './leased-procs';
+import { isConhost, leasedIn, leasedPids } from './leased-procs';
 import { listLinuxProcesses } from './linux-procs';
 
 export interface Proc { pid: number; ppid: number; /** creation time, ms since epoch */ created: number; /** image name, e.g. node.exe */ name?: string }
@@ -53,7 +53,8 @@ export function descendants(procs: readonly Proc[], root: Root, opts: { live?: b
   const kids = new Map<number, Proc[]>();
   for (const p of procs) { if (p.pid !== p.ppid) kids.set(p.ppid, [...(kids.get(p.ppid) ?? []), p]); }
   const out: Proc[] = [];
-  const seen = new Set<number>([root.pid, ...leasedPids(), ...(opts.spare ?? [])]); // a leased environment is never walked into
+  const leased = leasedPids();
+  const seen = new Set<number>([root.pid, ...leased, ...(opts.spare ?? [])]); // a leased environment is never walked into
   // the engine's own children were born before it exited, and before any process that took its pid since; `live`:
   // the engine still runs (the list holds the engine itself, not a reuser), so no upper bound
   const reuser = opts.live ? undefined : procs.find(p => p.pid === root.pid);
@@ -64,7 +65,7 @@ export function descendants(procs: readonly Proc[], root: Root, opts: { live?: b
     for (const c of kids.get(n.pid) ?? []) {
       if (seen.has(c.pid) || c.created < n.created - CHILD_SLACK_MS || c.created >= n.until) continue;
       seen.add(c.pid);
-      if (!isTool(c.name)) continue;
+      if (!isTool(c.name) || (leased.size && isConhost(c.name))) continue;
       out.push(c);
       queue.push({ pid: c.pid, created: c.created, until: Infinity });
     }
@@ -172,7 +173,7 @@ export function quitReapScript(roots: { pid: number; created: number; /** when i
     "      foreach ($c in $all) {",
     `        if ($c.Pp -ne $n[0] -or $c.Id -eq $c.Pp -or $seen.ContainsKey($c.Id) -or $c.Made -lt ($n[1] - ${CHILD_SLACK_MS}) -or $c.Made -ge $n[2]) { continue }`,
     "        $seen[$c.Id] = $true",
-    "        if ($c.Name -notmatch $tool) { continue }",
+    "        if ($c.Name -notmatch $tool -or ($leased.Count -and $c.Name -match '^conhost(\\.exe)?$')) { continue }",
     "        [void]$out.Add($c.Id); $queue.Enqueue(@($c.Id, $c.Made, [double]::PositiveInfinity))",
     "      }",
     "    }",
@@ -277,14 +278,15 @@ export function jobTools(members: JobMember[], rootPid: number): JobMember[] {
 
 /** After an engine exited (and its chat no longer keeps its children): kills the tools it left. With a job: its
  *  members, then the job is released so the user's programs outlive the app; without one: the process-list walk. */
-export async function reapEngine(root: Root, ctx: { chatId: string; what: string }): Promise<number> {
-  if (!jobGuard.has(root.job)) return reapTree(root, ctx);
-  const members = await jobGuard.members(root.job), spared = leasedIn(members);
-  const left = jobTools(members, root.pid).filter(p => !spared.has(p.pid));
+export async function reapEngine(root: Root, ctx: { chatId: string; what: string }, opts: { end?: (pid: number) => void; list?: typeof listProcesses; recheckMs?: number } = {}): Promise<number> {
+  if (!jobGuard.has(root.job)) return reapTree(root, ctx, opts);
+  const members = await jobGuard.members(root.job), leased = leasedPids(), spared = leasedIn(members, leased);
+  const left = jobTools(members, root.pid).filter(p => !spared.has(p.pid) && !(leased.size && isConhost(p.name)));
   if (spared.size) log.info('chats', 'leased processes left running', { chat: ctx.chatId, data: { root: root.pid, pids: [...spared] } });
   if (left.length) {
     log.info('chats', `${ctx.what} left processes behind, killing them`, { chat: ctx.chatId, data: { root: root.pid, via: 'job', procs: left.map(p => `${p.pid} ${p.name}`) } });
-    for (const p of left) { try { process.kill(p.pid); } catch { /* gone */ } }
+    const end = opts.end ?? (pid => { process.kill(pid); });
+    for (const p of left) { try { end(p.pid); } catch { /* gone */ } }
   }
   await jobGuard.release(root.job);
   return left.length;

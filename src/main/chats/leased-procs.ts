@@ -26,6 +26,11 @@ export function setLeaseReader(f: () => Set<number>): void { reader = f; }
 /** The leased pids right now. */
 export function leasedPids(): Set<number> { try { return reader(); } catch { return new Set(); } }
 
+/** Windows console host: killing it terminates every process attached to its console, leased stacks included. */
+export function isConhost(name: string | undefined): boolean {
+  return !!name && /^conhost(\.exe)?$/i.test(name);
+}
+
 /** Of `list`, the pids that are leased or descend (within the list) from a leased one. */
 export function leasedIn(list: readonly { pid: number; ppid: number }[], leased: ReadonlySet<number> = leasedPids()): Set<number> {
   const out = new Set<number>();

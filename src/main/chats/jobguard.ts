@@ -32,7 +32,7 @@ import path from 'node:path';
 import { errText, log } from '../log';
 import { killTrees } from './cli';
 import type { SparingDeps } from './proctree';
-import { leasedIn, leasedPids } from './leased-procs';
+import { isConhost, leasedIn, leasedPids } from './leased-procs';
 
 /** An engine's job: kill-on-close | die-on-unhandled-exception; no breakaway flag (0x800 explicit, 0x1000 silent). */
 export const JOB_FLAGS = 0x2000 | 0x400;
@@ -385,10 +385,15 @@ export class JobGuard {
       void this.free(job); // written before anything that comes later; a stuck helper must not delay the kill by pid
       return false;
     }
-    const spared = leasedIn(members);
+    const leased = leasedPids(), spared = leasedIn(members, leased);
     if (!spared.size && !this.freed.has(job)) return this.terminate(job, chatId);
-    for (const m of members) if (!spared.has(m.pid)) { try { this.end(m.pid); } catch { /* gone */ } }
-    log.info('chats', 'engine tree killed, leased processes left running', { chat: chatId, data: { job, killed: members.length - spared.size, leased: [...spared] } });
+    let killed = 0;
+    for (const m of members) {
+      if (spared.has(m.pid) || (leased.size && isConhost(m.name))) continue;
+      killed++;
+      try { this.end(m.pid); } catch { /* gone */ }
+    }
+    log.info('chats', 'engine tree killed, leased processes left running', { chat: chatId, data: { job, killed, leased: [...spared] } });
     await this.free(job);
     return true;
   }
