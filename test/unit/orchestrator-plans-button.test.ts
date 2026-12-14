@@ -61,11 +61,12 @@ describe('the plans button on the Orchestrator', () => {
     btn.props.onClick();
     expect(openPlans).toHaveBeenCalledTimes(1);
   });
-  it('shows a live attention badge when plans wait on the user or failed', () => {
+  it('shows a live attention badge with breakdown tooltip and excludes finished plans', () => {
     vi.mocked(usePlans).mockReturnValueOnce({
       rows: [
         { id: 'pl_1', title: 'A', state: 'toApprove', steps: 1, done: 0, now: 0, blocked: 0, partial: 0, check: 0, percent: 0, ready: 0, createdAt: 1, updatedAt: 1, can: [] },
         { id: 'pl_2', title: 'B', state: 'running', steps: 1, done: 0, now: 1, blocked: 0, partial: 0, check: 0, percent: 0, ready: 0, createdAt: 1, updatedAt: 1, can: [], live: { say: 'waiting', waits: 'user', working: [], waiting: [], failed: [], lost: [] } },
+        { id: 'pl_3', title: 'C', state: 'finished', steps: 1, done: 1, now: 0, blocked: 0, partial: 0, check: 0, percent: 100, ready: 0, createdAt: 1, updatedAt: 1, can: [] },
       ],
       error: null,
       retry: vi.fn(),
@@ -73,5 +74,21 @@ describe('the plans button on the Orchestrator', () => {
     const html = renderToStaticMarkup(createElement(PlansButton, { testid: 'orchestrator-plans' }));
     expect(html).toContain('data-testid="orchestrator-plans-badge"');
     expect(html).toContain('>2</span>');
+    expect(html).toContain('data-tip="Piani (2 richiedono attenzione: 1 da approvare, 1 aspetta te)|Ctrl+Shift+S"');
+  });
+  it('counts active open-doubt plans in the breakdown tooltip and excludes stopped/finished open doubts', () => {
+    vi.mocked(usePlans).mockReturnValueOnce({
+      rows: [
+        { id: 'pl_1', title: 'A', state: 'running', steps: 1, done: 0, now: 1, blocked: 0, partial: 0, check: 0, percent: 0, ready: 0, createdAt: 1, updatedAt: 1, can: [], doubts: { open: 2, total: 2 } },
+        { id: 'pl_2', title: 'B', state: 'stopped', steps: 1, done: 0, now: 0, blocked: 0, partial: 0, check: 0, percent: 0, ready: 0, createdAt: 1, updatedAt: 1, can: [], doubts: { open: 1, total: 1 } },
+        { id: 'pl_3', title: 'C', state: 'finished', steps: 1, done: 1, now: 0, blocked: 0, partial: 0, check: 0, percent: 100, ready: 0, createdAt: 1, updatedAt: 1, can: [] },
+      ],
+      error: null,
+      retry: vi.fn(),
+    });
+    const html = renderToStaticMarkup(createElement(PlansButton, { testid: 'orchestrator-plans' }));
+    expect(html).toContain('data-testid="orchestrator-plans-badge"');
+    expect(html).toContain('>1</span>');
+    expect(html).toContain('data-tip="Piani (1 richiede attenzione: 1 con dubbi aperti)|Ctrl+Shift+S"');
   });
 });

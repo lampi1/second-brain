@@ -77,7 +77,6 @@
 }
 .orchestrator-ov:hover, .orchestrator-ov:focus-within, .orchestrator-ov.moving { opacity: 1; }
 .orchestrator-ov.moving { user-select: none; transition: none; }
-.orchestrator-bar { flex: none; display: flex; align-items: center; gap: 4px; padding: 4px 6px 0 18px; }
 .orchestrator-grip { min-width: 28px; align-self: stretch; } /* always room to double-click */
 .orchestrator-badge { min-width: 17px; height: 16px; padding: 0 5px; border-radius: var(--r-s); background: var(--amber); color: var(--bg); font-size: 10.5px; font-weight: 700; display: inline-grid; place-items: center; }
 .orchestrator-body { flex: 1; min-height: 0; display: flex; }

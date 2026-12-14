@@ -3,7 +3,7 @@
 // PlanInfo.can, and the IPC call of each; the steps in turns (what runs together).
 import { describe, expect, it } from 'vitest';
 import { planInfo, planStateOf, PLAN_STATES, type Plan, type PlanAction, type PlanInfo, type PlanState, type PlanStepView } from '../../../src/shared/plan';
-import { allProjects, arrange, buttonsOf, callOf, chatsOf, earlier, groupOf, heldBy, liveKind, mapOfChat, planAttentionCount, resolveStepRouting, turnsOf, PLAN_BUTTONS, PLAN_GROUPS, PLAN_SORTS, type PlanFilter } from '../../../src/renderer/lib/plans';
+import { allProjects, arrange, buttonsOf, callOf, chatsOf, earlier, groupOf, heldBy, liveKind, mapOfChat, planAttentionBreakdown, planAttentionCount, planNeedsAttention, resolveStepRouting, turnsOf, PLAN_BUTTONS, PLAN_GROUPS, PLAN_SORTS, type PlanFilter } from '../../../src/renderer/lib/plans';
 import type { AgentProfile } from '../../../src/shared/agents';
 
 const info = (id: string, state: PlanState, p: Partial<PlanInfo> = {}): PlanInfo => ({ id: `pl_${id}`, title: id, state, steps: 0, done: 0, now: 0, blocked: 0, partial: 0, check: 0, percent: 0, ready: 0, createdAt: 1, updatedAt: 1, can: [], ...p });
@@ -12,11 +12,13 @@ const shape = (infos: PlanInfo[], f: Partial<PlanFilter> = {}) => arrange(infos,
 const ALL: PlanState[] = [...PLAN_STATES];
 
 describe('the list by group', () => {
-  it('opens on what waits for the user, then under way, stopped, ideas; the finished are last', () => {
+  it('opens on what waits for the user, then under way, stopped (with drafts and planned); the finished are last', () => {
     const infos = [...ALL].reverse().map((s, n) => info(s, s, { updatedAt: n }));
-    expect(shape(infos)).toEqual(['wait: toApprove', 'running: running', 'stopped: stopped', 'idea: idea planned', 'finished: finished archived']);
-    expect(PLAN_GROUPS[0]).toBe('wait');
-    expect(PLAN_GROUPS[PLAN_GROUPS.length - 1]).toBe('finished');
+    expect(shape(infos)).toEqual(['wait: toApprove', 'running: running', 'stopped: idea planned stopped', 'finished: finished archived']);
+    expect(PLAN_GROUPS).toEqual(['wait', 'running', 'stopped', 'finished']);
+    expect(groupOf({ state: 'idea', planning: true })).toBe('running');
+    expect(groupOf({ state: 'idea' })).toBe('stopped');
+    expect(groupOf({ state: 'planned' })).toBe('stopped');
     expect(ALL.every(state => PLAN_GROUPS.includes(groupOf({ state })))).toBe(true);
   });
   it('a plan under way whose chat waits for the user is with what waits; a question an agent holds is not', () => {
@@ -53,8 +55,8 @@ describe('the list by group', () => {
   it('filters by project', () => {
     const infos = [info('one', 'running', { project: 'shop' }), info('two', 'idea', { project: 'shop' }), info('three', 'idea', { project: 'app' }), info('four', 'idea')];
     expect(allProjects(infos)).toEqual(['app', 'shop']);
-    expect(shape(infos, { project: 'shop' })).toEqual(['running: one', 'idea: two']);
-    expect(shape(infos, { project: 'app' })).toEqual(['idea: three']);
+    expect(shape(infos, { project: 'shop' })).toEqual(['running: one', 'stopped: two']);
+    expect(shape(infos, { project: 'app' })).toEqual(['stopped: three']);
   });
   it('the trash is its own flat list and never mixed with the others', () => {
     const infos = [info('live', 'running'), info('gone', 'idea', { deleted: true }), info('gone2', 'finished', { deleted: true, updatedAt: 5 })];
@@ -108,17 +110,41 @@ describe('buttons and calls', () => {
 });
 
 describe('attention badge and per-step routing resolution', () => {
-  it('counts unseen finished, waiting-on-user, and open-doubt plans', () => {
+  it('counts only active actionable plans (toApprove, waiting-on-user, active open doubts) and excludes finished and stopped plans', () => {
+    const waitUser = { say: 'waiting' as const, waits: 'user' as const, working: [], waiting: [], failed: [], lost: [] };
     const rows = [
-      info('a', 'toApprove'),
-      info('b', 'running', { live: { say: 'waiting', waits: 'user', working: [], waiting: [], failed: [], lost: [] } }),
-      info('c', 'running', { doubts: { open: 1, total: 1 } }),
-      info('d', 'finished'),
-      info('e', 'finished', { seenAt: 100 }),
-      info('f', 'running'),
-      info('g', 'toApprove', { deleted: true }),
+      info('a', 'toApprove', { doubts: { open: 1, total: 1 } }), // counted once as toApprove
+      info('b', 'running', { live: waitUser }), // counted as waiting
+      info('b2', 'idea', { planning: true, live: waitUser }), // counted as waiting
+      info('c', 'running', { doubts: { open: 1, total: 1 } }), // counted as doubts
+      info('c2', 'idea', { planning: true, doubts: { open: 2, total: 2 } }), // counted as doubts
+      info('d', 'finished'), // excluded (even unseen)
+      info('e', 'finished', { seenAt: 100 }), // excluded
+      info('f', 'archived'), // excluded
+      info('g', 'stopped', { doubts: { open: 1, total: 1 } }), // excluded
+      info('h', 'planned', { doubts: { open: 1, total: 1 } }), // excluded
+      info('i', 'idea', { doubts: { open: 1, total: 1 } }), // excluded (not planning)
+      info('j', 'running'), // excluded
+      info('k', 'toApprove', { deleted: true }), // excluded
     ];
-    expect(planAttentionCount(rows)).toBe(4);
+    expect(rows.map(p => [p.title, planNeedsAttention(p)])).toEqual([
+      ['a', true],
+      ['b', true],
+      ['b2', true],
+      ['c', true],
+      ['c2', true],
+      ['d', false],
+      ['e', false],
+      ['f', false],
+      ['g', false],
+      ['h', false],
+      ['i', false],
+      ['j', false],
+      ['k', false],
+    ]);
+    expect(planAttentionBreakdown(rows)).toEqual({ total: 5, toApprove: 1, waiting: 2, doubts: 2 });
+    expect(planAttentionCount(rows)).toBe(5);
+    expect(planAttentionBreakdown(null)).toEqual({ total: 0, toApprove: 0, waiting: 0, doubts: 0 });
     expect(planAttentionCount(null)).toBe(0);
   });
   it('resolves role default routing and honors per-step override', () => {

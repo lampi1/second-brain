@@ -1,9 +1,7 @@
 /* Shared shell, control and motion treatment. Imported last to keep one visual system
    across the existing app and embedded brain pages without changing their data flows. */
 .orchestrator-column.orchestrator-ov { border-radius: 0; border: 0; border-left: 1px solid var(--border-2); box-shadow: -12px 0 40px #00000012; background: var(--orchestrator-bg); opacity: 1; animation: panel-enter var(--dur-slow) var(--ease); }
-.orchestrator-column .orchestrator-bar { min-height: 48px; padding: 0 20px; background: transparent; border-bottom: 1px solid var(--border); gap: 10px; }
 .orchestrator-column-mark { color: var(--accent); font-size: 20px; }
-.orchestrator-column-hint { color: var(--text-3); font-size: 11px; }
 .orchestrator-column .orchestrator-tile { border: 0; border-radius: 0; box-shadow: none; }
 .orchestrator-column .tile-head { padding: 16px 20px 10px; }
 .orchestrator-column .chat-input { margin: 12px; border-radius: var(--r-l); }
@@ -51,6 +49,3 @@
   .btn, .bx-btn, .icon-btn, .ui-select, .ui-select-chevron, .orchestrator-column-resize, .th-ctx-bar b, .ub-meter b { transition: none; }
   .btn:hover:not(:disabled), .bx-btn:hover:not(:disabled) { transform: none; }
 }
-
-/* the Orchestrator column's title in its bar */
-.orchestrator-column .orchestrator-column-title { display: inline-flex; align-items: center; gap: 6px; height: 28px; color: var(--text); font-weight: 600; }

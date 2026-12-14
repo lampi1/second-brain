@@ -29,7 +29,7 @@ test('the list is by status, what waits on top; search, project and the finished
   try {
     const id = await works(app, page);
     const list = page.getByTestId('pl-list');
-    expect(await list.locator('.pl-group').evaluateAll(l => l.map(e => e.getAttribute('data-group')))).toEqual(['wait', 'running', 'stopped', 'planned', 'idea']);
+    expect(await list.locator('.pl-group').evaluateAll(l => l.map(e => e.getAttribute('data-group')))).toEqual(['wait', 'running', 'stopped', 'finished']);
     await expect(page.getByTestId(`pl-row-${id('Codici sconto alla cassa')}`)).toContainText('Aspetta il tuo ok');
     await shot(page, 'plans-list');
 

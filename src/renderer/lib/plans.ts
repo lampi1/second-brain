@@ -10,11 +10,11 @@ import { cardPresets } from '@shared/model-presets';
 import { waitsForUser, waitsOnUser, type PlanAction, type PlanInfo, type PlanSay, type PlanState, type PlanStepView, type PlanWaitFor } from '@shared/plan';
 
 /** The groups of the list, in the order the user decided: what waits for them first, the finished last (closed by default). */
-export const PLAN_GROUPS = ['wait', 'running', 'stopped', 'idea', 'finished'] as const;
+export const PLAN_GROUPS = ['wait', 'running', 'stopped', 'finished'] as const;
 export type PlanGroup = (typeof PLAN_GROUPS)[number];
-const GROUP: Record<PlanState, PlanGroup> = { toApprove: 'wait', running: 'running', stopped: 'stopped', planned: 'idea', idea: 'idea', finished: 'finished', archived: 'finished' };
-/** A job under way whose chat waits for the user is with what waits for them. */
-export const groupOf = (i: Pick<PlanInfo, 'state' | 'live'>): PlanGroup => (waitsForUser(i) ? 'wait' : GROUP[i.state]);
+const GROUP: Record<PlanState, PlanGroup> = { toApprove: 'wait', running: 'running', stopped: 'stopped', planned: 'stopped', idea: 'stopped', finished: 'finished', archived: 'finished' };
+/** A job under way whose chat waits for the user is with what waits for them; a draft being planned runs in «In corso»; drafts and planned stay in «Fermi». */
+export const groupOf = (i: Pick<PlanInfo, 'state' | 'live' | 'planning'>): PlanGroup => (waitsForUser(i) ? 'wait' : i.state === 'idea' && i.planning ? 'running' : GROUP[i.state]);
 
 /** How a live status is coloured: it waits for the user, for others, somebody works, something is wrong, done, not known. */
 export type LiveKind = 'you' | 'wait' | 'work' | 'bad' | 'ok' | 'dim';
@@ -62,10 +62,37 @@ export const buttonsOf = (i: Pick<PlanInfo, 'can'>): PlanButton[] => PLAN_BUTTON
 /** The buttons of a row: «Apri» is the row itself. */
 export const ROW_BUTTONS: readonly PlanButton[] = ['resume', 'archive', 'delete', 'restore'];
 
-/** Plans needing the user's attention right now (to approve, waiting on user, open doubts, or unseen finished). */
+export interface PlanAttentionBreakdown {
+  total: number;
+  toApprove: number;
+  waiting: number;
+  doubts: number;
+}
+
+/** Whether a plan needs the user's attention right now (to approve, waiting on user, or active non-stopped open doubts); excludes finished/archived/deleted. */
+export function planNeedsAttention(p: Pick<PlanInfo, 'deleted' | 'state' | 'live' | 'planning' | 'doubts'>): boolean {
+  if (p.deleted || p.state === 'finished' || p.state === 'archived') return false;
+  if (p.state === 'toApprove' || waitsForUser(p)) return true;
+  return (p.state === 'running' || (p.state === 'idea' && !!p.planning)) && (p.doubts?.open ?? 0) > 0;
+}
+
+/** Mutually exclusive breakdown of active plans needing attention right now (toApprove + waiting + doubts === total). */
+export function planAttentionBreakdown(rows: readonly PlanInfo[] | null | undefined): PlanAttentionBreakdown {
+  const out: PlanAttentionBreakdown = { total: 0, toApprove: 0, waiting: 0, doubts: 0 };
+  if (!rows) return out;
+  for (const p of rows) {
+    if (!planNeedsAttention(p)) continue;
+    out.total++;
+    if (p.state === 'toApprove') out.toApprove++;
+    else if (waitsForUser(p)) out.waiting++;
+    else out.doubts++;
+  }
+  return out;
+}
+
+/** Plans needing the user's attention right now (to approve, waiting on user, or active non-stopped open doubts). */
 export function planAttentionCount(rows: readonly PlanInfo[] | null | undefined): number {
-  if (!rows) return 0;
-  return rows.filter(p => !p.deleted && (p.state === 'toApprove' || waitsForUser(p) || (p.doubts?.open ?? 0) > 0 || (p.state === 'finished' && p.seenAt === undefined))).length;
+  return planAttentionBreakdown(rows).total;
 }
 
 /** The versions «Versione» lists under «Adesso», the newest first: never the last one, which is «Adesso» itself. */

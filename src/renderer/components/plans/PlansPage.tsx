@@ -1,17 +1,17 @@
 // The plans' page (ADR 0359; the owner, 2026-11-23: «devono essere ben navigabili perché ce ne saranno tante»): groups «Aspettano
-// te», «In corso», «Fermi», «Idee» and «Finiti» (closed by default), words and a project narrow it, an order sorts it, and the
+// te», «In corso», «Fermi» and «Finiti» (closed by default), words and a project narrow it, an order sorts it, and the
 // trash is its own list. A row shows the title, the state, the progress bar with its percentage and «2 di 6», the next step,
 // who works, the last change, and the buttons Apri, Riprendi, Riprogetta, Archivia and Elimina (in the trash: Ripristina and
 // Elimina per sempre, which asks first). «Nuovo piano» writes one down, as an idea or to plan at once. With an id in the place
 // (`piani/<id>`) it shows that plan instead (PlanView.tsx). Rendered by App.tsx PageFrame for 'piani'.
 import { useEffect, useMemo, useState } from 'react';
-import { waitsForUser, type PlanInfo } from '@shared/plan';
+import type { PlanInfo } from '@shared/plan';
 import { brainBridge, openChatRef, openPlan } from '../../actions';
 import { t } from '../../i18n';
 import { useNow } from '../../lib/clock';
 import { ago } from '../../lib/format';
 import { errText } from '../../lib/ipc-error';
-import { allProjects, arrange, PLAN_SORTS, ROW_BUTTONS, buttonsOf, planTimeLabel, type PlanFilter, type PlanGroup, type PlanSort } from '../../lib/plans';
+import { allProjects, arrange, PLAN_SORTS, ROW_BUTTONS, buttonsOf, planNeedsAttention, planTimeLabel, type PlanFilter, type PlanGroup, type PlanSort } from '../../lib/plans';
 import { toast } from '../../store/ui';
 import { useApp } from '../../store/store';
 import { usePlans } from '../../store/plans';
@@ -99,7 +99,7 @@ export function PlanRow({ info, now }: { info: PlanInfo; now: number }) {
   const why = whyOf(info), can = new Set(buttonsOf(info));
   const open = () => openPlan(info.id);
   const forget = async () => { try { await window.sb.invoke('plans:forget', { id: info.id }); } catch (e) { toast(errText(e), 'err'); } setSure(false); };
-  return <li className="pl-row2" data-s={info.state} data-wait={waitsForUser(info) ? '' : undefined} data-testid={`pl-row-${info.id}`}>
+  return <li className="pl-row2" data-s={info.state} data-wait={planNeedsAttention(info) ? '' : undefined} data-testid={`pl-row-${info.id}`}>
     <button type="button" className="pl-row-main" onClick={open} data-testid={`pl-open-${info.id}`}>
       <span className="pl-row-top"><b>{info.title}</b><StateChip info={info} />{info.project && <span className="pl-project">{info.project}</span>}</span>
       <span className="pl-row-meta">

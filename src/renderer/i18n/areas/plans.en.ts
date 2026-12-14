@@ -4,7 +4,10 @@
 type N = { n: number };
 export const plansEn = {
   'plans.title': 'Plans',
-  'plans.attentionTip': (p: N) => p.n === 1 ? 'Plans (1 needs attention)' : `Plans (${p.n} need attention)`,
+  'plans.attentionTip': (p: { n: number; detail?: string }) => p.detail ? (p.n === 1 ? `Plans (1 needs attention: ${p.detail})` : `Plans (${p.n} need attention: ${p.detail})`) : (p.n === 1 ? 'Plans (1 needs attention)' : `Plans (${p.n} need attention)`),
+  'plans.attention.toApprove': (p: N) => `${p.n} to approve`,
+  'plans.attention.waiting': (p: N) => `${p.n} waiting for you`,
+  'plans.attention.doubts': (p: N) => (p.n === 1 ? '1 with open doubts' : `${p.n} with open doubts`),
   'plans.lead': 'Every job is a plan: follow it, tune model and effort per step and pick it up from here.',
   'plans.openChat': 'Open the chat',
   'plans.none': 'This job has no plan yet.',
@@ -20,7 +23,6 @@ export const plansEn = {
   'plans.group.wait': 'Waiting for you',
   'plans.group.running': 'Under way',
   'plans.group.stopped': 'Stopped',
-  'plans.group.idea': 'Ideas',
   'plans.group.finished': 'Finished',
   'plans.trash': 'Trash',
   'plans.trash.back': 'Back to the plans',
@@ -43,7 +45,7 @@ export const plansEn = {
   'plans.row.blocked': (p: N) => (p.n === 1 ? '1 blocked' : `${p.n} blocked`),
   'plans.row.check': (p: N) => `${p.n} to verify`,
   'plans.row.updated': (p: { at: string }) => `updated ${p.at}`,
-  'plans.state.idea': 'Idea',
+  'plans.state.idea': 'Draft',
   'plans.state.toApprove': 'Waits for your ok',
   'plans.state.planned': 'Planned',
   'plans.state.running': 'Under way',

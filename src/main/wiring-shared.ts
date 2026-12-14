@@ -3,6 +3,7 @@
 // show_ui visuals), «Aggiorna» from GitHub and the role catalog. Each takes what it needs; none keeps state here.
 import { app } from 'electron';
 import type { ChatSummary, CliStatus, Harness, ModelRegistry, RunInfo, SeenModel } from '../shared/contract';
+import { isChatUnread } from '../shared/chat-unread';
 import { isNativeQuestion, isYesNo } from '../shared/yes-no';
 import { codeModeLevel, type AgentModelChoice } from '../shared/agents';
 import { modelRow } from './brain/routing';
@@ -45,7 +46,7 @@ import type { Ctx } from './wiring-types';
 
 /** Explicit "Aggiornami" catch-up (Opzione 1): flushes held wake buffer + ticks mail + sends one catch-up prompt to the Orchestrator. */
 export function createCatchUp(
-  chats: Pick<ChatService, 'list' | 'send'>,
+  chats: Pick<ChatService, 'list' | 'send' | 'markSeen'>,
   wake: Pick<OrchestratorWake, 'takeHeldForCatchUp' | 'restoreHeldFromCatchUp'>,
   tickMail?: () => Promise<unknown>,
 ): () => Promise<{ chatId: string; flushed: number }> {
@@ -61,6 +62,17 @@ export function createCatchUp(
     ].join('\n');
     try {
       await chats.send(orch.id, prompt);
+      if (chats.markSeen) {
+        for (const c of chats.list()) {
+          if (!c.closedAt && isChatUnread(c)) {
+            try {
+              chats.markSeen(c.id);
+            } catch (err) {
+              log.warn('chats', 'chat not marked seen during catch-up', { chat: c.id, cause: errText(err), hint: 'the unread badge clears when the chat is opened' });
+            }
+          }
+        }
+      }
       if (tickMail) await tickMail().catch(() => undefined);
       return { chatId: orch.id, flushed: events.length };
     } catch (e) {

@@ -95,9 +95,9 @@ export function appMap(): AppMapUi {
 /** Containers whose content is private to the agent (a chat's messages, activity and questions, the questions window
  *  and the lane of waiting requests, the notifications and toasts that may quote a chat) or to the user (the personal
  *  browser): never read. A chat strip is one line with its title and state; the
- *  Orchestrator column shows only its bar's controls. */
+ *  Orchestrator column shows only its header's controls. */
 const PRIVATE = '.chat-tile, [data-testid="orchestrator-overlay"], [data-testid="qwin"], [data-testid="needs-lane"], [data-testid="nc-list"], [data-testid="toasts"], [data-testid="rec-lines"]';
-const HEADER = '.orchestrator-bar';
+const HEADER = '.orchestrator-tile > .tile-head';
 const CONTROLS = 'h1, h2, h3, [role="tab"], button, a[href], input, select, textarea, [role="switch"], [role="checkbox"], [role="menuitem"], [role="dialog"]';
 const MAX_LINES = 220;
 

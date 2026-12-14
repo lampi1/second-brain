@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { chatFinishedAt, isChatUnread } from '../../../src/shared/chat-unread';
-import type { ChatSummary } from '../../../src/shared/contract';
+import { catchUpAttention, chatFinishedAt, isChatUnread } from '../../../src/shared/chat-unread';
+import type { ChatSummary, HeldNewsItem } from '../../../src/shared/contract';
 import { ChatManager } from '../../../src/main/chats/manager';
 import { plainOwner } from '../../../src/main/agents/catalog';
 import { OrchestratorWake } from '../../../src/main/chats/orchestrator-wake';
@@ -35,6 +35,50 @@ describe('chatFinishedAt and isChatUnread', () => {
     expect(isChatUnread(done)).toBe(true);
     expect(isChatUnread({ ...done, seenAt: 500 })).toBe(false);
     expect(isChatUnread({ ...done, seenAt: 500, delegation: { role: 'artisan', goal: 'x', doneWhen: ['ok'], at: 1, result: { outcome: 'done', summary: 'ok', at: 600, doneWhen: [] } } })).toBe(true);
+  });
+});
+
+describe('catchUpAttention', () => {
+  const held = (id: string | null, kind: HeldNewsItem['kind']): HeldNewsItem => ({
+    orchestratorId: 'orch',
+    chatId: id,
+    title: id ?? 'Thread',
+    kind,
+    at: 100,
+    why: 'quiet',
+  });
+
+  it('excludes started events, delegated child chats, closed chats, and deduplicates by chatId', () => {
+    const chats: Record<string, ChatSummary> = {
+      root1: chat('root1', { lastResult: { at: 500, isError: false } }),
+      root2: chat('root2', { lastResult: { at: 500, isError: false } }),
+      rootSeen: chat('rootSeen', { lastResult: { at: 500, isError: false }, seenAt: 500 }),
+      rootClosed: chat('rootClosed', { closedAt: 600, lastResult: { at: 500, isError: false } }),
+      child1: chat('child1', { parentId: 'root1', lastResult: { at: 500, isError: false } }),
+      child2: chat('child2', { parentId: 'root2', lastResult: { at: 500, isError: false } }),
+    };
+
+    const items: HeldNewsItem[] = [
+      held('root1', 'started'),
+      held('root1', 'done'),
+      held('root1', 'mail'),
+      held('child1', 'done'),
+      held('child2', 'started'),
+      held(null, 'stalled'),
+      held(null, 'mail'),
+    ];
+
+    // held: root1 (deduped, started skipped) + 2 null-chatId items (stalled + mail); child1 skipped -> 3
+    // unread: root2 only (root1 already in held, rootSeen seen, rootClosed closed, child1/child2 have parentId) -> 1
+    expect(catchUpAttention(items, chats)).toEqual({ held: 3, unread: 1, total: 4 });
+    expect(catchUpAttention(items, Object.values(chats))).toEqual({ held: 3, unread: 1, total: 4 });
+  });
+
+  it('counts unread root chat when its only held event was started', () => {
+    const chats = {
+      root1: chat('root1', { lastResult: { at: 500, isError: false } }),
+    };
+    expect(catchUpAttention([held('root1', 'started')], chats)).toEqual({ held: 0, unread: 1, total: 1 });
   });
 });
 
@@ -101,8 +145,12 @@ describe('OrchestratorWake catch-up and createCatchUp', () => {
   it('pops held wake events, ticks mail, sends prompt, and restores held events on send failure', async () => {
     const orch = chat('orch', { isOrchestrator: true, title: 'Orchestrator', state: 'waiting', pending: 1 });
     const worker = chat('w1', { title: 'Scout · ricerca', state: 'running' });
+    const unread = chat('u1', { title: 'Artisan · fix', lastResult: { at: 2000, isError: false } });
+    const seen = chat('s1', { title: 'Scout · seen', lastResult: { at: 2000, isError: false }, seenAt: 2000 });
+    const closedUnread = chat('c1', { title: 'Artisan · closed', closedAt: 2100, lastResult: { at: 2000, isError: false } });
+    const allChats = [orch, worker, unread, seen, closedUnread];
     const wake = new OrchestratorWake({
-      list: () => [orch, worker],
+      list: () => allChats,
       enabled: () => true,
       send: async () => {},
       now: () => 2000,
@@ -115,10 +163,12 @@ describe('OrchestratorWake catch-up and createCatchUp', () => {
     let sendFail = true;
     const sent: { id: string; text: string }[] = [];
     const tickMail = vi.fn(async () => {});
+    const markSeen = vi.fn((id: string) => allChats.find(c => c.id === id)!);
     const catchUp = createCatchUp(
       {
-        list: () => [orch, worker],
+        list: () => allChats,
         send: async (id, text) => { if (sendFail) throw new Error('busy'); sent.push({ id, text }); },
+        markSeen,
       },
       wake,
       tickMail,
@@ -127,12 +177,15 @@ describe('OrchestratorWake catch-up and createCatchUp', () => {
     await expect(catchUp()).rejects.toThrow('busy');
     expect(wake.queued()).toHaveLength(1); // restored cleanly on failure
     expect(tickMail).not.toHaveBeenCalled();
+    expect(markSeen).not.toHaveBeenCalled();
 
     sendFail = false;
     const res = await catchUp();
     expect(res).toEqual({ chatId: 'orch', flushed: 1 });
     expect(wake.queued()).toHaveLength(0);
     expect(tickMail).toHaveBeenCalledTimes(1);
+    expect(markSeen).toHaveBeenCalledTimes(1);
+    expect(markSeen).toHaveBeenCalledWith('u1');
     expect(sent).toHaveLength(1);
     expect(sent[0]!.id).toBe('orch');
     expect(sent[0]!.text).toContain('«Aggiornami»');

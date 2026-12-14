@@ -14,10 +14,10 @@ test('always open on the right, no collapse and no tabs; Ctrl+R focuses its inpu
   const ov = page.getByTestId('orchestrator-overlay');
   await expect(ov).toBeVisible();
   await expect(page.getByTestId('tile-orchestrator')).toBeVisible();
-  // no tabs at all: one Orchestrator, its title in the column's bar (Flash's lane is gone, ADR 0296)
+  // no tabs and no redundant column bar: one Orchestrator, its title in the tile header (ADR 0296)
   await expect(ov.getByRole('tab')).toHaveCount(0);
-  await expect(ov.getByTestId('orchestrator-column-title')).toHaveText(/Orchestrator/);
-  for (const gone of ['orchestrator-pill', 'orchestrator-collapse', 'orchestrator-tab-new']) await expect(page.getByTestId(gone)).toHaveCount(0);
+  await expect(ov.locator('.orchestrator-name')).toHaveText(/Orchestrator/);
+  for (const gone of ['orchestrator-pill', 'orchestrator-collapse', 'orchestrator-tab-new', 'orchestrator-column-title']) await expect(page.getByTestId(gone)).toHaveCount(0);
   const b = await box(page);
   const top = (await page.getByTestId('topbar').boundingBox())!;
   const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));

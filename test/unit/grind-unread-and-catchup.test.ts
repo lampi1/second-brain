@@ -199,15 +199,25 @@ describe('Grindhouse unread finished strips', () => {
 });
 
 describe('Orchestrator CatchUpButton («Aggiornami»)', () => {
-  it('aggregates held news, unread finished agents, and attention plans, and invokes catchUpOrchestrator', async () => {
+  it('excludes started events, delegated child chats, closed chats, and plans, deduplicates by chatId, and shows breakdown tooltip', async () => {
     mocks.state.chats = {
-      c_u1: finishedChat('c_u1'),
-      c_u_closed: finishedChat('c_u_closed', { closedAt: 6000 }),
-      c_s1: finishedChat('c_s1', { seenAt: 6000 }),
+      c1: finishedChat('c1'), // held + unread -> counted once (held)
+      c_u1: finishedChat('c_u1'), // open unread root -> counted once (unread)
+      c_child: finishedChat('c_child', { parentId: 'c1' }), // delegated child -> excluded
+      c_u_closed: finishedChat('c_u_closed', { closedAt: 6000 }), // closed -> excluded
+      c_s1: finishedChat('c_s1', { seenAt: 6000 }), // already seen -> excluded
     };
     mocks.planRows = [
       { id: 'pl_1', title: 'P1', state: 'toApprove', steps: 1, done: 0, now: 0, blocked: 0, partial: 0, check: 0, percent: 0, ready: 0, createdAt: 1, updatedAt: 1, can: [] },
     ];
+    mocks.invoke.mockResolvedValueOnce({
+      items: [
+        { id: 'n0', kind: 'started', title: 'Started', text: 'Go', at: 5, chatId: 'c_u1' },
+        { id: 'n1', kind: 'done', title: 'Done', text: 'Ok', at: 10, chatId: 'c1' },
+        { id: 'n2', kind: 'mail', title: 'Mail', text: 'Msg', at: 11, chatId: 'c1' },
+        { id: 'n3', kind: 'done', title: 'Child done', text: 'Ok', at: 12, chatId: 'c_child' },
+      ],
+    });
 
     const renderBtn = () => {
       mocks.hooks.cursor = mocks.hooks.refCursor = 0;
@@ -221,13 +231,25 @@ describe('Orchestrator CatchUpButton («Aggiornami»)', () => {
     let view = renderBtn();
     await settle(); // flush orchestrator:held promise
     view = renderBtn();
-    // 1 held + 1 open unread chat (closed unread c_u_closed excluded) + 1 attention plan = 3
-    expect(view.byId('orchestrator-catchup-badge')!.props.children).toBe(3);
+    // 1 held (c1 deduped; started & child excluded) + 1 unread (c_u1; c1 deduped, child/closed/seen excluded) + 0 plans = 2
+    expect(view.byId('orchestrator-catchup-badge')!.props.children).toBe(2);
+    expect(view.byId('orchestrator-catchup')!.props.title).toContain('1 novità in coda · 1 agente da leggere');
 
-    // Live update from orchestrator:heldChanged increments badge count.
-    heldCb?.({ items: [{ id: 'n1' }, { id: 'n2' }] });
+    // Live update from orchestrator:heldChanged updates count and tooltip.
+    heldCb?.({ items: [{ id: 'n1', kind: 'done', chatId: 'c1' }, { id: 'n2', kind: 'done', chatId: 'c2' }] });
     view = renderBtn();
-    expect(view.byId('orchestrator-catchup-badge')!.props.children).toBe(4);
+    expect(view.byId('orchestrator-catchup-badge')!.props.children).toBe(3);
+    expect(view.byId('orchestrator-catchup')!.props.title).toContain('2 novità in coda · 1 agente da leggere');
+
+    // Marking chats seen + clearing held clears the badge cleanly.
+    heldCb?.({ items: [] });
+    mocks.state.chats = {
+      c1: finishedChat('c1', { seenAt: 6000 }),
+      c_u1: finishedChat('c_u1', { seenAt: 6000 }),
+    };
+    view = renderBtn();
+    expect(view.byId('orchestrator-catchup-badge')).toBeUndefined();
+    expect(view.byId('orchestrator-catchup')!.props.title).not.toContain('(');
 
     (view.byId('orchestrator-catchup')!.props.onClick as () => void)();
     await settle();

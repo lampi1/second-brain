@@ -48,9 +48,6 @@ export function OrchestratorOverlay() {
   };
   return <aside ref={ref} className="orchestrator-dock orchestrator-ov orchestrator-column" data-placement="right" data-orchestrator-overlay data-testid="orchestrator-overlay"
     aria-label="Orchestrator" style={{ width: size.w, height: size.h, top: size.top, right: 0, bottom: 0 }}>
-    <div className="orchestrator-bar">
-      <span className="orchestrator-column-title" data-testid="orchestrator-column-title"><span className="orchestrator-column-mark" aria-hidden="true">✦</span>Orchestrator</span>
-    </div>
     <div className="orchestrator-body" id="orchestrator-panel"><ErrorBoundary where="orchestrator" compact key={active ?? 'none'}><OrchestratorTile key={active ?? 'none'} chatId={active} /></ErrorBoundary></div>
     <div className="orchestrator-column-resize" role="separator" tabIndex={0} aria-label={t('home.orchestratorWidth')} aria-orientation="vertical"
       aria-valuemin={280} aria-valuemax={Math.max(280, viewport().W - viewport().left - 360)} aria-valuenow={size.w} data-testid="orchestrator-resize"

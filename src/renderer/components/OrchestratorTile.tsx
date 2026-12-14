@@ -18,9 +18,8 @@ import { engineName } from '../lib/engines';
 import { isBusy, sameList, showsWork } from '../store/state';
 import { catchUpOrchestrator, ensureOrchestrator, stop, useApp } from '../store/store';
 import { setFocused, ui } from '../store/ui';
-import { isChatUnread } from '@shared/chat-unread';
-import { planAttentionCount } from '../lib/plans';
-import { usePlans } from '../store/plans';
+import { catchUpAttention } from '@shared/chat-unread';
+import type { HeldNewsItem } from '@shared/contract';
 import { t } from '../i18n';
 import { pairHover, usePair } from '../lib/pairs';
 import { awaitingCard, clearOrchestratorNow, go } from '../actions';
@@ -73,20 +72,18 @@ function OrchestratorSetup() {
 }
 
 export function CatchUpButton() {
-  const { rows: planRows } = usePlans();
-  const planCount = planAttentionCount(planRows);
-  const unreadCount = useApp(s => Object.values(s.chats).filter(c => !c.closedAt && isChatUnread(c)).length);
-  const [heldCount, setHeldCount] = useState(0);
+  const chats = useApp(s => s.chats);
+  const [heldItems, setHeldItems] = useState<HeldNewsItem[]>([]);
   const [catching, setCatching] = useState(false);
 
   useEffect(() => {
     let live = true;
     void window.sb?.invoke?.('orchestrator:held', undefined)?.then(
-      st => { if (live) setHeldCount(st.items.length); },
+      st => { if (live) setHeldItems(st.items); },
       () => {},
     );
     const off = window.sb?.on?.('orchestrator:heldChanged', st => {
-      if (live) setHeldCount(st.items.length);
+      if (live) setHeldItems(st.items);
     });
     return () => {
       live = false;
@@ -94,13 +91,19 @@ export function CatchUpButton() {
     };
   }, []);
 
-  const total = heldCount + unreadCount + planCount;
+  const { held, unread, total } = catchUpAttention(heldItems, chats);
+  const parts = [
+    held > 0 && t('chat.orch.catchUpHeld', { n: held }),
+    unread > 0 && t('chat.orch.catchUpUnread', { n: unread }),
+  ].filter((x): x is string => !!x);
+  const tip = parts.length ? `${t('chat.orch.catchUpTip')} (${parts.join(' · ')})` : t('chat.orch.catchUpTip');
+
   return (
     <button
       type="button"
       className="orch-catchup-btn"
       disabled={catching}
-      title={t('chat.orch.catchUpTip')}
+      title={tip}
       onClick={() => {
         setCatching(true);
         void catchUpOrchestrator().finally(() => setCatching(false));

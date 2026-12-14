@@ -4,7 +4,10 @@
 type N = { n: number };
 export const plansDe = {
   'plans.title': 'Pläne',
-  'plans.attentionTip': (p: N) => p.n === 1 ? 'Pläne (1 erfordert Aufmerksamkeit)' : `Pläne (${p.n} erfordern Aufmerksamkeit)`,
+  'plans.attentionTip': (p: { n: number; detail?: string }) => p.detail ? (p.n === 1 ? `Pläne (1 erfordert Aufmerksamkeit: ${p.detail})` : `Pläne (${p.n} erfordern Aufmerksamkeit: ${p.detail})`) : (p.n === 1 ? 'Pläne (1 erfordert Aufmerksamkeit)' : `Pläne (${p.n} erfordern Aufmerksamkeit)`),
+  'plans.attention.toApprove': (p: N) => `${p.n} zur Genehmigung`,
+  'plans.attention.waiting': (p: N) => (p.n === 1 ? '1 wartet auf dich' : `${p.n} warten auf dich`),
+  'plans.attention.doubts': (p: N) => (p.n === 1 ? '1 mit offenen Zweifeln' : `${p.n} mit offenen Zweifeln`),
   'plans.lead': 'Jede Arbeit ist ein Plan: verfolge ihn, passe Modell und Effort je Schritt an und nimm ihn hier wieder auf.',
   'plans.openChat': 'Chat öffnen',
   'plans.none': 'Diese Arbeit hat noch keinen Plan.',
@@ -20,7 +23,6 @@ export const plansDe = {
   'plans.group.wait': 'Warten auf dich',
   'plans.group.running': 'Laufend',
   'plans.group.stopped': 'Angehalten',
-  'plans.group.idea': 'Ideen',
   'plans.group.finished': 'Fertig',
   'plans.trash': 'Papierkorb',
   'plans.trash.back': 'Zurück zu den Plänen',
@@ -43,7 +45,7 @@ export const plansDe = {
   'plans.row.blocked': (p: N) => (p.n === 1 ? '1 blockiert' : `${p.n} blockiert`),
   'plans.row.check': (p: N) => `${p.n} zu prüfen`,
   'plans.row.updated': (p: { at: string }) => `aktualisiert ${p.at}`,
-  'plans.state.idea': 'Idee',
+  'plans.state.idea': 'Entwurf',
   'plans.state.toApprove': 'Wartet auf dein Ok',
   'plans.state.planned': 'Geplant',
   'plans.state.running': 'Laufend',
