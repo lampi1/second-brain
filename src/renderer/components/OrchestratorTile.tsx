@@ -75,7 +75,7 @@ function OrchestratorSetup() {
 export function CatchUpButton() {
   const { rows: planRows } = usePlans();
   const planCount = planAttentionCount(planRows);
-  const unreadCount = useApp(s => Object.values(s.chats).filter(isChatUnread).length);
+  const unreadCount = useApp(s => Object.values(s.chats).filter(c => !c.closedAt && isChatUnread(c)).length);
   const [heldCount, setHeldCount] = useState(0);
   const [catching, setCatching] = useState(false);
 

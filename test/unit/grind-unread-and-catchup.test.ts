@@ -202,6 +202,7 @@ describe('Orchestrator CatchUpButton («Aggiornami»)', () => {
   it('aggregates held news, unread finished agents, and attention plans, and invokes catchUpOrchestrator', async () => {
     mocks.state.chats = {
       c_u1: finishedChat('c_u1'),
+      c_u_closed: finishedChat('c_u_closed', { closedAt: 6000 }),
       c_s1: finishedChat('c_s1', { seenAt: 6000 }),
     };
     mocks.planRows = [
@@ -220,7 +221,7 @@ describe('Orchestrator CatchUpButton («Aggiornami»)', () => {
     let view = renderBtn();
     await settle(); // flush orchestrator:held promise
     view = renderBtn();
-    // 1 held + 1 unread chat + 1 attention plan = 3
+    // 1 held + 1 open unread chat (closed unread c_u_closed excluded) + 1 attention plan = 3
     expect(view.byId('orchestrator-catchup-badge')!.props.children).toBe(3);
 
     // Live update from orchestrator:heldChanged increments badge count.
