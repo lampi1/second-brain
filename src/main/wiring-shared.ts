@@ -9,7 +9,7 @@ import { codeModeLevel, type AgentModelChoice } from '../shared/agents';
 import { modelRow } from './brain/routing';
 import { templateRoot } from './rules/tools';
 import { SEND_MODE_RULE } from '../shared/newchat';
-import { engineInfos, engineOf } from './engines/registry';
+import { engineInfos, engineLabel, engineOf } from './engines/registry';
 import { withApiModels } from './engines/sessions';
 import { AgentCatalogService, type AgentCatalogDeps } from './agents/catalog';
 import { tierModel } from './agents/model-tier';
@@ -44,6 +44,22 @@ import { releaseId } from './release';
 import { launcherName, restartWaiter, sharedDir } from './platform';
 import type { Ctx } from './wiring-types';
 
+function unreadCatchUpLine(c: ChatSummary): string {
+  const cut = (s: string, n: number) => {
+    const t = s.replace(/\s+/g, ' ').trim();
+    return t.length > n ? `${t.slice(0, n - 1)}…` : t;
+  };
+  const who = `«${c.title}» (${engineLabel(c.harness)})`;
+  const report = c.run?.report?.summary ?? c.delegation?.result?.summary;
+  if (report) return `- ${who}: ha consegnato: «${cut(report, 200)}»`;
+  if (c.state === 'error') {
+    const detail = c.lastError ?? c.lastText;
+    return `- ${who}: si è fermata su un errore${detail ? `: ${cut(detail, 200)}` : '.'}`;
+  }
+  const tail = c.lastText ? ` Ultima riga: «${cut(c.lastText, 200)}»` : '';
+  return `- ${who}: ha finito il turno.${tail}`;
+}
+
 /** Explicit "Aggiornami" catch-up (Opzione 1): flushes held wake buffer + ticks mail + sends one catch-up prompt to the Orchestrator. */
 export function createCatchUp(
   chats: Pick<ChatService, 'list' | 'send' | 'markSeen'>,
@@ -51,14 +67,20 @@ export function createCatchUp(
   tickMail?: () => Promise<unknown>,
 ): () => Promise<{ chatId: string; flushed: number }> {
   return async () => {
-    const orch = chats.list().find(c => c.isOrchestrator && !c.closedAt);
+    const allChats = chats.list();
+    const orch = allChats.find(c => c.isOrchestrator && !c.closedAt);
     if (!orch) throw new Error('Nessun Orchestrator aperto al momento.');
     const events = wake.takeHeldForCatchUp();
     const lines = events.map(wakeLine);
+    const heldChatIds = new Set(events.filter(e => e.kind !== 'started').map(e => e.chatId));
+    const unreadLines = allChats
+      .filter(c => !c.closedAt && !c.parentId && isChatUnread(c) && !heldChatIds.has(c.id))
+      .map(unreadCatchUpLine);
     const prompt = [
       APP_EVENT_LABEL,
       'L’utente ha cliccato «Aggiornami». Chiama app_digest (since "last") e dagli un punto sintetico su cosa sta succedendo, piani e agenti fermi o in attesa.',
       ...(lines.length ? ['', 'Novità in coda incluse ora:', ...lines] : []),
+      ...(unreadLines.length ? ['', 'Chat non lette incluse ora:', ...unreadLines] : []),
     ].join('\n');
     try {
       await chats.send(orch.id, prompt);

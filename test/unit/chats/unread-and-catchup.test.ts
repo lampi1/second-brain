@@ -191,4 +191,64 @@ describe('OrchestratorWake catch-up and createCatchUp', () => {
     expect(sent[0]!.text).toContain('«Aggiornami»');
     expect(sent[0]!.text).toContain('Scout · ricerca');
   });
+
+  it('includes unread root chats predating last digest in the prompt, deduplicates held events, and marks seen only after send succeeds', async () => {
+    const orch = chat('orch', { isOrchestrator: true, title: 'Orchestrator', state: 'waiting', pending: 1 });
+    const heldUnread = chat('h1', { title: 'Scout · held', state: 'running' });
+    const oldUnread = chat('u-old', {
+      title: 'Artisan · old digest',
+      lastResult: { at: 500, isError: false },
+      lastText: 'Fix completato prima del digest.',
+    });
+    const childUnread = chat('c-unread', {
+      parentId: 'u-old',
+      title: 'Child · unread',
+      lastResult: { at: 500, isError: false },
+    });
+    const allChats = [orch, heldUnread, oldUnread, childUnread];
+    const wake = new OrchestratorWake({
+      list: () => allChats,
+      enabled: () => true,
+      send: async () => {},
+      now: () => 2000,
+    });
+    wake.observe('chat:updated', orch);
+    wake.observe('chat:updated', heldUnread);
+    const heldDone = { ...heldUnread, state: 'idle' as const, lastResult: { at: 2000, isError: false }, lastText: 'Held done.' };
+    allChats[1] = heldDone;
+    wake.observe('chat:updated', heldDone);
+
+    let sendFail = true;
+    const sent: string[] = [];
+    const markSeen = vi.fn((id: string) => allChats.find(c => c.id === id)!);
+    const catchUp = createCatchUp(
+      {
+        list: () => allChats,
+        send: async (_id, text) => { if (sendFail) throw new Error('busy'); sent.push(text); },
+        markSeen,
+      },
+      wake,
+    );
+
+    await expect(catchUp()).rejects.toThrow('busy');
+    expect(markSeen).not.toHaveBeenCalled();
+
+    sendFail = false;
+    const res = await catchUp();
+    expect(res).toEqual({ chatId: 'orch', flushed: 1 });
+    expect(sent).toHaveLength(1);
+    const [prompt] = sent;
+    expect(prompt).toContain('Novità in coda incluse ora:');
+    expect(prompt).toContain('Scout · held');
+    expect(prompt).toContain('Chat non lette incluse ora:');
+    expect(prompt).toContain('Artisan · old digest');
+    expect(prompt).toContain('Fix completato prima del digest.');
+    // heldUnread must not be duplicated in the unread section; childUnread must be excluded
+    const unreadSection = prompt!.split('Chat non lette incluse ora:')[1]!;
+    expect(unreadSection).not.toContain('Scout · held');
+    expect(unreadSection).not.toContain('Child · unread');
+    expect(markSeen).toHaveBeenCalledWith('h1');
+    expect(markSeen).toHaveBeenCalledWith('u-old');
+    expect(markSeen).toHaveBeenCalledWith('c-unread');
+  });
 });
