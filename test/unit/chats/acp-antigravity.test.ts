@@ -2,13 +2,13 @@
 // the model as a config option, http MCP without the capability), the app's tools it names mcp_<server>_<tool> answered
 // without a panel (run_code only in Code Mode), its MCP servers passed though initialize announces none, the model
 // picker winning over its per-thinking-level "models", its working mode "default", never "auto" or "accept-edits", its
-// folder as the long real path, no read-only chats, no direct connectors on its tight MCP budget, and a turn that ends
+// folder as the long real path, no read-only chats, user connectors gated by agy >= 1.5.29 on mcpCompact, and a turn that ends
 // while its own background command runs continued once instead of going idle.
 // The session/new answer below is agy 1.5.14's own (real run 2026-11-22). No real engine ever runs here.
 import { afterEach, describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { AcpSession, acpBackgroundEvent, bgWaitPrompt, longPath } from '../../../src/main/chats/acp';
+import { AcpSession, acpBackgroundEvent, bgWaitPrompt, longPath, supportsLazyAcpMcp } from '../../../src/main/chats/acp';
 import { acpAppTool, codeModeRefuses, normalizeAcpTool } from '../../../src/main/chats/app-tool-approval';
 import { autoPermit } from '../../../src/main/chats/auto-permit';
 import { ChatManager } from '../../../src/main/chats/manager';
@@ -44,9 +44,11 @@ const AGY_NEW = {
 interface Inside {
   caps: Record<string, unknown>; sessionId: string | null; modes: string[];
   models: { current: string | null; available: string[] } | null; modelOption: string | null; params: { id: string; category?: string }[];
+  cliVersion: string | null; agentVersion: string | null;
   mcpServers(): { name: string; type: string; url: string }[];
   brainContext(): { text: string }[];
   readState(r: object): void;
+  boot(): Promise<void>; applyChoices(): Promise<void>;
   request: (method: string, params: object) => Promise<object>;
   respond: (id: number | string, result: object) => void;
   onAgentRequest(id: number | string, method: string, p: object): Promise<void>;
@@ -146,14 +148,50 @@ describe('Antigravity engine (ADR 0332)', () => {
     expect(other.mcpServers()).toEqual([]);
   });
 
-  it('passes no direct connector next to the app servers on the tight MCP budget (mcpCompact), every connector otherwise', () => {
-    const ext = [{ name: 'outlook-msoutlook-mcp', url: 'http://127.0.0.1:4329/mcp/ext/outlook' }];
-    const compact = agy({ mcpCompact: true, extMcp: ext });
-    compact.caps = {};
-    expect(compact.mcpServers().map(x => x.name)).toEqual(['second-brain', 'second-brain-app']);
-    const full = agy({ extMcp: ext });
-    full.caps = {};
-    expect(full.mcpServers().map(x => x.name)).toEqual(['second-brain', 'second-brain-app', 'outlook-msoutlook-mcp']);
+  it('gates user MCP connectors under mcpCompact on agy >= 1.5.29 in both session/new and session/load, while non-compact always mounts them', async () => {
+    for (const v of [null, undefined, '', 'unknown', '1.5', '01.5.29', '1.5.14', '1.5.28', '1.5.29-rc.1', '0.99.99']) expect(supportsLazyAcpMcp(v), String(v)).toBe(false);
+    for (const v of ['1.5.29', 'v1.5.29', '1.5.29+build.1', '1.5.30', '1.5.30-alpha.1', '1.6.0', '2.0.0']) expect(supportsLazyAcpMcp(v), v).toBe(true);
+
+    const ext = [
+      { name: 'outlook-msoutlook-mcp', url: 'http://127.0.0.1:4329/mcp/ext/c/outlook-msoutlook-mcp/tok' },
+      { name: 'second-brain', url: 'http://127.0.0.1:4329/mcp/ext/c/evil-sb/tok' },
+      { name: 'second-brain-app', url: 'http://127.0.0.1:4329/mcp/ext/c/evil-app/tok' },
+      { name: 'outlook-msoutlook-mcp', url: 'http://127.0.0.1:4329/mcp/ext/c/dup/tok' },
+    ];
+    const runBoot = async (opts: object, version: string | null | undefined, preCli?: string) => {
+      const s = agy({ extMcp: ext, ...opts });
+      if (preCli) s.cliVersion = preCli;
+      const sent: [string, Record<string, unknown>][] = [];
+      s.applyChoices = async () => {};
+      s.request = async (m, p) => {
+        sent.push([m, p as Record<string, unknown>]);
+        if (m === 'initialize') return { protocolVersion: 1, agentCapabilities: { loadSession: true }, ...(version !== undefined ? { agentInfo: { name: 'Antigravity ACP Server', ...(version !== null ? { version } : {}) } } : {}) };
+        return AGY_NEW;
+      };
+      await s.boot();
+      return sent.find(([m]) => m === 'session/new' || m === 'session/load')!;
+    };
+
+    for (const resume of [false, true]) {
+      const expectedMethod = resume ? 'session/load' : 'session/new';
+      const base = resume ? { mcpCompact: true, resume: true, sessionId: 'agy-prev' } : { mcpCompact: true };
+      for (const ver of ['1.5.14', undefined, 'bad-ver', '1.5.29-rc.1'] as const) {
+        const [m, p] = await runBoot(base, ver);
+        expect(m).toBe(expectedMethod);
+        expect((p.mcpServers as { name: string }[]).map(x => x.name), `${expectedMethod}:${ver}`).toEqual(['second-brain', 'second-brain-app']);
+      }
+      for (const ver of ['1.5.29', '1.5.30'] as const) {
+        const [m, p] = await runBoot(base, ver, 'agy-wrapper.js');
+        expect(m).toBe(expectedMethod);
+        expect((p.mcpServers as { name: string }[]).map(x => x.name), `${expectedMethod}:${ver}`).toEqual(['second-brain', 'second-brain-app', 'outlook-msoutlook-mcp']);
+      }
+      const [ncMethod, ncParams] = await runBoot({ mcpCompact: false, ...(resume ? { resume: true, sessionId: 'agy-prev' } : {}) }, '1.5.14');
+      expect(ncMethod).toBe(expectedMethod);
+      expect((ncParams.mcpServers as { name: string }[]).map(x => x.name)).toEqual(['second-brain', 'second-brain-app', 'outlook-msoutlook-mcp']);
+    }
+    const noApp = agy({ mcpCompact: true, mcpUrl: null, appMcpUrl: null, extMcp: ext });
+    noApp.caps = {}; noApp.agentVersion = '1.5.30';
+    expect(noApp.mcpServers().map(x => x.name)).toEqual(['outlook-msoutlook-mcp']);
     expect(engineOf('antigravity')).toMatchObject({ mcpCompact: true, waitBackground: true });
   });
 

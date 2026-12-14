@@ -67,14 +67,19 @@ uses for OpenCode and the catalog engines (`src/main/chats/acp.ts`). It differs 
   in ACP (calling a dropped tool fails with `unknown tool`). Passing external connectors (e.g. Outlook + Teams, ~83 KB)
   alongside `second-brain` (~65 KB) evicted `agent_delegate`, `agent_report`, `send_to_chat`, `show_ui` and, in Code Mode
   (Decision 4), `run_code`; a likely reason why the first live check did not see `run_code`.
-  With `mcpCompact: true` on the Antigravity catalog entry, `AcpSession.mcpServers()` omits direct `extMcp` servers
-  and the per-chat MCP mount compacts verbose tool descriptions (`compactMcpTool`: tool descriptions cut to 180
-  characters, property descriptions to 80, every parameter name, type, enum and required field intact) so the full
-  `second-brain` tool set measures ~41 KB and every workflow tool stays declared and callable. Trade-off: Antigravity
-  chats keep the connectors only through Code Mode's `run_code` (Decision 4, ADR 0331), none with Code Mode off; before this,
-  about half of their tools, every send tool included, were evicted anyway. Taken from cloudroom
-  (`core/src/runtime/antigravity.rs`, Apache 2.0), which gives Antigravity `mcpServers: []` and reaches its tools
-  another way: a small MCP surface is the only one this engine keeps whole.
+  With `mcpCompact: true` on the Antigravity catalog entry, the per-chat and app-control MCP mounts compact verbose tool
+  descriptions (`compactMcpTool`: tool descriptions cut to 180 characters, property descriptions to 80, every parameter
+  name, type, enum and required field intact) so the full `second-brain` tool set measures ~41 KB and every workflow
+  tool stays declared and callable. Originally (`agy 1.5.14`, 2026-11-22), `AcpSession.mcpServers()` also omitted direct
+  `extMcp` servers so connectors only came through Code Mode's `run_code`.
+  **Amended 2026-12-14:** Since `agy 1.5.29` loads MCP tools lazily via `call_mcp_tool` (rather than counting every
+  external connector schema against the eager tool budget) and Code Mode is off by default for roles like Scout,
+  `AcpSession.mcpServers()` now gates `extMcp` under `mcpCompact` on the initialized `agentInfo.version` / `cliVersion`
+  semver (`>= 1.5.29`, `supportsLazyAcpMcp`): on `agy >= 1.5.29` (e.g. `1.5.30`) it mounts all enabled role-permitted
+  `extMcp` connectors in `session/new` and `session/load` alongside `second-brain` and `second-brain-app` (guarding
+  reserved app server names); on legacy `agy < 1.5.29` (e.g. `1.5.14`) or when the version is missing or unparseable,
+  it omits `extMcp` to preserve the ~60 KB eager-budget protection while `mcpCompact` keeps the app's own endpoints
+  compact.
 - **Background shell commands (`acpBackgroundEvent`, amended 2026-11-22):** `agy acp` backgrounds slow `run_command`
   calls and resolves `session/prompt` with `end_turn` while the command still runs. `AcpSession` tracks background task
   ids from tool output (started, `Status: RUNNING`, `Status: DONE`, «task is not running») and reports

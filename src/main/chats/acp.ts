@@ -138,8 +138,9 @@ export interface AcpOptions extends SessionOptions {
   modelOption?: boolean;
   /** pass the app's http MCP servers even though initialize announces no mcpCapabilities.http (Antigravity, ADR 0332) */
   mcpHttp?: boolean;
-  /** tight eager MCP schema budget (Antigravity, ADR 0332): omit direct extMcp servers from session/new so large
-   *  connectors never evict core second-brain workflow tools (agent_delegate, agent_report, send_to_chat, show_ui) */
+  /** tight eager MCP schema budget (Antigravity, ADR 0332): compacts the app's own chat and app-control tool
+   *  descriptions (tool-visibility.ts, manager-sessions.ts) and omits extMcp unless initialize/cliVersion confirms
+   *  >= 1.5.29 (agy 1.5.29+ loads MCP servers lazily via call_mcp_tool) */
   mcpCompact?: boolean;
   /** a turn that ends (end_turn) while a background task it tracks still runs gets one app follow-up per task, so the
    *  chat waits for its own command instead of going idle (Antigravity backgrounds slow commands, ADR 0332) */
@@ -525,6 +526,24 @@ function uniq(list: string[]): string[] {
   return list.map(x => { const n = (seen.get(x) ?? 0) + 1; seen.set(x, n); return n === 1 ? x : `${x} (${n})`; });
 }
 
+const MIN_LAZY_MCP_VERSION = [1, 5, 29] as const;
+const SEMVER_RE = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+
+/** True when an ACP engine reports semver >= 1.5.29 (Antigravity agy 1.5.29+ loads MCP tools lazily via call_mcp_tool,
+ *  so external connectors no longer compete with the ~60 KB eager schema budget, ADR 0332). Fails closed on missing,
+ *  unparseable, or 1.5.29 prerelease versions. */
+export function supportsLazyAcpMcp(version: string | null | undefined): boolean {
+  if (!version) return false;
+  const m = SEMVER_RE.exec(version.trim());
+  if (!m) return false;
+  const major = Number(m[1]), minor = Number(m[2]), patch = Number(m[3]);
+  const [minMaj, minMin, minPat] = MIN_LAZY_MCP_VERSION;
+  if (major !== minMaj) return major > minMaj;
+  if (minor !== minMin) return minor > minMin;
+  if (patch !== minPat) return patch > minPat;
+  return !m[4];
+}
+
 export class AcpSession implements HarnessSession {
   readonly harness: string;
   state: ChatState = 'starting';
@@ -610,6 +629,7 @@ export class AcpSession implements HarnessSession {
   private jobKilled = false;          // its tree was terminated through the job
   private badLines = 0;
   private cliVersion: string | null = null; // initialize's agentInfo.version, else Cursor's version folder: drift reports name it
+  private agentVersion: string | null = null; // initialize's agentInfo.version (kept even if cliVersion came from cmd.display)
   private recording = false;          // a real CLI (not a test's fake): its message shapes go to drift.ts record
   private replayUser: Extract<ChatItem, { kind: 'user' }> | null = null;
   private exitDone!: () => void;
@@ -731,7 +751,10 @@ export class AcpSession implements HarnessSession {
       const init = await this.request('initialize', initParams, 120000).finally(() => clearTimeout(slow));
       this.caps = o(init.agentCapabilities);
       const v = s(o(init.agentInfo).version);
-      if (v && !this.cliVersion) this.cliVersion = v; // Cursor: its version folder, the name doctor checks
+      if (v) {
+        this.agentVersion = v;
+        if (!this.cliVersion) this.cliVersion = v; // Cursor: its version folder, the name doctor checks
+      }
       if (init.protocolVersion !== ACP_VERSION) this.drift('protocol version', String(init.protocolVersion), init);
       log.info('chats', 'acp initialized', { chat: this.opts.chatId, data: { engine: this.engine, protocolVersion: init.protocolVersion, loadSession: this.caps.loadSession === true, mcp: this.caps.mcpCapabilities, agent: init.agentInfo } });
       step('initializeMs');
@@ -760,10 +783,14 @@ export class AcpSession implements HarnessSession {
     const list: Obj[] = [];
     if (this.opts.mcpUrl) list.push({ type: 'http', name: 'second-brain', url: this.opts.mcpUrl, headers: [] });
     if (this.opts.appMcpUrl) list.push({ type: 'http', name: 'second-brain-app', url: this.opts.appMcpUrl, headers: [] });
-    // engines with a tight eager MCP schema budget (Antigravity, ADR 0332) omit direct extMcp servers so large
-    // connectors cannot evict core second-brain workflow tools (ADR 0332; connectors come back through Code Mode's run_code)
-    if (!this.opts.mcpCompact) {
-      for (const ext of this.opts.extMcp ?? []) if (!list.some(x => x.name === ext.name)) list.push({ type: 'http', name: ext.name, url: ext.url, headers: [] });
+    // Under mcpCompact (Antigravity, ADR 0332): legacy agy < 1.5.29 (e.g. 1.5.14) shares a ~60 KB eager MCP schema
+    // budget without a lazy loader, so extMcp is omitted unless initialize/cliVersion confirms >= 1.5.29 (call_mcp_tool).
+    if (!this.opts.mcpCompact || supportsLazyAcpMcp(this.agentVersion ?? this.cliVersion)) {
+      for (const ext of this.opts.extMcp ?? []) {
+        if (ext.name !== 'second-brain' && ext.name !== 'second-brain-app' && !list.some(x => x.name === ext.name)) {
+          list.push({ type: 'http', name: ext.name, url: ext.url, headers: [] });
+        }
+      }
     }
     return list;
   }

@@ -26,7 +26,7 @@ export interface CatalogEntry {
   modelOption?: boolean;
   /** takes http MCP servers without announcing mcpCapabilities.http (registry.ts EngineDef.mcpHttp) */
   mcpHttp?: boolean;
-  /** tight eager MCP schema budget: omits direct extMcp and compacts chat-endpoint descriptions (registry.ts EngineDef.mcpCompact) */
+  /** tight eager MCP schema budget: compacts chat-endpoint and app-control tool descriptions (registry.ts EngineDef.mcpCompact) */
   mcpCompact?: boolean;
   /** an end_turn with its own background command still running gets one follow-up (registry.ts EngineDef.waitBackground) */
   waitBackground?: boolean;
