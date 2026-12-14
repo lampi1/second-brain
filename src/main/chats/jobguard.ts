@@ -386,7 +386,7 @@ export class JobGuard {
       return false;
     }
     const leased = leasedPids(), spared = leasedIn(members, leased);
-    if (!spared.size && !this.freed.has(job)) return this.terminate(job, chatId);
+    if (!spared.size && !hasConhost(members, leased) && !this.freed.has(job)) return this.terminate(job, chatId);
     let killed = 0;
     for (const m of members) {
       if (spared.has(m.pid) || (leased.size && isConhost(m.name))) continue;
@@ -427,7 +427,8 @@ export class JobGuard {
     for (const job of [...this.jobs]) {
       if (this.loosened.has(job) || !this.jobs.has(job)) continue;
       const members = await this.list(job);
-      if ((members && !leasedIn(members).size) || !this.jobs.has(job)) continue;
+      const leased = leasedPids();
+      if ((members && !leasedIn(members, leased).size && !hasConhost(members, leased)) || !this.jobs.has(job)) continue;
       const r = await this.call('loosen', job);
       if (r === 'ok') { this.loosened.add(job); log.info('chats', 'job holds leased processes: it no longer dies with the app', { data: { job } }); }
       else log.warn('chats', 'job not loosened', { data: { job }, cause: r, hint: 'an app crash would end the leased environment with this job' });
@@ -448,7 +449,8 @@ export class JobGuard {
         const members = await this.list(job);
         if (over) return;
         if (!members) return; // not proven: released below
-        if (leasedIn(members).size) await this.kill(job);
+        const leased = leasedPids();
+        if (leasedIn(members, leased).size || hasConhost(members, leased)) await this.kill(job);
       }
       open.delete(job);
     };
@@ -510,6 +512,11 @@ export class JobGuard {
     try { p.stdin.end(); } catch { /* gone */ }
     try { p.kill(); } catch { /* gone */ }
   }
+}
+
+/** Whether `members` holds a console host that must be spared while any lease is active. */
+function hasConhost(members: readonly JobMember[], leased: ReadonlySet<number>): boolean {
+  return leased.size > 0 && members.some(m => isConhost(m.name));
 }
 
 /** The image name a spawned executable shows in the process list. */

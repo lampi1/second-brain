@@ -165,4 +165,30 @@ describe('leased processes', () => {
     expect(ended).toEqual([100, 101, 102]);
     expect(asked).toEqual(['list 7', 'release 7']);
   });
+
+  it('killing an unrelated job containing conhost.exe while an external lease is active spares conhost.exe and releases the job', async () => {
+    const members: JobMember[] = [
+      { pid: 100, ppid: 1, name: 'claude.exe' },
+      { pid: 101, ppid: 100, name: 'bash.exe' },
+      { pid: 42692, ppid: 100, name: 'conhost.exe' },
+    ];
+    const { g, asked, ended } = guard(members);
+    setLeaseReader(() => new Set([5555]));
+    expect(await g.kill(7, 'c1')).toBe(true);
+    expect(ended).toEqual([100, 101]);
+    expect(asked).toEqual(['list 7', 'release 7']);
+
+    // Loosen and quit on an unrelated job with conhost.exe also spare conhost.exe while an external lease is active.
+    const q = guard(members);
+    await q.g.loosenLeased();
+    expect(q.asked).toEqual(['list 7', 'loosen 7']);
+    await q.g.quit(1);
+    expect(q.ended).toEqual([100, 101]);
+    expect(q.asked.slice(2)).toEqual(['list 7', 'release 7', 'quit 0']);
+
+    const unloosened = guard(members);
+    await unloosened.g.quit(1);
+    expect(unloosened.ended).toEqual([100, 101]);
+    expect(unloosened.asked).toEqual(['list 7', 'list 7', 'release 7', 'quit 0']);
+  });
 });
