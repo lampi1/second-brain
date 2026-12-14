@@ -32,6 +32,8 @@ import { installAppMap } from './lib/app-map';
 import { LangRoot, startLang } from './i18n/LangRoot';
 import { Splash } from './components/Splash';
 import { splashMode, type SplashMode } from './lib/splash';
+import '@fontsource-variable/inter';
+import '@fontsource-variable/jetbrains-mono';
 import './styles/tokens.css';
 import './styles/app.css';
 import './styles/shell.css';

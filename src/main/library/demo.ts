@@ -31,7 +31,7 @@ export function tinyPdf(title: string, lines: readonly string[]): Buffer {
 
 const QA_HTML = `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>QA rimborsi · esito della giornata</title>
 <meta name="description" content="Dodici scenari di rimborso provati sul checkout di prova: dieci passano, uno è bloccato dal login e uno ha un arrotondamento sbagliato sul totale.">
-<style>body{font-family:Segoe UI,system-ui,sans-serif;color:#1f2430;margin:0;background:#f5f6fa}header{background:linear-gradient(120deg,#3b4cca,#7a5af8);color:#fff;padding:28px 36px}
+<style>body{font-family:"Inter Variable","Inter","Segoe UI",system-ui,sans-serif;color:#1f2430;margin:0;background:#f5f6fa}header{background:linear-gradient(120deg,#18181b,#27272a);color:#f4f4f5;padding:28px 36px}
 h1{margin:0 0 6px;font-size:28px}header p{margin:0;opacity:.85}main{padding:24px 36px}.cards{display:flex;gap:14px;margin-bottom:22px}.card{flex:1;background:#fff;border-radius:10px;padding:16px 18px;box-shadow:0 2px 8px rgba(20,30,60,.08)}
 .card b{display:block;font-size:30px}.ok b{color:#1f9d55}.ko b{color:#d64545}.wait b{color:#c98a12}table{width:100%;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden}
 th,td{text-align:left;padding:10px 14px;border-bottom:1px solid #eceef4;font-size:14px}th{background:#eef0f7}.pill{padding:2px 8px;border-radius:99px;font-size:12px;font-weight:600}.p-ok{background:#e3f6ec;color:#1f9d55}.p-ko{background:#fde8e8;color:#d64545}.p-w{background:#fdf3dc;color:#a6730c}</style></head>
@@ -44,9 +44,9 @@ th,td{text-align:left;padding:10px 14px;border-bottom:1px solid #eceef4;font-siz
 <tr><td>Rimborso con buono regalo</td><td><span class="pill p-ok">ok</span></td><td>Buono riemesso con la stessa scadenza</td></tr></table></main></body></html>`;
 
 const ENGINES_HTML = `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Confronto motori su dieci compiti</title>
-<style>body{font-family:Segoe UI,system-ui,sans-serif;margin:0;background:#0f1422;color:#e8ecf6}main{padding:30px 38px}h1{margin:0 0 4px;font-size:26px}.sub{color:#9aa6c4;margin:0 0 24px}
-.row{display:grid;grid-template-columns:150px 1fr 70px;gap:12px;align-items:center;margin:12px 0}.bar{height:16px;border-radius:8px;background:linear-gradient(90deg,#5b8cff,#9b6bff)}.b2{background:linear-gradient(90deg,#2fd6b0,#5cc8ff)}.b3{background:linear-gradient(90deg,#f2b64c,#ff7a59)}
-.note{margin-top:26px;padding:14px 16px;border-radius:10px;background:#18203a;color:#c4cde4}</style></head>
+<style>body{font-family:"Inter Variable","Inter","Segoe UI",system-ui,sans-serif;margin:0;background:#09090b;color:#f4f4f5}main{padding:30px 38px}h1{margin:0 0 4px;font-size:26px}.sub{color:#8c8c96;margin:0 0 24px}
+.row{display:grid;grid-template-columns:150px 1fr 70px;gap:12px;align-items:center;margin:12px 0}.bar{height:16px;border-radius:8px;background:linear-gradient(90deg,#56bdf4,#82d1fa)}.b2{background:linear-gradient(90deg,#47ccb9,#72e0d0)}.b3{background:linear-gradient(90deg,#f0b348,#f48860)}
+.note{margin-top:26px;padding:14px 16px;border-radius:10px;background:#131315;border:1px solid #29292d;color:#b4b4bc}</style></head>
 <body><main><h1>Confronto motori su dieci compiti</h1><p class="sub">Stessi compiti, stesso brain: quanti chiusi al primo colpo e con che costo.</p>
 <div class="row"><span>Claude Code</span><div class="bar" style="width:90%"></div><b>9/10</b></div>
 <div class="row"><span>Codex</span><div class="bar b2" style="width:70%"></div><b>7/10</b></div>

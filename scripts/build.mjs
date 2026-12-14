@@ -65,12 +65,14 @@ fs.cpSync(path.join(root, 'vendor', 'stockfish'), path.join(root, 'out', 'chess-
 // Code Mode's sandbox (ADR 0331): QuickJS's WASM binary beside the main bundle (code-mode/sandbox.ts reads it from
 // there); its JS glue is bundled, so a release (a copy of out/) needs no node_modules for it
 fs.copyFileSync(path.join(root, 'node_modules', '@jitl', 'quickjs-wasmfile-release-sync', 'dist', 'emscripten-module.wasm'), path.join(root, 'out', 'main', 'quickjs.wasm'));
-// the notices a release (a copy of out/) must carry: the third-party entries, and the licences of the chess pieces
-// and of chess.js, both bundled by the renderer
+// the notices a release (a copy of out/) must carry: the third-party entries, and the licences of the chess pieces,
+// chess.js, and the bundled Inter and JetBrains Mono fonts
 fs.copyFileSync(path.join(root, 'NOTICE'), path.join(root, 'out', 'NOTICE'));
 fs.mkdirSync(path.join(root, 'out', 'licenses'), { recursive: true });
 fs.copyFileSync(path.join(root, 'node_modules', 'chess.js', 'LICENSE'), path.join(root, 'out', 'licenses', 'CHESS-JS-LICENSE.txt'));
 fs.copyFileSync(path.join(root, 'src', 'renderer', 'assets', 'chess', 'chessnut', 'LICENSE.txt'), path.join(root, 'out', 'licenses', 'CHESSNUT-PIECES-LICENSE.txt'));
+fs.copyFileSync(path.join(root, 'node_modules', '@fontsource-variable', 'inter', 'LICENSE'), path.join(root, 'out', 'licenses', 'INTER-FONT-LICENSE.txt'));
+fs.copyFileSync(path.join(root, 'node_modules', '@fontsource-variable', 'jetbrains-mono', 'LICENSE'), path.join(root, 'out', 'licenses', 'JETBRAINS-MONO-FONT-LICENSE.txt'));
 // the publish guard's scanner (tools/guard/scan.mjs, ADR 0061): brain/guard.ts runs it before each domain push; here it
 // travels with out/, so the dev build and every release (a copy of out/, scripts/release.mjs) find it at out/guard/
 fs.mkdirSync(path.join(root, 'out', 'guard'), { recursive: true });

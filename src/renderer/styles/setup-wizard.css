@@ -116,7 +116,7 @@
 .sw-stage-input { position: relative; margin: 0 16px 16px; }
 .sw-stage-input textarea { display: block; width: 100%; min-height: 62px; max-height: 160px; resize: none; padding: 12px 52px 12px 14px; border: 1px solid var(--orchestrator-line-2); border-radius: var(--r-l); background: var(--orchestrator-input); color: var(--text); font: inherit; font-size: 14px; line-height: 1.5; }
 .sw-stage-input textarea:focus { outline: none; border-color: var(--violet); box-shadow: 0 0 0 3px var(--violet-bg); }
-.sw-send { appearance: none; position: absolute; right: 10px; bottom: 10px; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--violet); color: var(--orchestrator-bg); cursor: pointer; transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.sw-send { appearance: none; position: absolute; right: 10px; bottom: 10px; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--violet); color: var(--on-accent); cursor: pointer; transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .sw-send:hover:not(:disabled) { transform: scale(1.06); }
 .sw-send:disabled { opacity: .35; cursor: default; }
 .sw-send.is-stop { background: var(--surface-4); color: var(--text); }

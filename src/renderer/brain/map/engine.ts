@@ -90,7 +90,7 @@ const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&a
 /** the hover card of a piece: its speaking name, its sentence, its file (small, muted) when it has one */
 const nodeCard = (n: Pick<MapNode, 'label' | 'name' | 'file' | 'short'>, root: string): string => {
   const f = fileName(n, root);
-  return `<div style="font:13px/1.4 Segoe UI,system-ui;padding:6px 8px;background:#151925;border:1px solid #2a3040;border-radius:8px;color:#eef0f6"><b>${esc(n.label)}</b><br>${esc(n.short ?? '')}${f ? `<div style="margin-top:3px;font:11px/1.3 Consolas,ui-monospace,monospace;color:#8e97ab">${esc(f)}</div>` : ''}</div>`;
+  return `<div style="font:13px/1.4 var(--font, 'Inter Variable', 'Inter', system-ui, sans-serif);padding:6px 8px;background:#131315;border:1px solid #29292d;border-radius:6px;color:#f4f4f5"><b>${esc(n.label)}</b><br>${esc(n.short ?? '')}${f ? `<div style="margin-top:3px;font:11px/1.3 var(--mono, 'JetBrains Mono Variable', 'JetBrains Mono', monospace);color:#8c8c96">${esc(f)}</div>` : ''}</div>`;
 };
 const short = (s: unknown, n: number) => { const t = String(s ?? ''); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 type GNode = MapNode & { x?: number; y?: number; z?: number; vx?: number; vy?: number; vz?: number };
@@ -314,7 +314,7 @@ export async function createEngine(el: HTMLElement, o: EngineOptions): Promise<E
     busy: boolean;
   }
   const nodeViews = new WeakMap<object, NodeView>();
-  const font = '"Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif';
+  const font = '"Inter Variable", "Inter", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif';
   // ── hover picking: the library asks every 50 ms while frames run; it is answered again only when what is under the
   // pointer can have changed (the pointer, the camera or the layout moved), otherwise from the last answer ──
   let pickFresh = true, picked = false, pickMoved = true;

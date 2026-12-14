@@ -57,3 +57,16 @@ Files: the twelve SVGs in src/renderer/assets/chess/chessnut/, unmodified, as di
 chess.js 1.4.0 (https://github.com/jhlywa/chess.js), by Jeff Hlywa
 BSD 2-Clause License. An npm dependency (node_modules/chess.js, with its LICENSE) bundled into the renderer for the
 rules of chess; in a built app its licence is licenses/CHESS-JS-LICENSE.txt.
+
+------------------------------------------------------------------------------------------------------------------------
+Inter Variable (@fontsource-variable/inter 5.3.0, https://github.com/rsms/inter), by The Inter Project Authors
+SIL Open Font License, Version 1.1 (OFL-1.1). An npm dependency (node_modules/@fontsource-variable/inter, with its
+LICENSE) bundled into the renderer for UI and display typography; in a built app its licence is
+licenses/INTER-FONT-LICENSE.txt.
+
+------------------------------------------------------------------------------------------------------------------------
+JetBrains Mono Variable (@fontsource-variable/jetbrains-mono 5.3.0, https://github.com/JetBrains/JetBrainsMono), by The
+JetBrains Mono Project Authors
+SIL Open Font License, Version 1.1 (OFL-1.1). An npm dependency (node_modules/@fontsource-variable/jetbrains-mono, with
+its LICENSE) bundled into the renderer for monospace typography; in a built app its licence is
+licenses/JETBRAINS-MONO-FONT-LICENSE.txt.

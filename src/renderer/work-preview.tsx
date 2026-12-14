@@ -2,6 +2,7 @@
 import { createRoot } from 'react-dom/client';
 import type { AppInfo, Bridge, ChatSummary, TasksState } from '@shared/contract';
 import type { WorkThread } from '@shared/workflows';
+import { seasonOf } from './lib/season';
 import './styles/tokens.css';
 import './styles/app.css';
 const at = Date.parse('2026-10-23T13:30:00Z');
@@ -32,6 +33,7 @@ app.set(s => ({ ...s, info: { brainRoot: '/demo' } as AppInfo, chats: Object.fro
 tasks.set(taskData);
 document.body.style.overflow = 'auto';
 document.documentElement.dataset.theme = 'dark';
+document.documentElement.dataset.season = seasonOf(at);
 createRoot(document.getElementById('root')!).render(<main style={{ maxWidth: 1200, margin: '0 auto', padding: 28 }}>
   <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}><div><h1 style={{ fontSize: 20 }}>second-brain</h1><p style={{ color: 'var(--text-3)', fontSize: 12 }}>Anteprima dei componenti reali · dati di esempio · azioni disabilitate</p></div><RecapButton /></header>
   <div style={{ maxWidth: 460 }}><OrchestratorAsks /></div>

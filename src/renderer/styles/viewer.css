@@ -301,10 +301,10 @@ mark.bx-word { color: inherit; border-radius: 3px; padding: 0 1px; background: c
    own with more kinds told apart (functions, types, parameters, properties, decorators, punctuation), tuned for the
    dark and the light theme. Only in the viewer: the brain's small code blocks keep theirs. */
 .vw-main .bx-code {
-  --code-fg: #d4d8e3; --code-dim: #8a93a8; --code-comment: #7d879c; --code-keyword: #c792ea; --code-control: #f07fb5;
-  --code-fn: #82aaff; --code-type: #5fd4c8; --code-string: #a8d982; --code-number: #f2a766; --code-prop: #9cdcfe;
+  --code-fg: #e4e4e7; --code-dim: #8c8c96; --code-comment: #9e9ea8; --code-keyword: var(--accent-strong); --code-control: #f07fb5;
+  --code-fn: #7dd3fc; --code-type: #5fd4c8; --code-string: #a8d982; --code-number: #f2a766; --code-prop: #9cdcfe;
   --code-param: #f5c27a; --code-meta: #e8cf6a; --code-tag: #f07178; --code-escape: #89ddff; --code-guide: rgba(255, 255, 255, 0.07);
-  font-family: "Cascadia Code", "JetBrains Mono", "Cascadia Mono", "Fira Code", Consolas, "SF Mono", Menlo, monospace;
+  font-family: var(--mono);
   font-size: 13px; line-height: 1.62; tab-size: 4; font-variant-ligatures: none; color: var(--code-fg);
   -webkit-font-smoothing: antialiased;
 }

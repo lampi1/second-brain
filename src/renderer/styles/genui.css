@@ -101,7 +101,7 @@
 .items .md code[data-copy] { cursor: copy; border-bottom: 1px dotted var(--border-3); }
 .items .md code[data-copy]:hover { background: var(--surface-3); }
 .items .md code[data-copy="path"] { cursor: pointer; color: var(--accent-strong); }
-.items .md code.copied::after { content: " ✓"; color: var(--green); font-family: var(--font-ui, inherit); }
+.items .md code.copied::after { content: " ✓"; color: var(--green); font-family: var(--font, inherit); }
 .peek { display: flex; flex-direction: column; gap: 6px; padding: 8px; min-width: 0; }
 .peek-head { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-3); font-size: 12.5px; }
 .peek-head b { color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

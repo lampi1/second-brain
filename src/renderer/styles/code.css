@@ -29,19 +29,19 @@
 .cb-ref { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .cb-guard { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--amber); background: var(--amber-bg); }
 
-/* the run: a terminal look that stays readable in both themes */
-.cb-run { border-top: 1px solid var(--border); background: var(--term-bg, #0b0e14); }
-.cb-run-head { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 6px 0 10px; font-size: 11.5px; color: var(--term-dim, #9aa4b6); border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
-.cb-run-name { font-weight: 600; color: var(--term-fg, #e6e9ef); }
+/* the run: a terminal look that stays readable on matte black */
+.cb-run { border-top: 1px solid var(--border); background: var(--term-bg, #09090b); }
+.cb-run-head { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 6px 0 10px; font-size: 11.5px; color: var(--term-dim, #8c8c96); border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.cb-run-name { font-weight: 600; color: var(--term-fg, #f4f4f5); }
 .cb-run-cwd { font: 11px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .cb-run-status { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cb-run-ok .cb-run-status { color: #5fd38f; }
-.cb-run-error .cb-run-status { color: #ff8090; }
-.cb-run-running .cb-run-status { color: #8fa5ff; }
-.cb-run .cb-btn { color: var(--term-dim, #9aa4b6); }
-.cb-run .cb-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); color: var(--term-fg, #e6e9ef); }
+.cb-run-ok .cb-run-status { color: var(--green, #4ad088); }
+.cb-run-error .cb-run-status { color: var(--red, #ff6b7a); }
+.cb-run-running .cb-run-status { color: var(--accent, #56bdf4); }
+.cb-run .cb-btn { color: var(--term-dim, #8c8c96); }
+.cb-run .cb-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); color: var(--term-fg, #f4f4f5); }
 .cb-out {
-  margin: 0; padding: 8px 12px; max-height: 260px; overflow: auto; font: 12px/1.5 var(--mono); color: var(--term-fg, #e6e9ef);
+  margin: 0; padding: 8px 12px; max-height: 260px; overflow: auto; font: 12px/1.5 var(--mono); color: var(--term-fg, #f4f4f5);
   white-space: pre-wrap; word-break: break-word; user-select: text;
 }
 .cb-out:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); }
@@ -54,6 +54,6 @@
 .cb-sent { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px 0 8px; font: 600 12px var(--font); color: var(--green); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .cb-undo { height: 20px; padding: 0 6px; font-weight: 500; color: var(--text-2); }
 /* Esegui's outcome went to the chat by itself (main/run/results.ts) */
-.cb-told { font-size: 11.5px; color: var(--term-dim, #9aa4b6); padding-left: 4px; }
-.cb-told.ok { display: inline-flex; align-items: center; gap: 5px; color: #5fd38f; }
+.cb-told { font-size: 11.5px; color: var(--term-dim, #8c8c96); padding-left: 4px; }
+.cb-told.ok { display: inline-flex; align-items: center; gap: 5px; color: var(--green, #4ad088); }
 .cb-run-foot .cb-told + .cb-btn { margin-left: auto; }

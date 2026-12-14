@@ -53,10 +53,10 @@ export function cleanReport(html:string,file:string):{css:string;body:DocumentFr
 /** The host's containment, as its inline style: no report rule can reach it (its :host rules are dropped). */
 const HOST_STYLE={display:'block',contain:'layout paint',overflow:'auto',maxHeight:'75vh'} as const;
 const BASE=`:host{margin-top:10px;border:1px solid var(--bx-border,#d0d4dc);border-radius:10px;background:#fff;color:#1d2330;color-scheme:light}
-.sb-report-root{padding:20px 24px;font:14px/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere}
+.sb-report-root{padding:20px 24px;font:14px/1.55 var(--font,"Inter Variable","Inter","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif);overflow-wrap:anywhere}
 img{max-width:100%;height:auto}
 img.sb-img{cursor:zoom-in;border-radius:4px}
-img.sb-img:hover{outline:2px solid #3b82f6;outline-offset:2px}
+img.sb-img:hover{outline:2px solid var(--accent,#56bdf4);outline-offset:2px}
 img.sb-img-wait{min-width:120px;min-height:80px;background:#eceef2}
 .sb-img-note{display:inline-block;margin:4px 0;padding:4px 8px;border:1px dashed #b4bac6;border-radius:6px;font-size:12px;color:#5a6272;background:#f6f7f9}
 table{border-collapse:collapse;max-width:100%}

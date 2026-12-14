@@ -20,14 +20,17 @@ const ImageZoom = lazy(() => import('./ImageZoom').then(m => ({ default: m.Image
 /** The fence languages drawn instead of shown as code. */
 export const isVisualLang = (lang: string): boolean => /^(?:mermaid|chart)$/i.test(lang);
 
-/** Changes when the tokens do (the app is dark only, ADR 0366; a data-theme change still redraws): the drawings read them again. */
+/** Changes when the tokens do (theme, meteorological season, or appearance preset): the drawings read them again. */
 function useThemeKey(): string {
-  const read = () => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  const read = () => {
+    const s = getComputedStyle(document.documentElement);
+    return `${s.getPropertyValue('--bg').trim()}|${s.getPropertyValue('--accent').trim()}|${document.documentElement.dataset.season ?? ''}|${document.documentElement.dataset.appearance ?? ''}`;
+  };
   const [key, setKey] = useState(read);
   useEffect(() => {
     const update = () => setKey(read());
     const mo = new MutationObserver(update);
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-season', 'data-appearance'] });
     const mq = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
     mq?.addEventListener('change', update);
     return () => { mo.disconnect(); mq?.removeEventListener('change', update); };

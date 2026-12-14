@@ -7,7 +7,8 @@
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; }
 body {
-  background: var(--bg); color: var(--text); font: var(--fs-m)/1.5 var(--font); overflow: hidden;
+  background: var(--bg); color: var(--text); font: var(--fs-m)/1.5 var(--font); letter-spacing: var(--track);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11"; overflow: hidden;
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; user-select: none;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -69,7 +70,7 @@ input, textarea, .md, .bubble, .tool-pre, .diff-patch, .ask-cmd, .thinking-text 
 .plans-btn { position: relative; overflow: visible; }
 .plans-btn.has-attention { color: var(--text); }
 .plans-btn-badge {
-  position: absolute; top: 0; right: 0; transform: translate(28%, -28%); min-width: 14px; height: 14px; padding: 0 3px; border-radius: 999px;
+  position: absolute; top: 0; right: 0; transform: translate(28%, -28%); min-width: 14px; height: 14px; padding: 0 3px; border-radius: var(--r-s);
   background: var(--amber); color: var(--on-amber); font-size: 9px; font-weight: 700; line-height: 14px; text-align: center;
   pointer-events: none; box-shadow: 0 0 0 1.5px var(--surface); font-variant-numeric: tabular-nums;
 }
@@ -82,7 +83,7 @@ input, textarea, .md, .bubble, .tool-pre, .diff-patch, .ask-cmd, .thinking-text 
 .orch-catchup-btn:hover:not(:disabled) { border-color: var(--accent-line); background: var(--surface-3); color: var(--text); }
 .orch-catchup-btn:disabled { opacity: .6; cursor: default; }
 .orch-catchup-badge {
-  display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px;
+  display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--r-s);
   background: var(--amber); color: var(--on-amber); font-size: 10px; font-weight: 700; line-height: 1;
 }
 
@@ -113,7 +114,7 @@ input, textarea, .md, .bubble, .tool-pre, .diff-patch, .ask-cmd, .thinking-text 
 .mark-claude { background: var(--claude); color: var(--claude-fg); }
 .mark-cursor { background: var(--cursor-bg); color: var(--cursor-fg); }
 .mark-engine { background: var(--surface-4); color: var(--text); font-weight: 700; line-height: 1; }
-.mark-orchestrator { background: var(--violet); color: #1a1030; }
+.mark-orchestrator { background: var(--violet); color: var(--on-accent); }
 
 /* ---------------------------------------------------------------- shell */
 .app { display: flex; flex-direction: column; height: 100vh; }
@@ -184,7 +185,7 @@ input, textarea, .md, .bubble, .tool-pre, .diff-patch, .ask-cmd, .thinking-text 
 .stop-all.is-idle { border-color: transparent; opacity: .45; padding-inline: 8px; }
 .stop-all.is-idle > span { display: none; }
 .usagebar .ub-today + .ub-group { padding-left: 2px; }
-.brand { display: flex; align-items: center; gap: 9px; font: 600 14px var(--font-display); letter-spacing: -0.005em; padding-right: 4px; white-space: nowrap; }
+.brand { display: flex; align-items: center; gap: 9px; font: 600 14px var(--font-display); letter-spacing: var(--head-track); padding-right: 4px; white-space: nowrap; }
 
 .brand-mark { width: 14px; height: 14px; border-radius: var(--r-s); background: linear-gradient(135deg, var(--accent), var(--violet)); transform: rotate(45deg); box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 40%, transparent); }
 .search {
@@ -293,7 +294,7 @@ button.lc-row:focus-visible { outline: 2px solid var(--focus); outline-offset: 1
 .ub-spend-pill { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
 .ub-spend-pill b { color: var(--text); font-weight: 600; }
 .mark-codex { background: color-mix(in srgb, #10a37f 16%, transparent); color: #3fcf9f; }
-.mark-opencode { background: color-mix(in srgb, #6366f1 16%, transparent); color: #818cf8; }
+.mark-opencode { background: color-mix(in srgb, #a1a1aa 16%, transparent); color: #e4e4e7; }
 .mark-antigravity { background: color-mix(in srgb, #3b82f6 16%, transparent); color: #60a5fa; }
 .meter { width: 64px; height: 5px; border-radius: var(--r-s); background: var(--border-2); overflow: hidden; display: inline-block; }
 .meter b { display: block; height: 100%; border-radius: inherit; background: var(--green); transition: width var(--dur-slow) var(--ease); }
@@ -404,7 +405,7 @@ button.lc-row:focus-visible { outline: 2px solid var(--focus); outline-offset: 1
 .chat-tile.tone-wait.focused { border-color: color-mix(in srgb, var(--accent) 42%, var(--border)); }
 .tile-head { flex: none; display: flex; flex-direction: column; gap: 2px; padding: var(--pad-s) 8px 7px var(--pad); border-bottom: 1px solid var(--border); }
 .th-row { display: flex; align-items: center; gap: 8px; min-width: 0; height: 26px; }
-.th-title { margin: 0; font: 600 13px/1.25 var(--font-display); letter-spacing: -0.003em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; cursor: default; }
+.th-title { margin: 0; font: 600 13px/1.25 var(--font-display); letter-spacing: var(--head-track); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; cursor: default; }
 .th-title-input { flex: 1; min-width: 60px; height: 24px; border-radius: var(--r-m); border: 1px solid var(--accent-line); background: var(--bg); color: var(--text); padding: 0 6px; font: 600 13px var(--font-display); }
 .th-sub { display: flex; align-items: center; gap: 6px; min-width: 0; padding-left: 28px; font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
 .th-sub-text { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -1386,7 +1387,7 @@ html.overlay body:focus-within .layer-hint { display: none; }
 
 /* Task authority stays compact; explicit synthesis is a separate user action. */
 .result-synth-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 14px; border-radius: var(--r-m); border: 0; cursor: pointer;
-  background: linear-gradient(135deg, var(--violet), color-mix(in srgb, var(--violet) 60%, var(--accent))); color: #fff; font: 600 12.5px var(--font);
+  background: linear-gradient(135deg, var(--violet), color-mix(in srgb, var(--violet) 60%, var(--accent))); color: var(--on-accent); font: 600 12.5px var(--font);
   box-shadow: 0 1px 2px rgba(0, 0, 0, .18), 0 4px 14px color-mix(in srgb, var(--violet) 30%, transparent); transition: filter .12s, transform .12s; }
 .result-synth-btn:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
 .result-synth-btn:disabled { cursor: default; background: var(--surface-3); color: var(--text-3); box-shadow: none; }

@@ -140,10 +140,10 @@ const mix = (a: [number, number, number], b: [number, number, number], k: number
 
 /** The three states of the nodes, from the current theme: lit (accent), seen (calm), still to come (dimmed). */
 export function focusColors(): FocusColors {
-  const blue = rgb(css('--blue', '#a59bff'), [165, 155, 255]), green = rgb(css('--green', '#4fd18b'), [79, 209, 139]);
-  const s2 = rgb(css('--surface-2', '#1e2026'), [30, 32, 38]), s3 = rgb(css('--surface-3', '#272930'), [39, 41, 48]);
-  const text = rgb(css('--text', '#eceef3'), [236, 238, 243]), text2 = rgb(css('--text-2', '#b9bfcb'), [185, 191, 203]), text4 = rgb(css('--text-4', '#7b8293'), [123, 130, 147]);
-  const border = rgb(css('--border-2', '#2a2f3a'), [42, 47, 58]);
+  const blue = rgb(css('--blue', '#56bdf4'), [86, 189, 244]), green = rgb(css('--green', '#4ad088'), [74, 208, 136]);
+  const s2 = rgb(css('--surface-2', '#19191c'), [25, 25, 28]), s3 = rgb(css('--surface-3', '#222226'), [34, 34, 38]);
+  const text = rgb(css('--text', '#f4f4f5'), [244, 244, 245]), text2 = rgb(css('--text-2', '#b4b4bc'), [180, 180, 188]), text4 = rgb(css('--text-4', '#8c8c96'), [140, 140, 150]);
+  const border = rgb(css('--border-2', '#29292d'), [41, 41, 45]);
   return {
     now: { fill: hex(mix(s3, blue, 0.26)), stroke: hex(blue), text: hex(text) },
     done: { fill: hex(mix(s3, green, 0.1)), stroke: hex(mix(border, green, 0.55)), text: hex(text2) },

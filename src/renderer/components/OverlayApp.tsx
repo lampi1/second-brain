@@ -10,6 +10,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import type { OverlayAction, OverlayModel, OverlayToast } from '@shared/contract';
 import { sb } from '../sb';
 import { freezeClock } from '../lib/clock';
+import { useSeason } from '../lib/season';
 import { Notice } from './Notice';
 import { lang, langLoaded, loadLang, setLang } from '../i18n';
 
@@ -40,12 +41,14 @@ export function OverlayApp() {
   useEffect(() => { if (model?.lang && !langLoaded(model.lang)) void loadLang(model.lang).then(() => loaded(n => n + 1), () => {}); }, [model?.lang]);
   if (model?.lang && model.lang !== lang() && langLoaded(model.lang)) setLang(model.lang);
   const ref = useRef<HTMLDivElement>(null);
+  const season = useSeason();
 
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = 'dark'; // dark only, as the main window (ADR 0366)
     root.dataset.density = model?.density ?? 'comfortable';
-  }, [model?.density]);
+    root.dataset.season = season;
+  }, [model?.density, season]);
   // report the size the toasts need (main sizes the view; it is transparent around them)
   useLayoutEffect(() => {
     const el = ref.current;

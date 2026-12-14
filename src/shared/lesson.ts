@@ -440,7 +440,7 @@ export function withFocus(src: string, now: readonly string[], done: readonly st
   const calm = [...new Set(done)].filter(id => known.has(id) && !lit.includes(id));
   const rest = [...known].filter(id => !lit.includes(id) && !calm.includes(id));
   const def = (name: string, s: { fill: string; stroke: string; text: string }, width: number) =>
-    `classDef ${name} fill:${safeHex(s.fill, '#272930')},stroke:${safeHex(s.stroke, '#3a404d')},stroke-width:${width}px,color:${safeHex(s.text, '#eceef3')}`;
+    `classDef ${name} fill:${safeHex(s.fill, '#222226')},stroke:${safeHex(s.stroke, '#38383d')},stroke-width:${width}px,color:${safeHex(s.text, '#f4f4f5')}`;
   const lines = [def('sbNow', c.now, 3), def('sbDone', c.done, 1.5), def('sbDim', c.dim, 1)];
   if (lit.length) lines.push(`class ${lit.join(',')} sbNow`);
   if (calm.length) lines.push(`class ${calm.join(',')} sbDone`);

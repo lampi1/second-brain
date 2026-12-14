@@ -17,7 +17,7 @@ let themed = '';
 
 const css = (name: string, fallback: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 
-const SCALE = ['--blue', '--violet', '--green', '--amber'];
+const SCALE = ['--blue', '--accent-strong', '--green', '--amber'];
 
 /** A bigger, tighter drawing (Impara's blackboard, ADR 0185): larger labels, less space between the nodes. */
 export interface DrawOptions {
@@ -28,36 +28,36 @@ export interface DrawOptions {
 
 function configure(o: DrawOptions = {}): void {
   const vars = {
-    background: css('--surface', '#191a1f'),
-    primaryColor: css('--surface-3', '#272930'),
-    primaryTextColor: css('--text', '#eceef3'),
-    primaryBorderColor: css('--accent', '#8fa3ff'),
-    secondaryColor: css('--surface-2', '#1e2026'),
-    secondaryTextColor: css('--text-2', '#b9bfcb'),
-    secondaryBorderColor: css('--border-3', '#3a404d'),
-    tertiaryColor: css('--surface-4', '#30333c'),
-    tertiaryTextColor: css('--text-2', '#b9bfcb'),
-    tertiaryBorderColor: css('--border-3', '#3a404d'),
-    lineColor: css('--text-3', '#8d94a4'),
-    textColor: css('--text-2', '#b9bfcb'),
-    mainBkg: css('--surface-3', '#272930'),
-    clusterBkg: css('--surface-2', '#1e2026'),
-    clusterBorder: css('--border-3', '#3a404d'),
-    noteBkgColor: css('--surface-4', '#30333c'),
-    noteTextColor: css('--text', '#eceef3'),
-    noteBorderColor: css('--amber', '#f2b64c'),
-    actorBkg: css('--surface-3', '#272930'),
-    actorBorder: css('--accent', '#8fa3ff'),
-    actorTextColor: css('--text', '#eceef3'),
-    signalColor: css('--text-2', '#b9bfcb'),
-    signalTextColor: css('--text', '#eceef3'),
-    edgeLabelBackground: css('--surface', '#191a1f'),
-    fontFamily: css('--font', 'system-ui, sans-serif'),
+    background: css('--surface', '#131315'),
+    primaryColor: css('--surface-3', '#222226'),
+    primaryTextColor: css('--text', '#f4f4f5'),
+    primaryBorderColor: css('--accent', '#56bdf4'),
+    secondaryColor: css('--surface-2', '#19191c'),
+    secondaryTextColor: css('--text-2', '#b4b4bc'),
+    secondaryBorderColor: css('--border-3', '#38383d'),
+    tertiaryColor: css('--surface-4', '#2b2b30'),
+    tertiaryTextColor: css('--text-2', '#b4b4bc'),
+    tertiaryBorderColor: css('--border-3', '#38383d'),
+    lineColor: css('--text-3', '#8c8c96'),
+    textColor: css('--text-2', '#b4b4bc'),
+    mainBkg: css('--surface-3', '#222226'),
+    clusterBkg: css('--surface-2', '#19191c'),
+    clusterBorder: css('--border-3', '#38383d'),
+    noteBkgColor: css('--surface-4', '#2b2b30'),
+    noteTextColor: css('--text', '#f4f4f5'),
+    noteBorderColor: css('--amber', '#f0b348'),
+    actorBkg: css('--surface-3', '#222226'),
+    actorBorder: css('--accent', '#56bdf4'),
+    actorTextColor: css('--text', '#f4f4f5'),
+    signalColor: css('--text-2', '#b4b4bc'),
+    signalTextColor: css('--text', '#f4f4f5'),
+    edgeLabelBackground: css('--surface', '#131315'),
+    fontFamily: css('--font', '"Inter Variable", "Inter", system-ui, sans-serif'),
     fontSize: `${o.fontSize ?? 13}px`,
     // the branches of a mind map and the periods of a timeline (ADR 0205): the app's accents, the page's background as
     // their text (pastel with dark text in the dark theme, deep with light text in the light one)
-    ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`cScale${i}`, css(SCALE[i % SCALE.length]!, '#a59bff')])),
-    ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`cScaleLabel${i}`, css('--bg', '#0f1014')])),
+    ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`cScale${i}`, css(SCALE[i % SCALE.length]!, '#56bdf4')])),
+    ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`cScaleLabel${i}`, css('--bg', '#09090b')])),
   };
   const flowchart = { nodeSpacing: o.nodeSpacing ?? 50, rankSpacing: o.rankSpacing ?? 50 };
   const key = JSON.stringify([vars, flowchart]);

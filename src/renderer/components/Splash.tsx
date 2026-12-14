@@ -120,13 +120,13 @@ export function Splash({ mode, onDone }: { mode: SplashMode; onDone: () => void 
         <div className="splash-emblem">
           <span className="splash-emblem-orbit" />
           <svg className="splash-mark" viewBox="-86 -86 172 172" width="104" height="104">
-            <defs><linearGradient id="splash-mark-light" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#fbfaff" /><stop offset="1" stopColor="#b7a6fa" /></linearGradient></defs>
+            <defs><linearGradient id="splash-mark-light" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#f4f4f5" /><stop offset="1" stopColor="var(--accent, #56bdf4)" /></linearGradient></defs>
             <g stroke="url(#splash-mark-light)" strokeWidth="9" strokeLinecap="round">
               {NODES.map(([x, y], i) => <line key={i} x1="0" y1="0" x2={x} y2={y} />)}
               <line x1={NODES[0][0]} y1={NODES[0][1]} x2={NODES[1][0]} y2={NODES[1][1]} opacity="0.35" strokeWidth="5" />
             </g>
             {NODES.map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} fill="url(#splash-mark-light)" />)}
-            <circle r="29" fill="#f7f2ff" /><circle r="12" fill="#8b75dc" />
+            <circle r="29" fill="#f4f4f5" /><circle r="12" fill="var(--accent, #56bdf4)" />
           </svg>
         </div>
         <div className="splash-word">{SPLASH_WORD}</div>

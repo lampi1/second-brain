@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Bridge, Lang } from '@shared/contract';
 import { loadLang, setLang } from './i18n';
+import { now } from './lib/clock';
+import { seasonOf } from './lib/season';
 import { catalogFixtures, questionFixture } from './components/genui/fixtures';
 import './styles/tokens.css';
 import './styles/app.css';
@@ -44,4 +46,5 @@ function Preview() {
 }
 document.body.style.overflow = 'auto';
 document.documentElement.dataset.theme = 'dark'; // dark only (ADR 0366)
+document.documentElement.dataset.season = seasonOf(now());
 createRoot(document.getElementById('root')!).render(<Preview />);

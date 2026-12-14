@@ -10,6 +10,7 @@ import{t}from'./i18n';
 import { BRAIN_PAGES, BrainPage, GO_ALIASES } from './brain';
 import { relayToasts } from './brain/components/ui';
 import { goSequence, resolveShortcut } from './lib/keys';
+import { useSeason } from './lib/season';
 import { schedule, setBlocked, setKnownTabs } from './lib/viewports';
 import { sameList } from './store/state';
 import { useApp } from './store/store';
@@ -231,6 +232,7 @@ export function App() {
   useBrainToastRelay();
   const density = ui.use(s => s.prefs.density);
   const appearance=ui.use(s=>s.prefs.appearance);
+  const season = useSeason();
   const maximized = ui.use(s => s.maximized);
   const focusMode = ui.use(s => s.focusMode);
   const fullOrch = ui.use(s => s.fullOrch);
@@ -252,7 +254,8 @@ export function App() {
     root.dataset.theme = 'dark'; // dark only (ADR 0366): a saved light or system preference is ignored
     root.dataset.density = density;
     root.dataset.appearance=appearance.preset;
-  }, [density, appearance]);
+    root.dataset.season = season;
+  }, [density, appearance, season]);
   const qShown = ui.use(s => s.qwin.shown);
   const viewerOpen = ui.use(s => s.viewer.open);
   useEffect(() => { setBlocked(modal !== null || qShown); }, [modal, qShown]);

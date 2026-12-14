@@ -35,7 +35,7 @@ function MiniReport({ text, path }: { text: string; path: string }) {
     const shadow = el.shadowRoot ?? el.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
     // the page's own look (a white sheet unless it sets one), its images waiting in grey (none is read for a card)
-    style.textContent = `:host{display:block;background:#fff;color:#1d2330;color-scheme:light}.sb-report-root{padding:28px 34px;font:15px/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere}img{max-width:100%;height:auto}img.sb-img-wait{min-width:160px;min-height:100px;background:#eceef2}.sb-img-note{display:none}\n${css}`;
+    style.textContent = `:host{display:block;background:#fff;color:#1d2330;color-scheme:light}.sb-report-root{padding:28px 34px;font:15px/1.55 var(--font,"Inter Variable","Inter","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif);overflow-wrap:anywhere}img{max-width:100%;height:auto}img.sb-img-wait{min-width:160px;min-height:100px;background:#eceef2}.sb-img-note{display:none}\n${css}`;
     const page = document.createElement('div');
     page.className = 'sb-report-root';
     page.append(body);

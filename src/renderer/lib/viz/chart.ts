@@ -14,8 +14,8 @@ import type { ChartSpec } from '../chart-spec';
 Chart.register(BarController, BarElement, LineController, LineElement, PointElement, PieController, DoughnutController, ArcElement,
   CategoryScale, LinearScale, Filler, Legend, Title, Tooltip);
 
-const LIGHT = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'];
-const DARK = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#008300', '#9085e9', '#e66767'];
+const LIGHT = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#0891b2', '#e34948'];
+const DARK = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#008300', '#38bdf8', '#e66767'];
 
 const css = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 /** dark when the page's background is dark (the theme may follow Windows or be picked: the tokens already say which) */
@@ -29,9 +29,9 @@ function isDark(): boolean {
 /** Draws the chart; returns its cleanup. */
 export function drawChart(canvas: HTMLCanvasElement, spec: ChartSpec): () => void {
   const pal = isDark() ? DARK : LIGHT;
-  const surface = css('--surface') || '#191a1f';
-  const text2 = css('--text-2') || '#b9bfcb', text3 = css('--text-3') || '#8d94a4', grid = css('--border') || '#20242d';
-  const font = css('--font') || 'system-ui, sans-serif';
+  const surface = css('--surface') || '#131315';
+  const text2 = css('--text-2') || '#b4b4bc', text3 = css('--text-3') || '#8c8c96', grid = css('--border') || '#1e1e21';
+  const font = css('--font') || '"Inter Variable", "Inter", system-ui, sans-serif';
   const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const round = spec.type === 'pie' || spec.type === 'doughnut';
   const unit = spec.unit ? ` ${spec.unit}` : '';
@@ -60,7 +60,7 @@ export function drawChart(canvas: HTMLCanvasElement, spec: ChartSpec): () => voi
         legend: { display: many || round, position: round ? 'right' : 'bottom', align: 'start', labels: { color: text2, boxWidth: 10, boxHeight: 10, useBorderRadius: true, borderRadius: 3, font: { family: font, size: 11 } } },
         // dark in both themes, as the app's own tooltips: its text stays light
         tooltip: {
-          backgroundColor: css('--tooltip-bg') || '#232731', titleColor: '#eef0f5', bodyColor: '#c4c9d4', borderColor: 'rgba(255,255,255,0.08)', borderWidth: 1,
+          backgroundColor: css('--tooltip-bg') || '#1e1e23', titleColor: '#eef0f5', bodyColor: '#c4c9d4', borderColor: 'rgba(255,255,255,0.08)', borderWidth: 1,
           padding: 8, cornerRadius: 6, boxPadding: 4, titleFont: { family: font }, bodyFont: { family: font },
           callbacks: { label: c => `${round ? c.label : c.dataset.label ?? ''}: ${fmt(Number(c.raw))}` },
         },
