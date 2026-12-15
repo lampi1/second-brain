@@ -251,4 +251,51 @@ describe('OrchestratorWake catch-up and createCatchUp', () => {
     expect(markSeen).toHaveBeenCalledWith('u-old');
     expect(markSeen).toHaveBeenCalledWith('c-unread');
   });
+
+  it('snapshots unread chats before send and skips chats that finish or advance chatFinishedAt while send is in flight', async () => {
+    const orch = chat('orch', { isOrchestrator: true, title: 'Orchestrator', state: 'waiting', pending: 1 });
+    const unchangedRoot = chat('unchanged-root', { title: 'Artisan · unchanged', lastResult: { at: 500, isError: false } });
+    const unchangedChild = chat('unchanged-child', { parentId: 'unchanged-root', title: 'Scout · child', lastResult: { at: 500, isError: false } });
+    const advancedChat = chat('advanced', { title: 'Artisan · advanced', lastResult: { at: 500, isError: false } });
+    const inFlightChat = chat('in-flight', { title: 'Scout · running', state: 'running' });
+
+    const allChats = [orch, unchangedRoot, unchangedChild, advancedChat, inFlightChat];
+    const wake = new OrchestratorWake({
+      list: () => allChats,
+      enabled: () => true,
+      send: async () => {},
+      now: () => 2000,
+    });
+
+    let resolveSend!: () => void;
+    const sendPromise = new Promise<void>(resolve => { resolveSend = resolve; });
+    const markSeen = vi.fn((id: string) => allChats.find(c => c.id === id)!);
+    const catchUp = createCatchUp(
+      {
+        list: () => allChats,
+        send: () => sendPromise,
+        markSeen,
+      },
+      wake,
+    );
+
+    const pending = catchUp();
+    await Promise.resolve();
+    expect(markSeen).not.toHaveBeenCalled();
+
+    // Mutate state while chats.send is in flight:
+    // 1. in-flight finishes -> was not in pre-send snapshot
+    allChats[4] = { ...inFlightChat, state: 'idle', lastResult: { at: 2500, isError: false } };
+    // 2. advanced finishes a newer turn -> chatFinishedAt changed since snapshot
+    allChats[3] = { ...advancedChat, lastResult: { at: 3000, isError: false } };
+
+    resolveSend();
+    await pending;
+
+    expect(markSeen).toHaveBeenCalledTimes(2);
+    expect(markSeen).toHaveBeenCalledWith('unchanged-root');
+    expect(markSeen).toHaveBeenCalledWith('unchanged-child');
+    expect(markSeen).not.toHaveBeenCalledWith('advanced');
+    expect(markSeen).not.toHaveBeenCalledWith('in-flight');
+  });
 });

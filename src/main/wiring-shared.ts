@@ -3,7 +3,7 @@
 // show_ui visuals), «Aggiorna» from GitHub and the role catalog. Each takes what it needs; none keeps state here.
 import { app } from 'electron';
 import type { ChatSummary, CliStatus, Harness, ModelRegistry, RunInfo, SeenModel } from '../shared/contract';
-import { isChatUnread } from '../shared/chat-unread';
+import { chatFinishedAt, isChatUnread } from '../shared/chat-unread';
 import { isNativeQuestion, isYesNo } from '../shared/yes-no';
 import { codeModeLevel, type AgentModelChoice } from '../shared/agents';
 import { modelRow } from './brain/routing';
@@ -76,6 +76,11 @@ export function createCatchUp(
     const unreadLines = allChats
       .filter(c => !c.closedAt && !c.parentId && isChatUnread(c) && !heldChatIds.has(c.id))
       .map(unreadCatchUpLine);
+    const seenSnapshot = new Map(
+      allChats
+        .filter(c => !c.closedAt && isChatUnread(c))
+        .map(c => [c.id, chatFinishedAt(c)] as const),
+    );
     const prompt = [
       APP_EVENT_LABEL,
       'L’utente ha cliccato «Aggiornami». Chiama app_digest (since "last") e dagli un punto sintetico su cosa sta succedendo, piani e agenti fermi o in attesa.',
@@ -84,13 +89,15 @@ export function createCatchUp(
     ].join('\n');
     try {
       await chats.send(orch.id, prompt);
-      if (chats.markSeen) {
-        for (const c of chats.list()) {
-          if (!c.closedAt && isChatUnread(c)) {
+      if (chats.markSeen && seenSnapshot.size) {
+        const currentById = new Map(chats.list().map(c => [c.id, c] as const));
+        for (const [id, finishedAt] of seenSnapshot) {
+          const cur = currentById.get(id);
+          if (cur && !cur.closedAt && isChatUnread(cur) && chatFinishedAt(cur) === finishedAt) {
             try {
-              chats.markSeen(c.id);
+              chats.markSeen(id);
             } catch (err) {
-              log.warn('chats', 'chat not marked seen during catch-up', { chat: c.id, cause: errText(err), hint: 'the unread badge clears when the chat is opened' });
+              log.warn('chats', 'chat not marked seen during catch-up', { chat: id, cause: errText(err), hint: 'the unread badge clears when the chat is opened' });
             }
           }
         }
