@@ -2,15 +2,7 @@
 import type { catalogIt } from './catalog.it';
 export const catalogDe: typeof catalogIt = {
   'runs.version': 'Beim Start festgelegte Version',
-  'runs.auto': 'Vom Orchestrator gestartet', 'runs.outcome': 'Wie ist es gelaufen?',
-  'runs.success': 'Erfolg', 'runs.partial': 'Teilweise', 'runs.fail': 'Gescheitert',
-  'runs.saved': 'Dein Urteil ist gespeichert', 'runs.error': 'Urteil nicht gespeichert. Versuch es noch einmal.',
-  'runs.facts.success': 'Keine Korrektur in 7 Tagen beobachtet (Näherung, nicht geprüft).',
-  'runs.facts.provisional': ({ until }: { until: Date }) => `Als fertig gemeldet; Beobachtung bis ${until.toLocaleDateString()}. Das ist keine Prüfung.`,
-  'runs.facts.reworked': 'Nacharbeit beobachtet (Näherung, kein geprüftes Urteil).',
-  'runs.facts.blocked': 'Vom Agenten gemeldete Blockade, nicht unabhängig geprüft.',
-  'runs.run': 'Starten', 'runs.started': 'Gestartet, auf der Startseite', 'runs.startedShort': 'Gestartet', 'runs.open': 'Öffnen',
-  'runs.goal': 'Ziel', 'runs.folder': 'Ordner', 'runs.startError': 'Start nicht möglich. Versuch es noch einmal.',
+  'runs.auto': 'Vom Orchestrator gestartet',
   'catalog.title': 'Agenten',
   'catalog.intro': 'Jede Arbeit geht an eine dieser Rollen: Der Orchestrator delegiert sie, und eine Rolle kann ihrerseits an sichtbare Chats unter ihrem eigenen delegieren. Du kannst Anweisungen, Engine, Modell, Tools und Skills ändern; „Standard wiederherstellen“ stellt das Original her.',
   'catalog.subtitle': 'Die Rollen deines Teams, was sie tun und die beobachteten Ergebnisse.',

@@ -9,22 +9,14 @@ async function visit(page: Page, link: string) {
   await page.keyboard.press('Enter');
 }
 
-test('expanded run records all three human verdicts and handles failure without changing selection', async () => {
+test('expanded run shows provenance chips and input without the removed outcome rating row, while backend run:outcome stays available', async () => {
   const { app, page } = await launchDemo();
   try {
     const source = await page.evaluate(async () => (await window.sb.invoke('chat:list', undefined)).find(c => c.id === 'fix')!);
     const run: AgentRun = { runId: 'r_123456789abc', chatId: source.id, agentId: 'scout', version: 7,
       goal: 'Verify UI', startedBy: 'orchestrator', startedAt: 1, counters: { questions: 0, permissions: 0, commands: 0, reopened: 0, contextPeak: null }, costUsd: 0, tokens: null };
-    await app.evaluate(({ ipcMain, BrowserWindow }, { source, run }) => {
-      let count = 0;
+    await app.evaluate(({ BrowserWindow }, { source, run }) => {
       const chat = { ...source, run, state: 'idle' as const, pending: 0 };
-      ipcMain.removeHandler('run:outcome');
-      ipcMain.handle('run:outcome', (_e, request: { chatId: string; verdict: 'success' | 'partial' | 'fail' }) => {
-        if (request.chatId !== chat.id || !['success', 'partial', 'fail'].includes(request.verdict)) throw new Error('Invalid UI request');
-        if (++count === 2) throw new Error('Simulated write failure');
-        chat.run.outcome = { verdict: request.verdict, basis: 'human', at: 2, by: 'user' };
-        return chat;
-      });
       BrowserWindow.getAllWindows()[0]!.webContents.send('chat:updated', chat);
     }, { source, run });
     const tile = page.getByTestId('tile-chat-fix');
@@ -32,18 +24,16 @@ test('expanded run records all three human verdicts and handles failure without 
     await expect(tile.getByTestId('run-chips')).toContainText('auto');
     const expand = page.getByTestId('chat-expand-fix');
     if (await expand.getAttribute('aria-expanded') !== 'true') await expand.click();
-    const success = tile.getByTestId('run-outcome-success');
-    await success.focus(); await page.keyboard.press('Enter');
-    await expect(success).toHaveAttribute('aria-pressed', 'true');
-    await tile.getByTestId('run-outcome-partial').click();
-    await expect(tile.getByRole('alert')).toContainText('Esito non salvato');
-    await expect(success).toHaveAttribute('aria-pressed', 'true');
-    for (const verdict of ['partial', 'fail'] as const) {
-      await tile.getByTestId(`run-outcome-${verdict}`).click();
-      await expect(tile.getByTestId(`run-outcome-${verdict}`)).toHaveAttribute('aria-pressed', 'true');
-    }
+    await expect(tile.getByTestId('chat-input-fix')).toBeVisible();
+    await expect(tile.getByTestId('run-outcome')).toHaveCount(0);
+    await expect(tile.getByTestId('run-outcome-help')).toHaveCount(0);
+    await expect(tile.getByTestId('run-outcome-success')).toHaveCount(0);
+    await expect(tile.getByTestId('run-outcome-partial')).toHaveCount(0);
+    await expect(tile.getByTestId('run-outcome-fail')).toHaveCount(0);
+    await expect(tile.getByTestId('run-facts')).toHaveCount(0);
+    await expect(tile.locator('footer.run-outcome')).toHaveCount(0);
     await expect(page.locator('[data-orchestrator-overlay]')).toBeVisible();
-    await shot(page, 'run-outcome-human');
+    await shot(page, 'run-outcome-absent');
   } finally { await app.close(); }
 });
 

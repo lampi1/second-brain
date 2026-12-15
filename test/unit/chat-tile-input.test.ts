@@ -21,7 +21,7 @@ vi.mock('../../src/renderer/components/ChatTranscript', () => ({ ChatTranscript:
 vi.mock('../../src/renderer/components/ChatMenu', () => ({ ChatMenu: () => null, TitleInput: () => null }));
 vi.mock('../../src/renderer/components/ContextBar', () => ({ ChatLinks: () => null, ContextMeter: () => null, ContextNotice: () => null, isLong: () => false, useWarnTokens: () => 200000 }));
 vi.mock('../../src/renderer/components/AutoCloseNotice', () => ({ AutoCloseNotice: () => null }));
-vi.mock('../../src/renderer/components/RunSurface', () => ({ RunChips: () => null, RunOutcomeControl: () => null }));
+vi.mock('../../src/renderer/components/RunSurface', () => ({ RunChips: () => null }));
 vi.mock('../../src/renderer/components/RunEstimate', () => ({ StripEstimate: () => null }));
 vi.mock('../../src/renderer/components/StrategyPanel', () => ({ StrategyPanel: () => null }));
 vi.mock('../../src/renderer/components/ChatLinkChips', () => ({ ChatLinkChips: () => null }));
@@ -44,12 +44,14 @@ describe('chat tile input', () => {
   it('the first-run guide without a task run can receive an answer', () => {
     expect(render()).toContain('data-testid="chat-input-guide"');
   });
-  // «Incarico corrente» is gone from the open chat (ADR 0367, the owner: useless); the input stays
-  it.each(['user', 'orchestrator', 'parent', 'app'] as const)('a %s-started chat keeps its input, with no «current assignment» box', startedBy => {
+  // «Incarico corrente» is gone from the open chat (ADR 0367, the owner: useless); the input stays, with no rating footer
+  it.each(['user', 'orchestrator', 'parent', 'app'] as const)('a %s-started chat keeps its input, with no «current assignment» box or rating footer', startedBy => {
     const html = render(startedBy);
     expect(html).toContain('data-testid="chat-input-guide"');
     expect(html).not.toContain('task-context');
     expect(html).not.toContain('Current assignment');
+    expect(html).not.toContain('run-outcome');
+    expect(html).not.toContain('<footer');
   });
 });
 

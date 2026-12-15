@@ -47,7 +47,7 @@ test('strips show readable estimates from similar tasks, with their accuracy', a
 
     // a run that ends: estimate → actual
     await page.getByTestId('chat-expand-mappa').click();
-    await page.getByTestId('tile-chat-mappa').getByTestId('run-outcome-success').click();
+    await page.evaluate(() => window.sb.invoke('run:outcome', { chatId: 'mappa', verdict: 'success' }));
     await page.getByTestId('chat-facts-mappa').click();
     const mappa = page.getByTestId('chat-estimate-mappa');
     await expect(mappa).toContainText('→');

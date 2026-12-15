@@ -1,16 +1,7 @@
 // Catalogue overview strings for Italian users; composed into the typed UI dictionary.
 export const catalogIt = {
   'runs.version': 'Versione fissata all’avvio',
-  'runs.auto': 'Avviata dall’Orchestrator', 'runs.outcome': 'Com’è andata?',
-  'runs.success': 'Riuscita', 'runs.partial': 'In parte', 'runs.fail': 'Non riuscita',
-  'runs.saved': 'Il tuo esito è salvato', 'runs.error': 'Esito non salvato. Riprova.',
-  // the facts' verdict without the user's (shared/run-verdict.ts, ADR 0100)
-  'runs.facts.success': 'Nessuna correzione osservata in 7 giorni (proxy, non verificato).',
-  'runs.facts.provisional': ({ until }: { until: Date }) => `Dichiarato concluso; osservazione fino al ${until.toLocaleDateString()}. Non è una verifica.`,
-  'runs.facts.reworked': 'Rilavorazione osservata (proxy, non verdetto verificato).',
-  'runs.facts.blocked': 'Blocco dichiarato dall’agente, non verificato.',
-  'runs.run': 'Avvia', 'runs.started': 'Avviata, la trovi nella Grindhouse', 'runs.startedShort': 'Avviata', 'runs.open': 'Apri',
-  'runs.goal': 'Obiettivo', 'runs.folder': 'Cartella', 'runs.startError': 'Avvio non riuscito. Riprova.',
+  'runs.auto': 'Avviata dall’Orchestrator',
   'catalog.title': 'Agenti',
   'catalog.intro': 'Ogni lavoro va a uno di questi ruoli: l’Orchestrator lo delega, il ruolo può delegare a sua volta in chat visibili sotto la sua. Puoi cambiarne istruzioni, motore, modello, strumenti e skill; «Ripristina predefinito» torna all’originale.',
   'catalog.subtitle': 'I ruoli della tua squadra, cosa fanno e i risultati osservati.',

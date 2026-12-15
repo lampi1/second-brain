@@ -276,9 +276,6 @@ export const CONCEPTS: readonly ConceptCard[] = [
       // src/main/agents/run-feedback.ts recordFeedback
       b('Un giudizio vale come prova solo se viene da una revisione indipendente (di Sentinel) finita e verificata, nella sua sessione (su qualunque modello: conta che non abbia visto il ragionamento della run); il parere di un genitore resta un parere.',
         'A verdict counts as evidence only if it comes from an ended, verified independent review (a Sentinel’s) in its own session (on any model: what counts is that it never saw the run’s reasoning); a parent’s opinion stays an opinion.'),
-      // src/main/run/outcome.ts (run:outcome IPC); src/renderer/components/RunSurface.tsx
-      b('Quando la run ha finito, nella striscia espansa dici tu com’è andata (riuscita, in parte, non riuscita): il tuo esito vince sempre.',
-        'Once the run has finished, in the expanded strip you say how it went (success, partial, failed): your verdict always wins.'),
     ],
     analogy: b('Come una commessa in officina: si apre, accumula ore e materiali, si chiude con il verbale; se il cliente torna, si riapre.',
       'Like a work order in a workshop: it opens, adds up hours and parts, closes with its report; if the customer comes back, it reopens.'),
@@ -977,8 +974,8 @@ export const CONCEPTS: readonly ConceptCard[] = [
       b('Propone di tenerla solo se migliora qualcosa che conta (riuscita, correzioni, rifacimenti) senza costare, durare o chiedere molto di più; altrimenti propone di tornare indietro.',
         'It proposes keeping it only when something that matters improves (success, corrections, rework) without costing, lasting or asking much more; otherwise it proposes going back.'),
       // src/main/agents/trials.ts: coverage < 60%
-      b('Se meno del 60% dei lavori ha un esito, aspetta: senza esiti non c’è niente da confrontare. Il tuo voto sulla striscia è ciò che riempie il confronto.',
-        'When fewer than 60% of the jobs have an outcome, it waits: without outcomes there is nothing to compare. Your vote on the strip is what fills the comparison.'),
+      b('Se meno del 60% dei lavori ha un esito, aspetta: senza esiti non c’è niente da confrontare.',
+        'When fewer than 60% of the jobs have an outcome, it waits: without outcomes there is nothing to compare.'),
       // src/main/agents/suggestions.ts (tier rule); src/main/proposals/sources.ts (trial, tier)
       b('Ogni proposta dice perché, cosa cambia e i numeri con quanti lavori li sostengono; la decidi tu, o la chiudi.',
         'Every proposal says why, what changes and the numbers with how many jobs back them; you decide it, or dismiss it.'),

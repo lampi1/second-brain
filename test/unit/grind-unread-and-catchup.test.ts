@@ -81,7 +81,7 @@ vi.mock('../../src/renderer/components/ChatTranscript', () => ({ ChatTranscript:
 vi.mock('../../src/renderer/components/ChatMenu', () => ({ ChatMenu: () => null, TitleInput: () => null }));
 vi.mock('../../src/renderer/components/ContextBar', () => ({ ChatLinks: () => null, ContextMeter: () => null, ContextNotice: () => null, isLong: () => false, useWarnTokens: () => 200000 }));
 vi.mock('../../src/renderer/components/AutoCloseNotice', () => ({ AutoCloseNotice: () => null }));
-vi.mock('../../src/renderer/components/RunSurface', () => ({ RunChips: () => null, RunOutcomeControl: () => null }));
+vi.mock('../../src/renderer/components/RunSurface', () => ({ RunChips: () => null }));
 vi.mock('../../src/renderer/components/RunEstimate', () => ({ StripEstimate: () => null }));
 vi.mock('../../src/renderer/components/StrategyPanel', () => ({ StrategyPanel: () => null }));
 vi.mock('../../src/renderer/components/ChatLinkChips', () => ({ ChatLinkChips: () => null }));

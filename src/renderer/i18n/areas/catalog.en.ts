@@ -2,15 +2,7 @@
 import type { catalogIt } from './catalog.it';
 export const catalogEn: typeof catalogIt = {
   'runs.version': 'Version pinned at launch',
-  'runs.auto': 'Started by the Orchestrator', 'runs.outcome': 'How did it go?',
-  'runs.success': 'Success', 'runs.partial': 'Partial', 'runs.fail': 'Failed',
-  'runs.saved': 'Your outcome is saved', 'runs.error': 'Outcome not saved. Try again.',
-  'runs.facts.success': 'No correction observed in 7 days (proxy, not verified).',
-  'runs.facts.provisional': ({ until }: { until: Date }) => `Reported complete; observation until ${until.toLocaleDateString()}. This is not verification.`,
-  'runs.facts.reworked': 'Rework observed (proxy, not a verified verdict).',
-  'runs.facts.blocked': 'Agent-reported blockage, not independently verified.',
-  'runs.run': 'Run', 'runs.started': 'Started, on the home', 'runs.startedShort': 'Started', 'runs.open': 'Open',
-  'runs.goal': 'Goal', 'runs.folder': 'Folder', 'runs.startError': 'Could not start. Try again.',
+  'runs.auto': 'Started by the Orchestrator',
   'catalog.title': 'Agents',
   'catalog.intro': 'Every piece of work goes to one of these roles: the Orchestrator delegates it, and a role may delegate in turn to visible chats under its own. You can change their instructions, engine, model, tools and skills; “Restore default” goes back to the original.',
   'catalog.subtitle': 'The roles of your team, what they do and the observed results.',

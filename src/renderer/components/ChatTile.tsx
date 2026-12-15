@@ -41,7 +41,7 @@ import { StripEstimate } from './RunEstimate';
 import { ChatLinkChips } from './ChatLinkChips';
 import { AgentIdentity } from './AgentIdentity';
 import { AgentAvatar } from './AgentAvatar';
-import { RunChips, RunOutcomeControl } from './RunSurface';
+import { RunChips } from './RunSurface';
 import { AutoCloseNotice } from './AutoCloseNotice';
 import { autoCloseState } from '../store/auto-close';
 import { USER_WAITS, waitingLabel } from '../lib/waiting-label';
@@ -332,7 +332,6 @@ export const ChatTile = memo(function ChatTile({ chatId, index, focus, embedded,
         {/* every chat keeps its input (the owner, 2026-11-10: «permettimi anche di scrivere ad ogni agente … voglio
             comunque avere la possibilità»); the Orchestrator stays the usual way to talk to delegated work */}
         <ChatInput ref={input} chat={chat} testid={`chat-input-${chatId}`} />
-        {chat.run && <RunOutcomeControl key={`${chat.run.runId}:${chat.run.counters.reopened}`} run={chat.run} disabled={busy || reqs.length > 0 || chat.state === 'waiting' || !!chat.queued} />}
       </>}
       </div></div>
       {expanded && shownView === 'split' && <div className="aw-divider" role="separator" aria-orientation="vertical" aria-label={t('aw.resizer')} tabIndex={0} aria-valuemin={25} aria-valuemax={75} aria-valuenow={Math.round(share * 100)} data-testid={`chat-divider-${chatId}`}
