@@ -331,7 +331,7 @@ export const chatIt = {
   'chat.cred.copied': 'Copiato',
   'chat.cred.show': 'Mostra',
   'chat.cred.hide': 'Nascondi',
-  'chat.cred.note': 'L’Orchestrator non la legge: resta solo in memoria per 1 ora (mai su disco) e si vede solo qui. «Copia» scrive negli appunti solo quel campo, quando lo premi; la password lascia gli appunti dopo 30 secondi.',
+  'chat.cred.note': 'L’Orchestrator non la legge: l’app la mostra solo qui per 1 ora (le ricerche al volo restano solo in memoria). «Copia» scrive negli appunti solo quel campo; la password lascia gli appunti dopo 30 secondi.',
   'chat.cmdcard.risk.prod': 'produzione',
   'chat.cmdcard.risk.write': 'modifica',
   'chat.cmdcard.risk.read': 'solo lettura',

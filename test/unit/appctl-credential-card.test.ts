@@ -24,7 +24,7 @@ const FILE = ['# Accounts', '```json', JSON.stringify({
     prod: { url: 'https://app.example.com/', username: 'admin.prod', password: pw('prod'), note: 'production operator' },
   },
 }, null, 2), '```'].join('\n');
-const VALUES = [pw('3'), pw('4'), pw('13'), pw('prod'), pw('eph'), 'admin.test3', 'test3.example.local', 'admin.test4', 'admin.prod', 'app.example.com', 'eph.user@example.com'];
+const VALUES = [pw('3'), pw('4'), pw('13'), pw('prod'), pw('eph'), 'admin.test3', 'test3.example.local', 'admin.test4', 'admin.prod', 'app.example.com', 'eph.user@example.com', 'production operator'];
 const creds = () => new Credentials(() => ROOT, f => {
   if (path.relative(ROOT, f).replace(/\\/g, '/') !== DEFAULT_CREDENTIALS_FILE) throw new Error('ENOENT');
   return FILE;
@@ -45,7 +45,9 @@ describe('cardMatch', () => {
     expect(cardMatch(all, 'https://test3.example.local/login')).toEqual(three);
     expect(cardMatch(all, 'admin.test3')).toEqual(three);
     expect(cardMatch(all, 'credenziali di test 4')).toMatchObject({ group: 'ExampleApp · test4' });
-    expect(cardMatch(all, 'prod')).toMatchObject({ group: 'ExampleApp · prod', isProd: true, note: 'production operator' });
+    const prodMatch = cardMatch(all, 'prod');
+    expect(prodMatch).toEqual({ id: entryIdOf('admin.prod'), group: 'ExampleApp · prod', isProd: true });
+    expect(prodMatch).not.toHaveProperty('note');
     expect(cardMatch(all, 'app.example.com')).toMatchObject({ group: 'ExampleApp · prod', isProd: true });
   });
   it('refuses unknown and ambiguous references with one plain answer that names nothing', () => {
@@ -58,11 +60,19 @@ describe('cardMatch', () => {
     expect(cardMatch(all, '')).toHaveProperty('refusal');
     expect(cardMatch(all, 'prod', { allowProduction: false })).toEqual({ refusal: CARD_REFUSAL });
   });
-  it('respects env hints and rejects contradicting static matches', () => {
+  it('respects env hints and rejects contradicting static matches including market/region', () => {
     expect(cardMatch(all, 'test 3', { env: 'prod' })).toEqual({ refusal: CARD_REFUSAL });
     expect(cardMatch(all, 'prod', { env: 'test' })).toEqual({ refusal: CARD_REFUSAL });
     expect(cardMatch(all, 'test 3', { env: 'test 3' })).toMatchObject({ group: 'ExampleApp · test3' });
     expect(cardMatch(all, 'test 13', { env: 'test 3' })).toEqual({ refusal: CARD_REFUSAL });
+    const regional = parseEntries(JSON.stringify({
+      'Prod IT': { url: 'https://it.example.com/', username: 'u.it', password: pw('it') },
+      'Prod AT': { url: 'https://at.example.com/', username: 'u.at', password: pw('at') },
+    }));
+    expect(cardMatch(regional, 'u.at', { env: 'prod it' })).toEqual({ refusal: CARD_REFUSAL });
+    expect(cardMatch(regional, 'u.it', { env: 'prod at' })).toEqual({ refusal: CARD_REFUSAL });
+    expect(cardMatch(regional, 'u.it', { env: 'prod it' })).toMatchObject({ group: 'Prod IT', isProd: true });
+    expect(cardMatch(regional, 'u.at', { env: 'prod at' })).toMatchObject({ group: 'Prod AT', isProd: true });
   });
   it('never matches a part of a user name, so it cannot be guessed letter by letter', () => {
     for (const ref of ['admin', 'admin.test', 'admin.t', 'dmin']) expect(cardMatch(all, ref)).toEqual({ refusal: CARD_REFUSAL });
@@ -86,10 +96,10 @@ describe('the card gate (credentials:card and credentials:reveal)', () => {
     expect(m).toMatchObject({ id });
     expect(gate.fields(id)).toEqual({ user: 'admin.test3', url: 'https://test3.example.local/' });
     expect(gate.reveal(id)).toBe(pw('3'));
-    // production entry is also allowed on the user-only card
+    // production entry is also allowed on the user-only card (static note is never exported)
     const prodId = entryIdOf('admin.prod');
     const pm = gate.match('prod');
-    expect(pm).toMatchObject({ id: prodId, isProd: true, note: 'production operator' });
+    expect(pm).toEqual({ id: prodId, group: 'ExampleApp · prod', isProd: true });
     expect(gate.fields(prodId)).toEqual({ user: 'admin.prod', url: 'https://app.example.com/' });
     expect(gate.reveal(prodId)).toBe(pw('prod'));
     // another entry never shown, and an id that names nothing
@@ -161,13 +171,12 @@ describe(CREDENTIALS_TOOL, () => {
     expect(c.cardFields(id)).toEqual({ user: 'admin.test3', url: 'https://test3.example.local/' });
     expect(c.byId(id)?.password).toBe(pw('3'));
   });
-  it('shows production card with prod=true and note, never returning secret values', async () => {
+  it('shows production card with prod=true, never exporting static note or secret values', async () => {
     const { tool, shown } = setup();
     const out = await tool.run({ ref: 'prod' });
     expect(out).toContain('[PRODUZIONE]');
-    expect(out).toContain('production operator');
     noValues(out);
-    expect(shown[0]!.item.params).toMatchObject({ group: 'ExampleApp · prod', prod: true, note: 'production operator' });
+    expect(shown[0]!.item.params).toEqual({ entryId: entryIdOf('admin.prod'), group: 'ExampleApp · prod', prod: true });
     noValues(JSON.stringify(shown[0]!.item));
   });
   it('refuses without the Orchestrator, and refusals carry no values', async () => {

@@ -333,7 +333,7 @@ export const chatEn: typeof chatIt = {
   'chat.cred.copied': 'Copied',
   'chat.cred.show': 'Show',
   'chat.cred.hide': 'Hide',
-  'chat.cred.note': 'The Orchestrator never reads it: kept in memory only for 1 hour (never on disk) and shown to you only. «Copy» puts only that field on the clipboard, when you press it; the password leaves the clipboard after 30 seconds.',
+  'chat.cred.note': 'The Orchestrator never reads it: the app shows it only here for 1 hour (on-demand lookups stay in memory only). «Copy» puts only that field on the clipboard; the password leaves the clipboard after 30 seconds.',
   'chat.cmdcard.risk.prod': 'production',
   'chat.cmdcard.risk.write': 'changes',
   'chat.cmdcard.risk.read': 'read only',

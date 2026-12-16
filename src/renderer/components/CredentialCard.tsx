@@ -59,7 +59,7 @@ export function CredentialCard({ item }: { item: Sys }) {
         {prod && <span className="oc-cred-prod-badge" data-testid="credential-prod-badge">{t('chat.cred.prodBadge')}</span>}
         <span className="oc-who">{t('chat.cred.closesIn', { min: left })}</span>
       </div>
-      {note && <div className="oc-cred-note" data-testid="credential-note">{note}</div>}
+      {note && <div className="oc-cred-note oc-cred-val" data-testid="credential-note">{note}</div>}
       {fields === null ? <span className="oc-src" data-testid="credential-card-missing">{t('chat.cred.missing')}</span> : (
         <div className="oc-kvc">
           <span>{t('chat.cred.url')}</span><code className="oc-cred-val" data-testid="credential-url">{f?.url ?? '—'}</code>{f?.url ? copyBtn('url') : <span />}

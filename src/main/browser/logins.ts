@@ -149,7 +149,7 @@ const STOP = new Set(['di', 'del', 'della', 'per', 'le', 'la', 'il', 'lo', 'gli'
 const ENV_PROD = /(?:^|[^a-z0-9])(?:prod|production|produzione)(?:[^a-z0-9]|$)/i;
 const ENV_TEST = /(?:^|[^a-z0-9])test(?:[^a-z0-9]|$)/i;
 const ENV_LOCAL = /(?:^|[^a-z0-9])(?:local|localhost)(?:[^a-z0-9]|$)/i;
-const ENV_GENERIC = new Set(['prod', 'production', 'produzione', 'test', 'local', 'localhost', 'it']);
+const ENV_GENERIC = new Set(['prod', 'production', 'produzione', 'test', 'local', 'localhost']);
 
 function envContradicts(e: Pick<Entry, 'group' | 'url' | 'loginUrls'>, env: string): boolean {
   const hint = env.trim();
@@ -164,7 +164,7 @@ function envContradicts(e: Pick<Entry, 'group' | 'url' | 'loginUrls'>, env: stri
   const specific = envWords.filter(w => !ENV_GENERIC.has(w));
   if (specific.length) {
     const entryWords = words([e.group, ...hostsOf(e)].join(' '));
-    const joined = envWords.filter(w => w !== 'it').join('');
+    const joined = envWords.join('');
     if (!(joined && entryWords.includes(joined)) && !specific.every(x => entryWords.includes(x))) return true;
   }
   return false;
@@ -200,7 +200,6 @@ export function cardMatch(all: Entry[], ref: string, opts: { allowProduction?: b
     id: entryId(e, i),
     group: e.group,
     ...(looksProduction(e) ? { isProd: true } : {}),
-    ...(e.note ? { note: e.note } : {}),
   };
 }
 

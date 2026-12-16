@@ -41,13 +41,19 @@ Date: 2026-12-16 · Status: accepted · Amends: [0367](0367-orchestrator-column-
      `[scriptPath, 'resolve']`, `shell: false`, `timeout: 15_000`, `maxBuffer: 256 * 1024`, `windowsHide: true`, writing
      `{ ref, env? }` as JSON to `stdin` and reading one JSON object from `stdout`.
    - Zero secret leaks: `stdout` is never logged or persisted; `ok: true` values go strictly to `cardGate`'s ephemeral
-     in-memory map; `ambiguous` candidate lists are defensively whitelisted to `{ ref, label, user, url, note }` (max 10)
-     before being returned as a non-secret `ToolRefusal`.
+     in-memory map (with `url` rejecting any userinfo and `note` dropped if it contains the password). Static file
+     `note` fields are never exported by `cardMatch` / `credentialCardItem`.
+   - **Disambiguation exception (`kind: "ambiguous"`):** when multiple accounts match a reference, `formatResolverRefusal`
+     returns a non-secret `ToolRefusal` with at most 10 candidates defensively whitelisted strictly to
+     `{ ref, label, user, origin, note }` (`url` normalized to `origin` only, never path, query, or userinfo; never
+     passwords or secrets) so the user can pick which account to display.
 
 ## Consequences
 
-- Agents still never see URLs, usernames or passwords from `app_show_credentials` tool results, chat items, transcripts
-  or logs; `app_screenshot` continues to mask `.oc-cred-val` fail-closed.
+- For resolved entries (`ok: true`), agents never see URLs, usernames, or passwords in `app_show_credentials` tool
+  results, chat items, transcripts, or logs; the only agent-visible account metadata is the explicit `ambiguous`
+  candidate list (`{ ref, label, user, origin, note }`, max 10, zero passwords). `app_screenshot` masks `.oc-cred-val`
+  (URL, user, password, and `.oc-cred-note`) fail-closed.
 - `CredentialCard` click-to-copy (`credentials:copy`) works identically for both static file entries and live ephemeral
   entries while the card is active.
 - Covered by unit tests in `test/unit/appctl-credential-card.test.ts`, `test/unit/credential-resolver.test.ts`,

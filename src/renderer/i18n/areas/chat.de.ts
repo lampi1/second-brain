@@ -333,7 +333,7 @@ export const chatDe: typeof chatIt = {
   'chat.cred.copied': 'Kopiert',
   'chat.cred.show': 'Zeigen',
   'chat.cred.hide': 'Verbergen',
-  'chat.cred.note': 'Der Orchestrator liest es nicht: bleibt nur 1 Stunde im Speicher (nie auf der Platte) und erscheint nur hier. «Kopieren» legt nur dieses Feld in die Zwischenablage, wenn du es drückst; das Passwort verlässt sie nach 30 Sekunden.',
+  'chat.cred.note': 'Der Orchestrator liest es nicht: die App zeigt es 1 Stunde lang nur hier (Ad-hoc-Abfragen bleiben nur im Speicher). «Kopieren» legt nur dieses Feld in die Zwischenablage; das Passwort verlässt sie nach 30 Sekunden.',
   'chat.cmdcard.risk.prod': 'Produktion',
   'chat.cmdcard.risk.write': 'ändert',
   'chat.cmdcard.risk.read': 'nur lesen',

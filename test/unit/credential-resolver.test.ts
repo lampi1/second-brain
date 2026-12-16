@@ -52,9 +52,10 @@ describe('readResolverConfig', () => {
     }
   });
 
-  it('refuses path traversal, absolute paths, wrong extensions, missing files, and symlinks outside <brain>', () => {
+  it('refuses path traversal, .. segments, absolute paths, wrong extensions, missing files, and symlinks outside <brain> or to non-js', () => {
     const cases = [
-      { settings: { credentialsResolver: '../outside.mjs' }, err: /escapes/ },
+      { settings: { credentialsResolver: '../outside.mjs' }, err: /"\.\." segments/ },
+      { settings: { credentialsResolver: 'ops/../ops/tools/cred.mjs' }, err: /"\.\." segments/ },
       { settings: { credentialsResolver: path.resolve('/outside/script.mjs') }, err: /relative path/ },
       { settings: { credentialsResolver: 'ops/tools/script.ts' }, err: /\.mjs or \.js/ },
       { settings: { credentialsResolver: 'ops/tools/missing.mjs' }, err: /not found/ },
@@ -75,6 +76,16 @@ describe('readResolverConfig', () => {
     );
     const res = readResolverConfig(ROOT, f.readFile, f.realpath, f.stat);
     expect('error' in res && res.error).toMatch(/outside the brain/);
+
+    // Symlink inside brain whose realpath has a non-.mjs/.js extension must be refused
+    const badExtRel = 'ops/tools/link-txt.mjs';
+    const badExtTarget = path.resolve(ROOT, 'ops/tools/evil.txt');
+    const f2 = mkFs(
+      { 'brain-settings.json': JSON.stringify({ credentialsResolver: badExtRel }), [badExtRel]: 'x', 'ops/tools/evil.txt': 'x' },
+      { [path.resolve(ROOT, badExtRel)]: badExtTarget },
+    );
+    const res2 = readResolverConfig(ROOT, f2.readFile, f2.realpath, f2.stat);
+    expect('error' in res2 && res2.error).toMatch(/\.mjs or \.js/);
   });
 });
 
@@ -102,19 +113,42 @@ describe('parseResolverOutput and candidate whitelisting', () => {
         note: 'ResetPassword=1',
       },
     });
-    const jsUrl = parseResolverOutput(JSON.stringify({
+    const userinfoUrl = (auth: string, host: string) => ['https://', auth, '@', host].join('');
+    for (const badUrl of ['javascript:alert(1)', userinfoUrl(['user', 'pass'].join(':'), 'example.com/login'), userinfoUrl('user', 'example.com/'), userinfoUrl(':', 'example.com/')]) {
+      const dropped = parseResolverOutput(JSON.stringify({
+        ok: true,
+        entry: { group: 'G', user: 'u', password: pw('2'), url: badUrl },
+      }), 0);
+      expect(dropped).toEqual({ ok: true, entry: { group: 'G', user: 'u', password: pw('2') } });
+    }
+    // Drops note if note contains the password (pw.length >= 3), keeps note when safe or pw.length < 3
+    const leakedNote = parseResolverOutput(JSON.stringify({
       ok: true,
-      entry: { group: 'G', user: 'u', password: pw('2'), url: 'javascript:alert(1)' },
+      entry: { group: 'G', user: 'u', password: pw('leak'), note: `Use ${pw('leak')} to login` },
     }), 0);
-    expect(jsUrl).toEqual({ ok: true, entry: { group: 'G', user: 'u', password: pw('2') } });
+    expect(leakedNote).toEqual({ ok: true, entry: { group: 'G', user: 'u', password: pw('leak') } });
+    const shortPwNote = parseResolverOutput(JSON.stringify({
+      ok: true,
+      entry: { group: 'G', user: 'u', password: 'ab', note: 'ab expired' },
+    }), 0);
+    expect(shortPwNote).toEqual({ ok: true, entry: { group: 'G', user: 'u', password: 'ab', note: 'ab expired' } });
+    // Rejects ok: true when exitCode !== 0
+    for (const badCode of [1, null]) {
+      const badExit = parseResolverOutput(JSON.stringify({
+        ok: true,
+        entry: { group: 'G', user: 'u', password: pw('x') },
+      }), badCode);
+      expect(badExit).toMatchObject({ ok: false, kind: 'error' });
+      expect(JSON.stringify(badExit)).not.toContain('secret-val');
+    }
   });
 
-  it('defensively whitelists ambiguous candidates to {ref, label, user, url, note} max 10 and drops passwords', () => {
+  it('defensively whitelists ambiguous candidates to {ref, label, user, url, note} max 10, origin-only url, and drops passwords', () => {
     const raw = Array.from({ length: 14 }, (_, i) => ({
       ref: `user${i}@example.com`,
       label: `User ${i}`,
       user: `user${i}@example.com`,
-      url: `https://t${i}.example.com/login`,
+      url: ['https://', ['u', 'p'].join(':'), `@t${i}.example.com/login?token=secret`].join(''),
       note: 'active',
       password: pw(String(i)),
       secretToken: 'should-be-dropped',
@@ -123,15 +157,36 @@ describe('parseResolverOutput and candidate whitelisting', () => {
     expect(cleaned).toHaveLength(10);
     expect(JSON.stringify(cleaned)).not.toContain('secret-val');
     expect(JSON.stringify(cleaned)).not.toContain('should-be-dropped');
-    expect(Object.keys(cleaned[0]!).sort()).toEqual(['label', 'note', 'ref', 'url', 'user']);
+    expect(cleaned[0]!.url).toBeUndefined();
+
+    const rawNoUserinfo = [{
+      ref: 'user0@example.com',
+      label: 'User 0',
+      user: 'user0@example.com',
+      url: 'https://t0.example.com/Account/Login?mode=local&secret=1',
+      note: 'active',
+      password: pw('0'),
+    }];
+    const cleanedOrigin = sanitizeCandidates(rawNoUserinfo);
+    expect(Object.keys(cleanedOrigin[0]!).sort()).toEqual(['label', 'note', 'ref', 'url', 'user']);
+    expect(cleanedOrigin[0]!.url).toBe('https://t0.example.com');
 
     const refused = formatResolverRefusal({
       ok: false,
       kind: 'ambiguous',
       message: 'Multiple users matched.',
-      candidates: cleaned,
+      candidates: [{
+        ref: 'user0@example.com',
+        label: 'User 0',
+        user: 'user0@example.com',
+        url: 'https://t0.example.com/Account/Login?token=abc',
+        note: 'active',
+      }],
     });
     expect(refused).toContain('User 0');
+    expect(refused).toContain('origin: "https://t0.example.com"');
+    expect(refused).not.toContain('/Account/Login');
+    expect(refused).not.toContain('token=abc');
     expect(refused).not.toContain('secret-val');
   });
 

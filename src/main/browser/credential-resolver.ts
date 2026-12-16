@@ -57,9 +57,22 @@ const httpUrl = (v: unknown): string | undefined => {
   if (typeof v !== 'string') return undefined;
   const trimmed = v.trim();
   if (!/^https?:\/\/\S+$/i.test(trimmed)) return undefined;
+  if (/^https?:\/\/[^/?#]*@/i.test(trimmed)) return undefined;
   try {
     const u = new URL(trimmed);
-    return /^https?:$/.test(u.protocol) ? trimmed.slice(0, 500) : undefined;
+    if (!/^https?:$/.test(u.protocol)) return undefined;
+    if (u.username || u.password) return undefined;
+    return u.href.slice(0, 500);
+  } catch {
+    return undefined;
+  }
+};
+
+const originOf = (v: unknown): string | undefined => {
+  const safe = httpUrl(v);
+  if (!safe) return undefined;
+  try {
+    return new URL(safe).origin;
   } catch {
     return undefined;
   }
@@ -92,6 +105,9 @@ export function readResolverConfig(
   if (path.isAbsolute(rel) || /^[a-zA-Z]:/.test(rel) || rel.startsWith('/') || rel.startsWith('\\')) {
     return { configured: true, error: 'Refused: credentialsResolver must be a relative path inside the brain folder.' };
   }
+  if (rel.split(/[\\/]/).includes('..')) {
+    return { configured: true, error: 'Refused: credentialsResolver must not contain ".." segments.' };
+  }
   if (!/\.(?:mjs|js)$/i.test(rel)) {
     return { configured: true, error: 'Refused: credentialsResolver must point to a .mjs or .js script.' };
   }
@@ -105,6 +121,9 @@ export function readResolverConfig(
     const realAbs = realpath(abs);
     if (!isInside(realRoot, realAbs)) {
       return { configured: true, error: 'Refused: credentialsResolver realpath resolves outside the brain folder.' };
+    }
+    if (!/\.(?:mjs|js)$/i.test(realAbs)) {
+      return { configured: true, error: 'Refused: credentialsResolver target must be a .mjs or .js script.' };
     }
     if (!stat(realAbs).isFile()) {
       return { configured: true, error: 'Refused: credentialsResolver is not a regular file.' };
@@ -127,7 +146,7 @@ export function sanitizeCandidates(raw: unknown): ResolverCandidate[] {
     const label = oneLine(c.label, 200);
     const user = oneLine(c.user, 200);
     if (!ref && !label && !user) continue;
-    const url = httpUrl(c.url);
+    const url = originOf(c.url);
     const note = oneLine(c.note, 200) || undefined;
     out.push({
       ref: ref || user || label,
@@ -162,6 +181,9 @@ export function parseResolverOutput(stdout: string, exitCode: number | null, kil
   }
   const obj = parsed as Record<string, unknown>;
   if (obj.ok === true) {
+    if (exitCode !== 0) {
+      return { ok: false, kind: 'error', message: 'Credentials resolver exited with a non-zero status.' };
+    }
     const rawEntry = obj.entry;
     if (!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) {
       return { ok: false, kind: 'error', message: 'Credentials resolver returned an invalid entry.' };
@@ -175,7 +197,8 @@ export function parseResolverOutput(stdout: string, exitCode: number | null, kil
     }
     const url = httpUrl(e.url);
     const isProd = e.isProd === true ? true : undefined;
-    const note = oneLine(e.note, 200) || undefined;
+    const rawNote = oneLine(e.note, 200);
+    const note = rawNote && !(pw.length >= 3 && rawNote.includes(pw)) ? rawNote : undefined;
     return {
       ok: true,
       entry: {
@@ -205,10 +228,11 @@ export function parseResolverOutput(stdout: string, exitCode: number | null, kil
 export function formatResolverRefusal(r: Extract<ResolverResult, { ok: false }>): string {
   if (r.kind === 'ambiguous' && r.candidates?.length) {
     const lines = r.candidates.map(c => {
+      const origin = originOf(c.url);
       const parts = [
         `ref: "${c.ref}"`,
         ...(c.user ? [`user: "${c.user}"`] : []),
-        ...(c.url ? [`url: "${c.url}"`] : []),
+        ...(origin ? [`origin: "${origin}"`] : []),
         ...(c.note ? [`note: "${c.note}"`] : []),
       ];
       return `- ${c.label} (${parts.join(', ')})`;
