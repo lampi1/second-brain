@@ -124,7 +124,7 @@ export function publicEntries(entries: Entry[]): CredentialEntry[] {
 }
 
 /** The hosts (with port) an entry signs in on: its url and its loginUrl. */
-const hostsOf = (e: Entry): string[] => [hostOf(e.url), ...(e.loginUrls ?? []).map(hostOf)].filter(Boolean);
+const hostsOf = (e: Pick<Entry, 'url' | 'loginUrls'>): string[] => [hostOf(e.url), ...(e.loginUrls ?? []).map(hostOf)].filter(Boolean);
 
 /** The entry for an account: same user name (case-insensitive); with several, the one whose URL host is the page's. */
 export function pick(entries: Entry[], account: string, pageUrl: string): Entry | undefined {
@@ -141,21 +141,44 @@ export function looksProduction(e: Pick<Entry, 'group' | 'url' | 'loginUrls'>): 
   return word.test(e.group) || [hostOf(e.url), ...(e.loginUrls ?? []).map(hostOf)].some(h => word.test(h));
 }
 
-/** What app_show_credentials learns of the entry it showed: an id (opaque) and the group label; or why none. */
-export type CardMatch = { id: string; group: string } | { refusal: string };
+/** What app_show_credentials learns of the entry it showed: an id (opaque), group label, and optional non-secret prod/note flags; or why none. */
+export type CardMatch = { id: string; group: string; isProd?: boolean; note?: string } | { refusal: string };
 
 const words = (s: string): string[] => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(w => w && !STOP.has(w));
 const STOP = new Set(['di', 'del', 'della', 'per', 'le', 'la', 'il', 'lo', 'gli', 'i', 'of', 'the', 'for', 'credenziali', 'credentials', 'account', 'login', 'utente', 'user', 'password', 'https', 'http', 'www']);
+const ENV_PROD = /(?:^|[^a-z0-9])(?:prod|production|produzione)(?:[^a-z0-9]|$)/i;
+const ENV_TEST = /(?:^|[^a-z0-9])test(?:[^a-z0-9]|$)/i;
+const ENV_LOCAL = /(?:^|[^a-z0-9])(?:local|localhost)(?:[^a-z0-9]|$)/i;
+const ENV_GENERIC = new Set(['prod', 'production', 'produzione', 'test', 'local', 'localhost', 'it']);
 
-/** The one plain answer to a reference that names no single test entry: none, several and production-only all read the
+function envContradicts(e: Pick<Entry, 'group' | 'url' | 'loginUrls'>, env: string): boolean {
+  const hint = env.trim();
+  if (!hint) return false;
+  const prod = looksProduction(e);
+  const hosts = hostsOf(e).join(' ');
+  const local = ENV_LOCAL.test(e.group) || /(?:^|\.)localhost(?::|$)|^127\.0\.0\.1(?::|$)/i.test(hosts);
+  if (ENV_PROD.test(hint) && !prod) return true;
+  if (ENV_TEST.test(hint) && (prod || local)) return true;
+  if (ENV_LOCAL.test(hint) && !local) return true;
+  const envWords = words(hint);
+  const specific = envWords.filter(w => !ENV_GENERIC.has(w));
+  if (specific.length) {
+    const entryWords = words([e.group, ...hostsOf(e)].join(' '));
+    const joined = envWords.filter(w => w !== 'it').join('');
+    if (!(joined && entryWords.includes(joined)) && !specific.every(x => entryWords.includes(x))) return true;
+  }
+  return false;
+}
+
+/** The one plain answer to a reference that names no single entry: none or several all read the
  *  same, so a model cannot probe the file for user names, hosts or groups by trying references (security review). */
-export const CARD_REFUSAL = 'Refused: no single test entry of the user\'s credentials file matches this ref. Ask him in one line which environment he means (the words of its group, or its host), never for a password.';
+export const CARD_REFUSAL = 'Refused: no single entry of the user\'s credentials file matches this ref. Ask him in one line which environment he means (the words of its group, or its host), never for a password.';
 
 /** The entry a reference names: an exact user name or host (with port) first; then every word of the reference found
  *  among the whole words of its group and hosts ("test 3" also matches "test3"); then words inside longer words of the
  *  group only. A user name matches only whole, never a part of it, so it cannot be guessed letter by letter. One hit,
- *  or CARD_REFUSAL naming nothing. Production-looking entries are never shown (rule 2). Pure. */
-export function cardMatch(all: Entry[], ref: string): CardMatch {
+ *  or CARD_REFUSAL naming nothing. Production entries are allowed for the user-only card unless allowProduction is false. Pure. */
+export function cardMatch(all: Entry[], ref: string, opts: { allowProduction?: boolean; env?: string } = {}): CardMatch {
   const want = ref.trim().toLowerCase();
   if (!want) return { refusal: 'Refused: ref is empty. Pass the host, the user name or the words the user used ("test 3").' };
   const indexed = all.map((e, i) => ({ e, i }));
@@ -169,10 +192,16 @@ export function cardMatch(all: Entry[], ref: string): CardMatch {
     hits = !ws.length ? [] : indexed.filter(strict);
     if (!hits.length && ws.length) hits = indexed.filter(loose);
   }
-  const safe = hits.filter(({ e }) => !looksProduction(e));
-  if (safe.length !== 1) return { refusal: CARD_REFUSAL };
-  const { e, i } = safe[0]!;
-  return { id: entryId(e, i), group: e.group };
+  if (opts.allowProduction === false) hits = hits.filter(({ e }) => !looksProduction(e));
+  if (opts.env?.trim()) hits = hits.filter(({ e }) => !envContradicts(e, opts.env!));
+  if (hits.length !== 1) return { refusal: CARD_REFUSAL };
+  const { e, i } = hits[0]!;
+  return {
+    id: entryId(e, i),
+    group: e.group,
+    ...(looksProduction(e) ? { isProd: true } : {}),
+    ...(e.note ? { note: e.note } : {}),
+  };
 }
 
 /** Writes the file where it really is (a link to a file outside the brain stays a link, the secrets stay out of the
@@ -290,10 +319,10 @@ export class Credentials {
     return { ok: true };
   }
 
-  /** The entry the Orchestrator's card shows for a reference (ADR 0367): its id and group only, never a value. */
-  cardMatch(ref: string): CardMatch {
+  /** The entry the Orchestrator's card shows for a reference (ADR 0367, ADR 0392): its id, group and optional flags, never a value. */
+  cardMatch(ref: string, opts?: { allowProduction?: boolean; env?: string }): CardMatch {
     if (!this.file()) return { refusal: 'There is no credentials file (no brain folder, or credentialsFile points outside it): tell the user in one line.' };
-    return cardMatch(this.entries(), ref);
+    return cardMatch(this.entries(), ref, { allowProduction: opts?.allowProduction ?? true, env: opts?.env });
   }
 
   /** The card's URL and user name of an entry, read from the file now (renderer only, never a tool result). */
@@ -305,12 +334,11 @@ export class Credentials {
   /** The card's password, on «Mostra» (renderer only). */
   cardPassword(id: string): string | null { return this.cardEntry(id)?.password ?? null; }
 
-  /** The card's entry, read from the file now and checked again: the id does not cover loginUrls, so an entry that
-   *  turned production-looking since the card was shown (a production loginUrl added) answers nothing (rule 2). */
+  /** The card's entry, read from the file now (user-only card allows production entries; fill_credential keeps its own guard). */
   private cardEntry(id: string): Entry | null {
     const all = this.entries();
     const hits = all.filter((e, n) => entryId(e, n) === id);
-    return hits.length === 1 && !looksProduction(hits[0]!) ? hits[0]! : null;
+    return hits.length === 1 ? hits[0]! : null;
   }
 
   /** Every entry for the "Credenziali" panel: group, user, URL, note and an id (never the password). */

@@ -21,7 +21,7 @@
 // - The user's call recordings and their local transcripts (app_recordings, ADR 0154): the Orchestrator's mount only.
 // - A lesson in Impara when the user asks to understand something (app_learn, ADR 0190): the Orchestrator's mount only.
 // - The latest report of any chat in its tree, delegates included (app_child_output, ADR 0226); the recap (app_agents_recap, 0260).
-// - The user's test credentials on a card only he sees (app_show_credentials, ADR 0367): the Orchestrator's mount only.
+// - The user's credentials (test, local, prod) on a card only he sees (app_show_credentials, ADR 0367, ADR 0392): the Orchestrator's mount only.
 // - The skill library (app_skills, app_skill_write, app_skill_roles, app_skill_undo, ADR 0241): the Orchestrator's mount only.
 // - A small brain edit applied at once, committed, with «Annulla» for 24 h (brain_edit, ADR 0370): the Orchestrator's mount only.
 import { successorIn } from '../../shared/role-tools';
@@ -290,8 +290,8 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
     ...(d.skillLibrary && authed() ? skillTools(d.skillLibrary, () => caller()?.title || 'Orchestrator') : []),
     ...(d.brainEdit && authed() ? [brainEditTool(d.brainEdit, () => caller()?.title || 'Orchestrator')] : []),
     ...(authed() ? [childOutputTool({ chats: () => d.chats.list(), runs: () => d.runFeedback?.runList() ?? [] }), agentsRecapTool({ chats: () => d.chats.list(), items: id => d.chats.items(id), pending: () => [...d.chats.pending(), ...(d.commandAsks?.() ?? [])], runs: () => d.runFeedback?.runList() ?? [] })] : []),
-    // the credentials card (ADR 0367): the values go from the file to the user's screen, never to the model
-    ...(authed() ? [credentialsCardTool({ match: ref => d.browser.credentialCardMatch(ref), orchestratorId: () => (authed() && d.chats.appNotice ? callerId! : null),
+    // the credentials card (ADR 0367, ADR 0392): values stay in main/renderer memory only, never to the model
+    ...(authed() ? [credentialsCardTool({ match: (ref, opts) => d.browser.credentialCardMatch(ref, opts), orchestratorId: () => (authed() && d.chats.appNotice ? callerId! : null),
       show: (chatId, item) => d.chats.appNotice?.(chatId, item) })] : []),
     ...(d.runFeedback && authed() ? [metricsTool(d.runFeedback)] : []),
     ...(d.runFeedback && authed() ? [estimateTool(() => d.runFeedback!.runList(), d.priceOf ?? null)] : []),

@@ -16,7 +16,8 @@ import { McpServer, listenWithRetry, type CallCtx, type McpTool } from '../mcp/s
 import { EndpointTokens } from '../mcp/tokens';
 import { BrowserTabs } from './tabs';
 import { passwordClip } from './password-clip';
-import { cardGate } from './card-gate';
+import { cardGate, copyCredentialEntry, matchCredentialCard } from './card-gate';
+import { CredentialResolver } from './credential-resolver';
 import { BrowserActions, normalizeUrl } from './actions';
 import { browserTools, type Scope } from './tools';
 import { SHOW_UI_HINT } from '../genui/artifacts';
@@ -150,8 +151,9 @@ ${SCREENSHOT_HINT}`;
   const pwClip = passwordClip(clip, tabs.credentials, CLIPBOARD_CLEAR_MS);
   const clearCopied = () => pwClip.restore();
   const copyPassword = (pw: string) => pwClip.copy(pw);
-  /** the Orchestrator's credentials cards shown now (ADR 0367): the renderer reads an entry only while it is live */
+  /** the Orchestrator's credentials cards shown now (ADR 0367, ADR 0392): the renderer reads an entry only while it is live */
   const cards = cardGate(tabs.credentials);
+  const resolver = new CredentialResolver({ brainRoot: () => o.brainRoot?.() ?? null });
   /** The agent ended its turn instead of waiting: tell its chat, a few seconds later (a call may be on its way). */
   const wakeIfNobodyWaits = (id: string) => {
     // an agent that just got "still waiting" is probably calling again after its turn: give it that time first
@@ -227,20 +229,19 @@ ${SCREENSHOT_HINT}`;
       return true;
     },
     credentials: () => tabs.credentials.list(),
-    copyCredential: (id, field) => {
-      if (field === 'url') { const f = tabs.credentials.cardFields(id); if (!f?.url) return false; clip.writeText(f.url); return true; }
-      const e = tabs.credentials.byId(id);
-      if (!e) return false;
-      if (field === 'user') { clip.writeText(e.user); return true; }
-      copyPassword(e.password);
-      log.info('browser', 'password copied from the Credenziali panel', { data: { id } });   // never the value
-      return true;
-    },
-    credentialCardMatch: ref => {
-      const m = cards.match(ref);
-      if ('id' in m) log.info('browser', 'credentials card shown', { data: { id: m.id } });   // never a value
-      return m;
-    },
+    copyCredential: (id, field) => copyCredentialEntry({
+      cards,
+      staticCardFields: x => tabs.credentials.cardFields(x),
+      staticById: x => tabs.credentials.byId(x),
+      writeText: text => clip.writeText(text),
+      copyPassword,
+      onPasswordCopy: (msg, entryId) => log.info('browser', msg, { data: { id: entryId } }),   // never the value
+    }, id, field),
+    credentialCardMatch: (ref, opts) => matchCredentialCard({
+      cards,
+      resolver,
+      onEvent: (msg, data) => log.info('browser', msg, { data }),   // never stdout or values
+    }, ref, opts),
     credentialCardFields: id => cards.fields(id),
     credentialReveal: id => {
       const pw = cards.reveal(id);
@@ -256,6 +257,7 @@ ${SCREENSHOT_HINT}`;
     },
     setFeed: fn => tabs.setFeed(fn),
     shutdown: async () => {
+      cards.clear();
       await clearCopied().catch(() => {});      // never leave the password on the clipboard when the app closes
       await tabs.shutdown();
       await mcp.close();

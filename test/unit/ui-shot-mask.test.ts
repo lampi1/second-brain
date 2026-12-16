@@ -54,7 +54,7 @@ describe('withCredentialsHidden', () => {
   });
   it('the card marks every value, and the stylesheet hides them under the mask', () => {
     expect(credMaskScript(false)).toContain(SHOT_MASK_ATTR);
-    const out = renderToStaticMarkup(createElement(CredentialCard, { item: credentialCardItem('e1', 'Air · test3', Date.now()) }));
+    const out = renderToStaticMarkup(createElement(CredentialCard, { item: credentialCardItem('e1', 'ExampleApp · test3', Date.now(), { prod: true, note: 'ResetPassword=1' }) }));
     for (const f of ['url', 'user', 'password']) expect(out).toMatch(new RegExp(`<code class="[^"]*${CRED_VALUE_CLASS}[^"]*" data-testid="credential-${f}"`));
     const css = readFileSync(path.resolve('src/renderer/styles/orch-chat.css'), 'utf8');
     expect(css).toContain(`:root[${SHOT_MASK_ATTR}] .${CRED_VALUE_CLASS} { visibility: hidden !important; }`);

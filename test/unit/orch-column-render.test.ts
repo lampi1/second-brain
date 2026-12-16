@@ -50,19 +50,30 @@ describe('a result from another agent', () => {
 });
 
 describe('the credentials card', () => {
-  it('shows the group, the countdown and the mask, and no value before main answers', () => {
-    const item = credentialCardItem('e1', 'Air · test3', Date.now());
+  it('shows the group, the 60 min countdown and the mask, and no value before main answers', () => {
+    const item = credentialCardItem('e1', 'ExampleApp · test3', Date.now());
     const out = html(createElement(CredentialCard, { item }));
-    expect(out).toContain('Credenziali · Air · test3');
-    expect(out).toContain('si chiude tra 10 min');
+    expect(out).toContain('Credenziali · ExampleApp · test3');
+    expect(out).toContain('si chiude tra 60 min');
     expect(out).toContain('••••••••••••');
     expect(out).toContain('data-testid="credential-show"');
     expect(out).toContain('data-testid="credential-copy-user"');
     expect(out).toContain('data-testid="credential-copy-password"');
+    expect(out).not.toContain('credential-prod-badge');
   });
-  it('hides itself after 10 minutes', () => {
-    const out = html(createElement(CredentialCard, { item: credentialCardItem('e1', 'Air · test3', Date.now() - 11 * 60_000) }));
+  it('renders a PRODUZIONE badge and optional non-secret note when provided', () => {
+    const item = credentialCardItem('e2', 'Prod · Studio Demo', Date.now(), { prod: true, note: 'Password scaduta' });
+    const out = html(createElement(CredentialCard, { item }));
+    expect(out).toContain('oc-cred-prod');
+    expect(out).toContain('data-testid="credential-prod-badge"');
+    expect(out).toContain('PRODUZIONE');
+    expect(out).toContain('data-testid="credential-note"');
+    expect(out).toContain('Password scaduta');
+  });
+  it('hides itself after 1 hour (60 minutes)', () => {
+    const out = html(createElement(CredentialCard, { item: credentialCardItem('e1', 'ExampleApp · test3', Date.now() - 61 * 60_000) }));
     expect(out).toContain('data-testid="credential-card-closed"');
+    expect(out).toContain('1 ora');
     expect(out).not.toContain('credential-password');
   });
 });

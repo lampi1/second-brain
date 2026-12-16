@@ -33,12 +33,19 @@ app (each CLI logs in itself) with these exceptions:
 - the Telegram bot token the user types in Settings → Telefono, encrypted with safeStorage in its own slot, write-only
   from the UI, used only by the main process in its calls to `api.telegram.org`, redacted from logs (`addRedaction`,
   `src/main/log.ts`), never given to an engine, a chat, an agent or a file (ADR 0219);
-- a test account of the same file shown to the user on the Orchestrator's credentials card when he asks for it
-  (`app_show_credentials`): the tool and the chat item carry only the entry's id and group; main gives the renderer the
-  URL and user name, and the password only on his «Mostra», for 10 minutes after the card was shown; «Copia» writes one
-  field to the clipboard on his click (a password goes back off it after 30 s, the earlier text restored); never a
-  production entry, never in a tool result, a transcript, a log or an agent's screenshot (`app_screenshot` hides the
-  values or refuses); a reference that names no single test entry gets one plain refusal (ADR 0367);
+- an account of the user's credentials file or configured brain `credentialsResolver` script shown only to the user on the
+  Orchestrator's credentials card when he asks for it (`app_show_credentials { ref, env?, fresh? }`): the tool and the
+  chat item carry only the entry's opaque id, group label, and optional non-secret `prod` / `note` metadata; main gives
+  the renderer the URL and user name, and the password only on his «Mostra», for 1 hour (60 minutes) after the card
+  was shown; resolved entries live only in main's ephemeral in-memory map (auto-purged on expiry, never written to
+  disk); `credentialsResolver` in `brain-settings.json` must be a relative `.mjs`/`.js` path strictly inside the brain
+  folder (realpath-checked) and runs only via main with `shell: false`, 15 s timeout, JSON stdin/stdout (stdout never
+  logged, ambiguous candidates whitelisted to `{ ref, label, user, url, note }`); «Copia» writes one field to the
+  clipboard on his click (a password goes back off it after 30 s, the earlier text restored); production entries are
+  allowed on this user-only card (marked with a `PRODUZIONE` badge), while `fill_credential` remains strictly blocked
+  on production; never in a tool result, a transcript, a log or an agent's screenshot (`app_screenshot` hides the
+  values or refuses); a reference that matches nothing or needs clarification gets a plain non-secret refusal
+  (ADR 0367, ADR 0392);
 - the site passwords of the former Routine section stay encrypted in the app profile (`routine-site-credentials.json`);
   the app no longer reads or writes them (ADR 0325).
 

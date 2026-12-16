@@ -357,6 +357,7 @@ Read these for how the app works today. "Partly superseded" records name the lat
 - [0389](0389-acp-ends-without-an-engine-fault.md) An ACP engine's end that is no engine fault is not logged as an error — accepted
 - [0390](0390-a-named-yes-outlives-app-news.md) The user's «Sì» to a named action is not voided by app news or agents' mail, only by his own words — accepted
 - [0391](0391-matte-black-seasonal-theme.md) Matte-black surfaces, bundled Inter and JetBrains Mono fonts, and automatic meteorological seasonal accents — accepted
+- [0392](0392-credential-card-1h-prod-and-resolver.md) Credentials card: 1-hour ephemeral TTL, production badge in user-only card, and brain `credentialsResolver` hook — accepted
 
 ## Replaced
 

@@ -139,11 +139,11 @@ export class DemoBrowser implements BrowserService, DemoBrowserHooks {
   /** The "Credenziali" panel in the demo: fictional entries, and Copia never copies anything real. */
   credentials(): CredentialEntry[] { return DEMO_CREDENTIALS; }
   copyCredential(id: string, field: 'user' | 'password' | 'url'): boolean { return DEMO_CREDENTIALS.some(e => e.id === id && (field !== 'url' || !!e.url)); }
-  // the Orchestrator's credentials card (ADR 0367): demo entries only, and a made-up value for «Mostra»
-  credentialCardMatch(ref: string): CardMatch {
+  // the Orchestrator's credentials card (ADR 0367, ADR 0392): demo entries only, and a made-up value for «Mostra»
+  credentialCardMatch(ref: string, _opts?: { env?: string; fresh?: boolean }): CardMatch {
     const want = ref.toLowerCase().replace(/\s+/g, '');
     const e = DEMO_CREDENTIALS.find(x => `${x.group} ${x.url ?? ''} ${x.user}`.toLowerCase().replace(/\s+/g, '').includes(want));
-    return e ? { id: e.id, group: e.group } : { refusal: `Refused: no demo entry matches "${ref}".` };
+    return e ? { id: e.id, group: e.group, ...(e.note ? { note: e.note } : {}) } : { refusal: `Refused: no demo entry matches "${ref}".` };
   }
   credentialCardFields(id: string): { user: string; url?: string } | null { const e = DEMO_CREDENTIALS.find(x => x.id === id); return e ? { user: e.user, ...(e.url ? { url: e.url } : {}) } : null; }
   credentialReveal(id: string): string | null { return DEMO_CREDENTIALS.some(x => x.id === id) ? 'demo-non-reale' : null; }

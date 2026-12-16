@@ -142,9 +142,10 @@ export interface BrowserService {
   /** The "Credenziali" panel: entries of the credentials file without passwords, and Copia (password read at the click). */
   credentials(): CredentialEntry[];
   copyCredential(id: string, field: 'user' | 'password' | 'url'): boolean;
-  /** The Orchestrator's credentials card (ADR 0367): the entry a reference names (id and group only) and, on a hit, the
-   *  card goes live for CREDENTIAL_CARD_MS; its URL and user name, and on «Mostra» its password, only while live. */
-  credentialCardMatch(ref: string): CardMatch;
+  /** The Orchestrator's credentials card (ADR 0367, ADR 0392): the entry a reference names (id, group, optional prod/note)
+   *  and, on a hit, the card goes live for CREDENTIAL_CARD_MS (1 hour); its URL and user name, and on «Mostra» its password,
+   *  only while live. */
+  credentialCardMatch(ref: string, opts?: { env?: string; fresh?: boolean }): Promise<CardMatch> | CardMatch;
   credentialCardFields(id: string): { user: string; url?: string } | null;
   credentialReveal(id: string): string | null;
   /** How a chat is woken when the user answers a hand-off its agent no longer waits for (set by wiring). */

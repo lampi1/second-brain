@@ -28,6 +28,9 @@
 
 /* ---- cards: credentials, a command to run, a yes/no question ---- */
 .oc-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px 12px; border: 1px solid var(--border-2); border-radius: var(--r-l); background: var(--surface); flex: none; }
+.oc-card.oc-cred-prod { border-color: color-mix(in srgb, var(--red) 48%, transparent); }
+.oc-cred-prod-badge { flex: none; padding: 1px 6px; border: 1px solid color-mix(in srgb, var(--red) 55%, transparent); border-radius: var(--r-s); background: var(--red-bg); color: var(--red); font: 700 10.5px var(--font); letter-spacing: .04em; line-height: 1.4; }
+.oc-cred-note { font-size: 11.5px; color: var(--amber); line-height: 1.4; padding-left: 8px; border-left: 2px solid var(--amber-line); }
 .oc-card.oc-exe { border-color: var(--amber-line); background: var(--amber-bg); }
 .oc-card.oc-sent { opacity: .5; pointer-events: none; }
 .oc-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
