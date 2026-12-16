@@ -89,6 +89,7 @@ function mcp(name: string, input: Obj): Explained | null {
   if (server === 'second-brain' && Object.hasOwn(DELEGATION, tool)) return { line: DELEGATION[tool]!(input), raw: tool };
   // Code Mode's own tool (ADR 0331): a script, not a browser action ("esegue code" before)
   if (server === 'second-brain' && tool === 'run_code') return { line: 'Code Mode (run_code): esegue uno script', raw: '' };
+  if (server === 'second-brain' && tool === 'ask_user') return { line: 'Ti fa una domanda', raw: '' };
   const t = tool.replace(/^browser_/, '');
   const browserish = /browser|chrome|second-brain|^Claude_Browser$/i.test(server);
   const action = browserish ? (Object.hasOwn(BROWSER, t) ? BROWSER[t]!(input) : null) ?? actionWords(t) : actionWords(tool);
@@ -158,7 +159,7 @@ export function explainTool(name: string, input: unknown, title = ''): Explained
       return { line: type === 'Explore' ? `Ricerca in sola lettura (Explore): ${what}` : type ? `Affida a un agente (${cut(type, 40)}): ${what}` : `Affida a un agente: ${what}`, raw: str(i.prompt) };
     }
     case 'TodoWrite': return { line: 'Aggiorna la lista delle attività', raw: '' };
-    case 'AskUserQuestion': case 'AskQuestion': return { line: 'Ti fa una domanda', raw: '' };
+    case 'AskUserQuestion': case 'AskQuestion': case 'AskUser': case 'ask_user': case 'mcp_second-brain_ask_user': return { line: 'Ti fa una domanda', raw: '' };
     case 'ExitPlanMode': case 'CreatePlan': return { line: 'Ti propone il piano', raw: '' };
     case 'Skill': return { line: `Usa la skill ${str(i.skill) || str(i.command)}`, raw: '' };
     case 'ToolSearch': return { line: 'Carica altri strumenti', raw: str(i.query) };

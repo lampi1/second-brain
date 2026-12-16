@@ -46,6 +46,7 @@ describe('actionSteps', () => {
       tool('Bash', { command: 'dotnet test Shop.Tests\nmore' }, { status: 'running' }),
       tool('WebSearch', { query: 'stripe api 2025' }, { status: 'error' }),
       tool('TodoWrite', { todos: [] }), tool('mcp__second-brain__agent_children', {}),
+      tool('AskUser', {}), tool('ask_user', {}), tool('mcp__second-brain__ask_user', {}), tool('mcp_second-brain_ask_user', {}),
     ];
     const steps = actionSteps(items, true);
     expect(steps.map(s => [s.mark, s.text, s.code ?? null])).toEqual([
@@ -107,7 +108,7 @@ describe('runSteps', () => {
 
 it('the collapsed-strip action equals the final full-history group across all boundaries', async () => {
   const { actionSteps, lastActionStep } = await import('../../src/renderer/lib/run-steps');
-  const names = ['Read', 'Grep', 'Edit', 'Write', 'Bash', 'TodoWrite', 'mcp__app__agent_children'];
+  const names = ['Read', 'Grep', 'Edit', 'Write', 'Bash', 'TodoWrite', 'AskUser', 'mcp__second-brain__ask_user', 'mcp__app__agent_children'];
   for (let n = 0; n < 100; n++) {
     const items: ChatItem[] = Array.from({ length: 35 }, (_, i) => i % 4 === 0
       ? { kind: 'assistant', id: String(i), at: i, text: 'words', streaming: true }

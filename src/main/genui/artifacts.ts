@@ -42,6 +42,7 @@ const fileOf = (dir: string, chatId: string) => path.join(dir, `${chatId.replace
 export class Artifacts {
   private cache = new Map<string, Artifact[]>();
   private timers = new Map<string, NodeJS.Timeout>();
+  private held = new Set<string>();
   private n = 0;
   private readonly now: () => number;
   private readonly waitMs: number;
@@ -108,8 +109,8 @@ export class Artifacts {
     };
     this.put(owner, item);
     if (target === 'next-ask') {
-      where = 'sulla tua prossima domanda (AskUserQuestion o il tool domande del tuo motore)';
-      this.arm(owner, item.id);
+      where = 'sulla tua prossima domanda (ask_user o AskUserQuestion)';
+      if (!this.held.has(owner)) this.arm(owner, item.id);
     }
     log.info('genui', 'visual shown', { chat: caller.id, data: { key, component: ui.spec.component, target, owner } });
     return `Mostrato ${where}: ${ui.spec.component} "${title}" (id ${key}; lo stesso id lo sostituisce). Non vale come risposta dell'utente.`;
@@ -179,9 +180,26 @@ export class Artifacts {
     }
   }
 
+  /** Holds or releases a chat's waiting next-ask visuals while a worker's question is held on the ladder (ADR 0344). */
+  setHeld(chatId: string, held: boolean): void {
+    if (held) {
+      this.held.add(chatId);
+      for (const it of this.items(chatId)) if (it.waiting) this.disarm(chatId, it.id);
+      return;
+    }
+    this.held.delete(chatId);
+    for (const it of this.items(chatId)) {
+      if (!it.waiting) continue;
+      this.disarm(chatId, it.id);
+      const { waiting: _w, ...rest } = it;
+      this.put(chatId, rest);
+    }
+  }
+
   stop(): void {
     for (const t of this.timers.values()) clearTimeout(t);
     this.timers.clear();
+    this.held.clear();
   }
 
   private link(chatId: string, requestId: string): void {
@@ -231,6 +249,7 @@ export class Artifacts {
   }
 
   private forget(chatId: string): void {
+    this.held.delete(chatId);
     for (const it of this.cache.get(chatId) ?? []) this.disarm(chatId, it.id);
     this.cache.delete(chatId);
     try { fs.rmSync(fileOf(this.d.dir, chatId), { force: true }); } catch (e) { log.warn('genui', 'could not delete a closed chat\'s visuals', { chat: chatId, cause: errText(e), hint: `delete ${fileOf(this.d.dir, chatId)} by hand` }); }
@@ -284,22 +303,6 @@ export const SHOW_UI_HINT = 'show_ui: prefer it for tables, options, boards, fil
 export function showUiTool(store: Artifacts): McpTool {
   return {
     name: 'show_ui',
-    description: [
-      `Brief example: ${BRIEF_EXAMPLE}`,
-      'brief requires title and summary plus props.ifYes and ifNo (what happens next on each answer, each ≤200 chars); write why (≤240: what is at stake for the user and why you recommend your option, in plain words) and yesLabel / noLabel (the buttons as actions, ≤32); optional done (what you did: ≤5 strings of ≤200), yesOption / noOption (≤60, only when a tool of yours accepts just its own option labels, e.g. "Approve Plan": ask with exactly those two and you get your label back), yesSteps / noSteps (what happens next, ≤4 strings of ≤90), change {what ≤60, before ≤24, after ≤24}, todo (what the user must do himself, only when you cannot: ≤5 exact steps of ≤120), and the evidence you have: checks [{label ≤60, status, detail? ≤120}] (≤8, only tests or commands you really ran), images [{path, caption?}] (≤4, PNG/JPG/WebP/GIF), slides [path] (≤20 exported slide images, browsed inside the question), files [{path, why?}] (≤10). Use target next-ask, then ask the question. All shape errors are returned together.',
-      'Show the user a visual instead of a wall of text: a trusted component of the app\'s catalog, drawn by the app (never HTML). Prefer it for tables, options to choose from, boards (QA test cases, chat status), changed-file lists, charts. Keep it short.',
-      'summary = the same content in one or two plain sentences (shown when the visual cannot be drawn). target: chat (default: a card in this chat) · orchestrator (in your Orchestrator\'s panel) · next-ask (attached to your next AskUserQuestion; with no question within 60 s it becomes a card here). The same id again replaces that visual (a board you update). It never answers a question or a permission: still ask with AskUserQuestion.',
-      'props per component:',
-      'table {columns: string[], rows: [{cells: string[], status?, link?: {label, href}}]}',
-      'cards {options: [{title, summary?, pros?: string[], cons?: string[], effort?, risk?: low|medium|high, recommended?: true on one at most}]} (1-6 options)',
-      'board {lanes: [{title, status?, items: [{title, detail?, status?, links?: [{label, href}]}]}]}',
-      'diffList {groups: [{area, files: [{path, why?, added?, removed?, href?}]}]}',
-      'barChart {unit?, bars: [{label, value, note?}]}',
-      'status: ok|fail|blocked|running|todo|info|warn. href: an http(s) URL or an absolute local path.',
-      'Inside an AskUserQuestion option\'s preview the same JSON {"component", "props", "title"?} goes in a ```sb-ui fence.',
-      'On clients that drop nested objects/arrays (e.g. Cursor with Gemini), pass propsJson (JSON object string) instead of props.',
-      // screenshots: in the endpoint's instructions (browser/service.ts CHAT_HINTS), the only place this tool is listed
-    ].join('\n'),
     inputSchema: {
       type: 'object',
       properties: {
@@ -317,6 +320,23 @@ export function showUiTool(store: Artifacts): McpTool {
       },
       required: ['title', 'summary', 'component'],
     },
+    description: [
+      'Show a visual (table, cards, board, diffList, barChart) or brief (target "next-ask" before ask_user; propsJson if nested props drop).',
+      `Brief example: ${BRIEF_EXAMPLE}`,
+      'brief requires title and summary plus props.ifYes and ifNo (what happens next on each answer, each ≤200 chars); write why (≤240: what is at stake for the user and why you recommend your option, in plain words) and yesLabel / noLabel (the buttons as actions, ≤32); optional done (what you did: ≤5 strings of ≤200), yesOption / noOption (≤60, only when a tool of yours accepts just its own option labels, e.g. "Approve Plan": ask with exactly those two and you get your label back), yesSteps / noSteps (what happens next, ≤4 strings of ≤90), change {what ≤60, before ≤24, after ≤24}, todo (what the user must do himself, only when you cannot: ≤5 exact steps of ≤120), and the evidence you have: checks [{label ≤60, status, detail? ≤120}] (≤8, only tests or commands you really ran), images [{path, caption?}] (≤4, PNG/JPG/WebP/GIF), slides [path] (≤20 exported slide images, browsed inside the question), files [{path, why?}] (≤10). Use target next-ask, then ask the question. All shape errors are returned together.',
+      'Show the user a visual instead of a wall of text: a trusted component of the app\'s catalog, drawn by the app (never HTML). Prefer it for tables, options to choose from, boards (QA test cases, chat status), changed-file lists, charts. Keep it short.',
+      'summary = the same content in one or two plain sentences (shown when the visual cannot be drawn). target: chat (default: a card in this chat) · orchestrator (in your Orchestrator\'s panel) · next-ask (attached to your next ask_user or AskUserQuestion; with no question within 60 s it becomes a card here). The same id again replaces that visual (a board you update). It never answers a question or a permission: still ask with ask_user (when available) or AskUserQuestion.',
+      'props per component:',
+      'table {columns: string[], rows: [{cells: string[], status?, link?: {label, href}}]}',
+      'cards {options: [{title, summary?, pros?: string[], cons?: string[], effort?, risk?: low|medium|high, recommended?: true on one at most}]} (1-6 options)',
+      'board {lanes: [{title, status?, items: [{title, detail?, status?, links?: [{label, href}]}]}]}',
+      'diffList {groups: [{area, files: [{path, why?, added?, removed?, href?}]}]}',
+      'barChart {unit?, bars: [{label, value, note?}]}',
+      'status: ok|fail|blocked|running|todo|info|warn. href: an http(s) URL or an absolute local path.',
+      'Inside an ask_user / AskUserQuestion option\'s preview the same JSON {"component", "props", "title"?} goes in a ```sb-ui fence.',
+      'On clients that drop nested objects/arrays (e.g. Cursor with Gemini), pass propsJson (JSON object string) instead of props.',
+      // screenshots: in the endpoint's instructions (browser/service.ts CHAT_HINTS), the only place this tool is listed
+    ].join('\n'),
     run: (args, ctx) => store.show(ctx.params.chatId ?? '', args),
   };
 }

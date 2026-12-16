@@ -80,6 +80,7 @@ it('recommends forward progress unless a concrete reason to stop is explained', 
     expect(rule).toContain('moves the task forward');
     expect(rule).toContain('concrete reason');
   }
+  expect(QUESTION_RULE).toContain('ALWAYS use ask_user on ACP chats, never native ask_question');
 });
 
 describe('#492 point 2: a refused question is told which rule it broke (ADR 0371)', () => {

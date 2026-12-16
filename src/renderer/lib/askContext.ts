@@ -18,8 +18,8 @@ export type ThinkingKept = 'all' | 'last' | 'none';
  *  in its reasoning); answer = what the user wrote then ('' when the result is not readable) */
 export interface AskContext { pieces: ContextPiece[]; links: ContextLink[]; again?: { answer: string } }
 
-/** Tools that ask the user (Claude's AskUserQuestion, Cursor's question and plan asks). */
-const ASK_TOOLS = /^(AskUserQuestion|AskQuestion|ExitPlanMode|CreatePlan)$/;
+/** Tools that ask the user (Claude's AskUserQuestion, Cursor/Antigravity AskQuestion, app AskUser / ask_user, plan asks). */
+const ASK_TOOLS = /^(?:AskUserQuestion|AskQuestion|AskUser|ExitPlanMode|CreatePlan|(?:mcp__[^_]+__|mcp_[^_]+_)?ask_user)$/;
 /** Files a chat writes that the user may want to open from the question (never source code). */
 const DOC_EXT = /\.(md|txt|html?|pdf|png|jpe?g|gif|webp|csv|xlsx|docx|pptx|log)$/i;
 const MAX_PIECES = 4;

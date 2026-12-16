@@ -373,6 +373,7 @@ export async function createServices(ctx: Ctx): Promise<Wired> {
     briefReady: chatId => briefRef.current?.hasBrief(chatId) ?? true,
     briefOptions: chatId => briefRef.current?.briefOptions(chatId) ?? null,
     briefVisuals: (chatId, inlinePaths) => briefRef.current?.briefVisuals(chatId, inlinePaths) ?? true,
+    briefHold: (chatId, held) => briefRef.current?.setHeld(chatId, held),
     prepareDelegation: delegateWorktrees.prepare,
     startFailed: c => { engineHealth.fail(c.harness); return startElsewhere(c, engineNowDeps); },
     engineNow: c => engineNow(c),

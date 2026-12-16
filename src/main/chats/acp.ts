@@ -158,6 +158,8 @@ export interface AcpOptions extends SessionOptions {
 
 /** First-turn hint for Cursor sessions so Gemini uses flat *Json tool parameters on the very first call (#487). */
 export const FLAT_JSON_ARGS_HINT = 'MCP tool compatibility: when calling agent_delegate, agent_assign_task, or show_ui, ALWAYS pass the flat JSON-string parameter (tasksJson instead of tasks, contractJson instead of contract, propsJson instead of props) and omit the nested object/array field so nested fields are not lost.';
+/** First-turn hint for appAsk engines (Antigravity, OpenCode, Cursor) so user decisions use second-brain:ask_user. */
+export const APP_ASK_HINT = 'To ask the user a decision, ALWAYS call second-brain:ask_user (call show_ui brief with target "next-ask" first) and end your turn — NEVER call native ask_question or write numbered plain-text choices.';
 
 /** The prompt that resumes a turn the engine's network error cut. */
 export const netRetryPrompt = (label: string): string =>
@@ -526,6 +528,50 @@ function uniq(list: string[]): string[] {
   return list.map(x => { const n = (seen.get(x) ?? 0) + 1; seen.set(x, n); return n === 1 ? x : `${x} (${n})`; });
 }
 
+/** Parses Antigravity's native ask_question `questions` input (Array or JSON-encoded string) into normalized
+ *  Question entries, dropping empty or malformed items. */
+export function parseAcpAskQuestions(raw: unknown): Question[] {
+  let list: unknown = raw;
+  if (typeof list === 'string') {
+    const trimmed = list.trim();
+    if (!trimmed) return [];
+    try { list = JSON.parse(trimmed); } catch { return []; }
+  }
+  if (!Array.isArray(list)) return [];
+  const parsed: { question: string; header?: string; multiSelect: boolean; options: { label: string; description?: string }[] }[] = [];
+  for (const entry of list) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const e = entry as Obj;
+    const question = (typeof e.question === 'string' ? e.question : typeof e.prompt === 'string' ? e.prompt : '').trim();
+    if (!question || !Array.isArray(e.options)) continue;
+    const opts: { label: string; description?: string }[] = [];
+    for (const opt of e.options) {
+      if (typeof opt === 'string') {
+        const label = opt.trim();
+        if (label) opts.push({ label });
+      } else if (opt && typeof opt === 'object' && !Array.isArray(opt)) {
+        const oOpt = opt as Obj;
+        const label = typeof oOpt.label === 'string' ? oOpt.label.trim() : '';
+        const description = typeof oOpt.description === 'string' ? oOpt.description.trim() : '';
+        if (label) opts.push({ label, ...(description ? { description } : {}) });
+      }
+    }
+    if (!opts.length) continue;
+    const labels = uniq(opts.map(x => x.label));
+    const header = typeof e.header === 'string' && e.header.trim() ? cut(e.header.trim(), 30) : undefined;
+    const multiSelect = e.is_multi_select === true || e.multiSelect === true || e.multi_select === true || e.allowMultiple === true;
+    parsed.push({
+      question,
+      ...(header ? { header } : {}),
+      options: opts.map((x, idx) => ({ ...x, label: labels[idx]! })),
+      multiSelect,
+    });
+  }
+  if (!parsed.length) return [];
+  const texts = uniq(parsed.map(q => q.question));
+  return parsed.map((q, idx) => ({ ...q, question: texts[idx]! }));
+}
+
 const MIN_LAZY_MCP_VERSION = [1, 5, 29] as const;
 const SEMVER_RE = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 
@@ -593,6 +639,7 @@ export class AcpSession implements HarnessSession {
   private thought: Stream | null = null;
   private flushTimer: NodeJS.Timeout | null = null;
   private tools = new Map<string, ToolItem>();
+  private promotedAsks = new Set<string>();
   /** the input of each running tool as the engine sent it, by tool call id (`tools` keeps the copy shortened for the
    *  screen): the app's own answer to a permission request reads what will run (ADR 0294) */
   private wholeInputs = new Map<string, unknown>();
@@ -1008,6 +1055,7 @@ export class AcpSession implements HarnessSession {
     const text = [
       this.opts.brainInstructions,
       this.opts.codeMode ? CODE_MODE_HINT : '',
+      this.opts.appAsk ? APP_ASK_HINT : '',
       this.opts.mcpUrl && this.opts.flatJsonArgsHint ? FLAT_JSON_ARGS_HINT : '',
     ].filter(Boolean).join('\n\n');
     if (this.brainContextSent || !text) return [];
@@ -1080,9 +1128,13 @@ export class AcpSession implements HarnessSession {
       this.cancelAt = 0;
     }
     this.flushAll(true);
-    for (const t of this.tools.values()) if (t.status === 'running') this.sink.item({ ...t, status: 'error', output: t.output ?? 'interrotto' }, true);
+    for (const t of this.tools.values()) {
+      if (t.status !== 'running') continue;
+      const promoted = this.promotedAsks.has(t.id.slice(2));
+      this.sink.item({ ...t, status: promoted ? 'ok' : 'error', output: t.output ?? (promoted ? 'Mostrata nel pannello' : 'interrotto') }, true);
+    }
     for (const id of [...this.subagents.keys()]) this.subagentHooks(id, {}, 'error'); // interrupted: its stop hook too
-    this.tools.clear(); this.wholeInputs.clear();
+    this.tools.clear(); this.wholeInputs.clear(); this.promotedAsks.clear();
     const stop = s(r.stopReason);
     if (!err && !STOP_REASONS.has(stop)) this.drift('stop reason', stop, r);
     const net = (!err && stop === 'end_turn' && isNetError(this.lastAnswer)) || (!!err && isNetError(errText(err)));
@@ -1282,14 +1334,32 @@ export class AcpSession implements HarnessSession {
   /** The user's answer to an app question: no engine request to answer, it goes to the model as the user's next message
    *  (queued after a turn still running). "Altro…" carries the user's own words; «Ci penso dopo» / a refusal says skipped. */
   private answerAppAsk(requestId: string, ask: Ask, answer: Answer): boolean {
-    const q = ask.questions?.[0];
-    let said: string;
-    if (answer.kind === 'question') {
-      const v = q ? answer.answers[q.text] : undefined;
-      const labels = (Array.isArray(v) ? v : typeof v === 'string' ? [v] : []).map(l => q?.byLabel.get(l) ?? l.trim()).filter(Boolean);
-      said = labels.length ? labels.join(', ') : '(nessuna risposta)';
-    } else if (!answer.allow) said = answer.message?.trim() ? `nessuna scelta; ha scritto: «${answer.message.trim()}»` : 'saltata, nessuna scelta';
-    else throw new Error('Questa è una domanda: rispondi scegliendo le opzioni.');
+    const qs = ask.questions ?? [];
+    let message: string;
+    if (qs.length > 1) {
+      if (answer.kind === 'question') {
+        const parts = qs.map(aq => {
+          const v = answer.answers[aq.text];
+          const labels = (Array.isArray(v) ? v : typeof v === 'string' ? [v] : []).map(l => aq.byLabel.get(l) ?? l.trim()).filter(Boolean);
+          return { text: aq.text, said: labels.length ? labels.join(', ') : '(nessuna risposta)' };
+        });
+        const fromLadder = parts.some(p => isLadderAnswer(p.said));
+        message = `Risposte ${fromLadder ? '' : 'dell\'utente '}alle tue domande:\n${parts.map(p => `- «${cut(p.text, 300)}»: ${p.said}`).join('\n')}`;
+      } else if (!answer.allow) {
+        const said = answer.message?.trim() ? `nessuna scelta; ha scritto: «${answer.message.trim()}»` : 'saltata, nessuna scelta';
+        message = `Risposte ${isLadderAnswer(said) ? '' : 'dell\'utente '}alle tue domande (${qs.map(aq => `«${cut(aq.text, 100)}»`).join(', ')}): ${said}`;
+      } else throw new Error('Questa è una domanda: rispondi scegliendo le opzioni.');
+    } else {
+      const q = qs[0];
+      let said: string;
+      if (answer.kind === 'question') {
+        const v = q ? answer.answers[q.text] : undefined;
+        const labels = (Array.isArray(v) ? v : typeof v === 'string' ? [v] : []).map(l => q?.byLabel.get(l) ?? l.trim()).filter(Boolean);
+        said = labels.length ? labels.join(', ') : '(nessuna risposta)';
+      } else if (!answer.allow) said = answer.message?.trim() ? `nessuna scelta; ha scritto: «${answer.message.trim()}»` : 'saltata, nessuna scelta';
+      else throw new Error('Questa è una domanda: rispondi scegliendo le opzioni.');
+      message = `Risposta ${isLadderAnswer(said) ? '' : 'dell\'utente '}alla tua domanda «${cut(q?.text ?? '', 300)}»: ${said}`;
+    }
     // an engine being restarted or closed would drop the answer in a queue nobody drains: say so, never a lost answer
     if (this.exited || !this.proc || this.wedged || this.closing) throw new Error(NOT_ACTIVE);
     this.asks.delete(requestId);
@@ -1297,7 +1367,7 @@ export class AcpSession implements HarnessSession {
     this.sink.resolved(requestId);
     this.setState(this.asks.size ? 'waiting' : 'running');
     // a question the chat above answered (ADR 0344) is never told as the user's
-    this.send(`Risposta ${isLadderAnswer(said) ? '' : 'dell\'utente '}alla tua domanda «${cut(q?.text ?? '', 300)}»: ${said}`);
+    this.send(message);
     return true;
   }
 
@@ -1839,20 +1909,34 @@ export class AcpSession implements HarnessSession {
     const rawTitle = s(u.title) ? stripAnsi(s(u.title)).replace(/`/g, '') : '';
     const rawInput = u.rawInput !== undefined && Object.keys(o(u.rawInput)).length ? o(u.rawInput) : o(this.wholeInputs.get(id));
     const norm = normalizeAcpTool(this.engine, baseName, rawName, rawTitle, rawInput);
-    const name = norm ? norm.tool : baseName;
-    const title = norm?.title ?? rawTitle;
+    const isNativeAsk = this.engine === 'antigravity' && !this.loading && !!this.opts.appAsk
+      && !this.exited && !this.closing && !this.wedged
+      && !norm?.isMcp && !rawName.startsWith('mcp_') && !rawName.startsWith('mcp__')
+      && rawName !== 'call_mcp_tool' && rawName !== 'list_resources' && rawName !== 'read_resource'
+      && rawInput.ServerName === undefined && rawInput.ToolName === undefined
+      && rawInput.CommandLine === undefined && rawInput.command === undefined
+      && (rawName === 'ask_question'
+        || (!rawName && (prev?.name === 'AskQuestion' || (/^ask[ _]?question$/i.test(rawTitle) && rawInput.questions !== undefined))));
+    const promotedQuestions = isNativeAsk ? parseAcpAskQuestions(rawInput.questions) : [];
+    const shouldPromote = isNativeAsk && promotedQuestions.length > 0 && !this.promotedAsks.has(id);
+    if (shouldPromote) this.promotedAsks.add(id);
+    const promoted = this.promotedAsks.has(id);
+    const name = isNativeAsk || promoted ? 'AskQuestion' : norm ? norm.tool : baseName;
+    const title = promoted && promotedQuestions[0]?.question ? promotedQuestions[0].question : promoted && prev ? '' : (norm?.title ?? rawTitle);
     const shownInput = u.rawInput !== undefined ? (norm?.unwrapInput ? norm.unwrapInput(o(u.rawInput)) : u.rawInput) : undefined;
     const status = s(u.status);
     const diffs = arr(u.content).map(x => o(x)).filter(c => c.type === 'diff' && s(c.path)).map(c => ({ path: shortPath(s(c.path), this.opts.cwd), ...lineDiff(s(c.oldText), s(c.newText)) }));
     const text = [contentText(u.content), typeof u.rawOutput === 'string' ? u.rawOutput : s(o(u.rawOutput).output) || s(o(u.rawOutput).stdout)].filter(Boolean).join('\n');
+    const cancelledLocally = promoted && (status === 'failed' || status === 'cancelled');
+    const cleanText = cancelledLocally && (!text || /^cancel(?:l)?ed$/i.test(text.trim())) ? 'Mostrata nel pannello' : text;
     const base: ToolItem = prev ?? { kind: 'tool', id: `t-${id}`, at: Date.now(), name, summary: name, input: trimInput(shownInput ?? {}), status: 'running' };
     const item: ToolItem = {
       ...base,
       name,
       summary: title ? cut(norm?.isMcp || title.toLowerCase().startsWith(name.toLowerCase()) ? title : `${name}: ${title}`, 100) : base.summary,
       ...(shownInput !== undefined ? { input: trimInput(shownInput) } : {}),
-      status: status === 'completed' ? 'ok' : status === 'failed' ? 'error' : status ? 'running' : base.status,
-      ...(text ? { output: cut(text, 4000) } : {}),
+      status: cancelledLocally ? 'ok' : status === 'completed' ? 'ok' : status === 'failed' ? 'error' : status ? 'running' : base.status,
+      ...(cleanText ? { output: cut(cleanText, 4000) } : {}),
       ...(diffs.length ? { diff: diffs } : {}),
       ...(name === 'Shell' ? acpExitCode(u.rawOutput) : {}),
     };
@@ -1872,6 +1956,27 @@ export class AcpSession implements HarnessSession {
       }
     }
     this.sink.item(item, !isNew || !!prev);
+    if (shouldPromote) {
+      const rid = nextId('ask');
+      const acpQuestions: AcpQuestion[] = promotedQuestions.map((q, idx) => ({
+        text: q.question,
+        id: `${rid}-${idx}`,
+        byLabel: new Map(q.options.map(opt => [opt.label, bareLabel(opt.label) || opt.label])),
+      }));
+      this.asks.set(rid, { rpcId: '', method: 'app/ask_user', questions: acpQuestions });
+      this.pending({
+        id: rid,
+        type: 'question',
+        tool: 'AskUser',
+        toolUseId: id,
+        title: cut(promotedQuestions[0]!.question, 140),
+        detail: promotedQuestions.map(q => q.question).join('\n'),
+        input: trimInput(rawInput),
+        questions: promotedQuestions,
+        at: Date.now(),
+      });
+      log.info('chats', 'acp native ask_question promoted to AskUser panel', { chat: this.opts.chatId, data: { engine: this.engine, toolCallId: id, requestId: rid, count: promotedQuestions.length } });
+    }
     this.subagentHooks(id, u, item.status);
   }
 
@@ -1965,9 +2070,13 @@ export class AcpSession implements HarnessSession {
     for (const r of this.rpcs.values()) { if (r.timer) clearTimeout(r.timer); r.reject(new Error('La sessione è terminata.')); }
     this.rpcs.clear();
     for (const id of [...this.asks.keys()]) { this.asks.delete(id); this.sink.resolved(id); }
-    for (const t of this.tools.values()) if (t.status === 'running') this.sink.item({ ...t, status: 'error', output: t.output ?? 'interrotto' }, true);
+    for (const t of this.tools.values()) {
+      if (t.status !== 'running') continue;
+      const promoted = this.promotedAsks.has(t.id.slice(2));
+      this.sink.item({ ...t, status: promoted ? 'ok' : 'error', output: t.output ?? (promoted ? 'Mostrata nel pannello' : 'interrotto') }, true);
+    }
     for (const id of [...this.subagents.keys()]) this.subagentHooks(id, {}, 'error'); // interrupted: its stop hook too
-    this.tools.clear(); this.wholeInputs.clear();
+    this.tools.clear(); this.wholeInputs.clear(); this.promotedAsks.clear();
     this.bgTasks.clear(); this.turnBg.clear(); this.bgNudged.clear();
     this.queue = [];
     this.prompting = false;

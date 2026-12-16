@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatItem, ChatSummary, PendingRequest } from '../../src/shared/contract';
 import { ARTIFACT_MAX_BYTES, ARTIFACT_MAX_PER_CHAT, BRIEF_EXAMPLE, UI_STATUSES, checkUi, describeUi, hasUiFence, safeHref, splitUiFences, textOfUi } from '../../src/shared/genui';
 import { Artifacts, showUiTool, type Artifact } from '../../src/main/genui/artifacts';
+import { compactMcpTool } from '../../src/main/chats/tool-visibility';
 import { SCREENSHOT_HINT } from '../../src/main/ask-image';
 import type { CallCtx } from '../../src/main/mcp/server';
 import { BRIEF_REFUSAL } from '../../src/shared/yes-no';
@@ -277,6 +278,33 @@ describe('Artifacts: the store behind show_ui', () => {
     store.stop();
   });
 
+  it('setHeld retains waiting next-ask briefs past 60s until pending:added links them or hold releases', () => {
+    vi.useFakeTimers();
+    const { store, sent } = setup([chat('w')]);
+    store.show('w', args({ id: 'held-link', component: 'brief', props: brief, target: 'next-ask' }));
+    store.setHeld('w', true);
+    vi.advanceTimersByTime(120_000);
+    expect(store.hasBrief('w')).toBe(true);
+    expect(store.items('w').find(a => a.key === 'held-link')?.waiting).toBe(true);
+    store.observe('pending:added', question('w', 'q9'));
+    store.setHeld('w', false);
+    expect(store.items('w').find(a => a.key === 'held-link')).toMatchObject({ askId: 'q9' });
+    expect(store.items('w').find(a => a.key === 'held-link')?.waiting).toBeUndefined();
+
+    // Answered by an agent without pending:added: releasing the hold settles the brief as a plain card
+    store.show('w', args({ id: 'held-settle', component: 'brief', props: brief, target: 'next-ask' }));
+    store.setHeld('w', true);
+    vi.advanceTimersByTime(120_000);
+    expect(store.items('w').find(a => a.key === 'held-settle')?.waiting).toBe(true);
+    const beforeRelease = sent.length;
+    store.setHeld('w', false);
+    const settled = store.items('w').find(a => a.key === 'held-settle')!;
+    expect(settled.waiting).toBeUndefined();
+    expect(settled.askId).toBeUndefined();
+    expect(sent.length).toBe(beforeRelease + 1);
+    store.stop();
+  });
+
   it('survives a restart (a still-waiting one shows as a card) and merges into the items by time', () => {
     vi.useFakeTimers();
     const first = setup([chat('w')]);
@@ -322,7 +350,11 @@ describe('Artifacts: the store behind show_ui', () => {
     const ctx = { mount: 'browser-chat', params: { chatId: 'w', token: 't' }, sessionId: '', signal: new AbortController().signal, progress: () => false } satisfies CallCtx;
     await expect(Promise.resolve(tool.run(args(), ctx))).resolves.toContain('Mostrato in questa chat');
     expect(sent[0]?.chatId).toBe('w');
-    await expect(Promise.resolve(tool.run({ title: 'Flat', summary: 'Via propsJson', component: 'brief', target: 'next-ask', propsJson: JSON.stringify({ done: ['Verified'], ifYes: 'Go', ifNo: 'Stop' }) }, ctx))).resolves.toContain('Mostrato sulla tua prossima domanda');
+    await expect(Promise.resolve(tool.run({ title: 'Flat', summary: 'Via propsJson', component: 'brief', target: 'next-ask', propsJson: JSON.stringify({ done: ['Verified'], ifYes: 'Go', ifNo: 'Stop' }) }, ctx))).resolves.toContain('Mostrato sulla tua prossima domanda (ask_user o AskUserQuestion)');
+    const compact = compactMcpTool(tool);
+    expect(compact.description.length).toBeLessThanOrEqual(140);
+    expect(compact.description).toContain('ask_user');
+    expect(compact.description).toContain('propsJson');
   });
 
   it('show_ui says how to attach a screenshot: a local path, never a remote URL (issue #83)', () => {

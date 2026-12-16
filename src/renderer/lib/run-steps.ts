@@ -30,9 +30,10 @@ const READS = new Set(['Read', 'Glob', 'Grep', 'Search', 'LS', 'List']);
 const EDITS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'Delete', 'Move']);
 const SHELLS = new Set(['Bash', 'PowerShell', 'Shell']);
 /** tools that are no step of the work (the plan itself, questions, the delegation's own calls) */
-const SKIP = new Set(['TodoWrite', 'AskUserQuestion', 'AskQuestion', 'ExitPlanMode', 'CreatePlan', 'Think', 'ToolSearch', 'Mode']);
+const SKIP = new Set(['TodoWrite', 'AskUserQuestion', 'AskQuestion', 'AskUser', 'ask_user', 'ExitPlanMode', 'CreatePlan', 'Think', 'ToolSearch', 'Mode']);
 /** reading its own children's list is no step of the work */
 const isDelegationTool = (name: string) => /^mcp__.+__agent_children$/.test(name);
+const isSkippedTool = (name: string) => SKIP.has(name) || isDelegationTool(name) || /^(?:mcp__[^_]+__|mcp_[^_]+_)ask_user$/.test(name);
 
 const markOf = (st: string): StepMark => (st === 'completed' || st === '✓' ? 'done' : st === 'in_progress' || st === 'inProgress' || st === '▸' ? 'cur' : st === 'cancelled' || st === '✗' ? 'bad' : 'todo');
 
@@ -92,7 +93,7 @@ const stateOf = (group: Tool[], live: boolean): StepMark => group.some(t => t.st
 
 /** The recent tool calls as readable lines, oldest first: runs of reads and of edits fold into one line each. */
 export function actionSteps(items: readonly ChatItem[], live: boolean): RunStep[] {
-  const tools = items.filter((i): i is Tool => i.kind === 'tool' && !SKIP.has(i.name) && !isDelegationTool(i.name));
+  const tools = items.filter((i): i is Tool => i.kind === 'tool' && !isSkippedTool(i.name));
   const out: RunStep[] = [];
   for (let k = 0; k < tools.length;) {
     const t = tools[k]!;
@@ -130,7 +131,7 @@ export function lastActionStep(items: readonly ChatItem[], live: boolean): RunSt
   let family: Set<string> | undefined;
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i]!;
-    if (item.kind !== 'tool' || SKIP.has(item.name) || isDelegationTool(item.name)) continue;
+    if (item.kind !== 'tool' || isSkippedTool(item.name)) continue;
     if (!group.length) {
       family = READS.has(item.name) ? READS : EDITS.has(item.name) ? EDITS : undefined;
       group.push(item);

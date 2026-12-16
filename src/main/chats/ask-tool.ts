@@ -19,19 +19,19 @@ export const ASK_USER_SHOWN = 'Shown to the user as a decision panel. End your t
 export function askTools(chats: AskChats): McpTool[] {
   return [{
     name: 'ask_user',
-    description: `Ask the user ONE decision as a panel (use it when your engine has no question tool available to you): ≤${MAX_QUESTION_CHARS} chars, either a simple Sì/No (with recommended "yes"|"no") or ${MIN_OPTIONS}-${MAX_OPTIONS} short options (labels ≤${MAX_OPTION_CHARS} chars, exactly one marked "(consigliato)", details in description). `
-      + 'Before a Sì/No (or any visual approval) call show_ui with component "brief" and target "next-ask" (title, summary, props.why, props.ifYes, props.ifNo; what you did in props.done, evidence in props.checks, images, slides, files). '
-      + 'The answer arrives as the user\'s next message: end your turn after calling it.',
+    description: 'ALWAYS use ask_user for decisions (clickable panel; never ask_question); end turn after. Sì/No or 2-4 opts; call show_ui brief first. '
+      + `Question ≤${MAX_QUESTION_CHARS} chars: either a simple Sì/No (with recommended "yes"|"no") or ${MIN_OPTIONS}-${MAX_OPTIONS} short options (labels ≤${MAX_OPTION_CHARS} chars, exactly one marked "(consigliato)", details in description). `
+      + 'Before a Sì/No (or any visual approval) call show_ui with component "brief" and target "next-ask" (title, summary, props.why, props.ifYes, props.ifNo; what you did in props.done, evidence in props.checks, images, slides, files).',
     inputSchema: { type: 'object', required: ['question'], additionalProperties: false, properties: {
-      question: { type: 'string', maxLength: 1000, description: `one short question in the user\'s language (≤${MAX_QUESTION_CHARS} chars), e.g. "Parto con la correzione?"` },
-      recommended: { type: 'string', enum: ['yes', 'no'], description: 'for Sì/No: the answer you recommend (marked «(consigliato)»): the one that moves the task forward' },
-      options: { type: 'array', minItems: MIN_OPTIONS, maxItems: MAX_OPTIONS, description: `optional: ${MIN_OPTIONS}-${MAX_OPTIONS} short options instead of Sì/No (exactly one marked "(consigliato)")`, items: {
+      question: { type: 'string', maxLength: 1000, description: `short question (≤${MAX_QUESTION_CHARS} chars): "Parto?"` },
+      recommended: { type: 'string', enum: ['yes', 'no'], description: 'Sì/No recommended: "yes" or "no"' },
+      options: { type: 'array', minItems: MIN_OPTIONS, maxItems: MAX_OPTIONS, description: `${MIN_OPTIONS}-${MAX_OPTIONS} short opts instead of Sì/No`, items: {
         type: 'object', required: ['label'], additionalProperties: false, properties: {
-          label: { type: 'string', maxLength: 100, description: `short option label (≤${MAX_OPTION_CHARS} chars, mark one "(consigliato)")` },
+          label: { type: 'string', maxLength: 100, description: `≤${MAX_OPTION_CHARS} chars; mark one "(consigliato)"` },
           description: { type: 'string', maxLength: 240, description: 'optional detail for this option' },
         },
       } },
-      header: { type: 'string', maxLength: 30, description: 'optional: a 1-3 word label, e.g. "Correzione"' },
+      header: { type: 'string', maxLength: 30, description: '1-3 word label, e.g. "Correzione"' },
     } },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     run: async (a, ctx) => {

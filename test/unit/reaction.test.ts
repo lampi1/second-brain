@@ -26,6 +26,7 @@ describe('the rule in every frame', () => {
     expect(DECISION_FLOW_RULE).toContain('free-text answer');
     expect(DECISION_FLOW_RULE).toContain('file viewer');
     expect(DECISION_FLOW_RULE).toContain('never implicit approval');
+    expect(DECISION_FLOW_RULE).toContain('Use ask_user when available');
     expect(ORCHESTRATOR_ROLE).not.toContain('give one short line per job');
     expect(ORCHESTRATOR_ROLE).toContain('call app_unblock');
   });

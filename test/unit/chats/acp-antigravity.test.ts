@@ -204,7 +204,7 @@ describe('Antigravity engine (ADR 0332)', () => {
   });
 
   it('a turn that ends while its own background command runs continues once with a visible line, then waits for it', async () => {
-    const l = agyLive({ waitBackground: true });
+    const l = agyLive({ waitBackground: true, appAsk: false });
     say(l, 'lancia i test');
     toolOut(l, 't1', 'Tool is running as a background task with task id: conv-1/task-1');
     expect(bg(l)).toEqual([1]);
@@ -223,7 +223,7 @@ describe('Antigravity engine (ADR 0332)', () => {
   });
 
   it('no follow-up without waitBackground, after a stop by the user, or once the command ended; a task not seen again is settled', async () => {
-    const off = agyLive();
+    const off = agyLive({ appAsk: false });
     say(off, 'a');
     toolOut(off, 't1', 'Tool is running as a background task with task id: conv-1/task-1');
     await off.end();
@@ -232,13 +232,13 @@ describe('Antigravity engine (ADR 0332)', () => {
     await off.end();
     expect(bg(off)).toEqual([1, 0]);
 
-    const cancelled = agyLive({ waitBackground: true });
+    const cancelled = agyLive({ waitBackground: true, appAsk: false });
     say(cancelled, 'a');
     toolOut(cancelled, 't1', 'Tool is running as a background task with task id: conv-1/task-1');
     await cancelled.end('cancelled');
     expect(cancelled.prompts).toEqual(['a']);
 
-    const over = agyLive({ waitBackground: true });
+    const over = agyLive({ waitBackground: true, appAsk: false });
     say(over, 'a');
     toolOut(over, 't1', 'Tool is running as a background task with task id: conv-1/task-1');
     toolOut(over, 't2', 'Task: conv-1/task-1\nStatus: DONE');

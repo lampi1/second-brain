@@ -184,7 +184,7 @@ export function toolLabel(name: string): string {
   if (/^browser_/.test(name)) return `Browser · ${name.replace(/^browser_/, '').replace(/_/g, ' ')}`;
   const IT: Record<string, TextKey | string> = {
     Edit: 'appText.format.tool.edit', MultiEdit: 'appText.format.tool.edit', Write: 'appText.format.tool.write', Read: 'appText.format.tool.read', Grep: 'appText.format.tool.search', Glob: 'File', Bash: 'Bash', PowerShell: 'PowerShell',
-    WebFetch: 'Web', WebSearch: 'appText.format.tool.webSearch', Task: 'appText.format.tool.agent', Agent: 'appText.format.tool.agent', TodoWrite: 'appText.format.tool.todo', AskUserQuestion: 'appText.format.tool.question',
+    WebFetch: 'Web', WebSearch: 'appText.format.tool.webSearch', Task: 'appText.format.tool.agent', Agent: 'appText.format.tool.agent', TodoWrite: 'appText.format.tool.todo', AskUserQuestion: 'appText.format.tool.question', AskQuestion: 'appText.format.tool.question', AskUser: 'appText.format.tool.question', ask_user: 'appText.format.tool.question',
   };
   const k = Object.hasOwn(IT, name) ? IT[name]! : name;
   return k.startsWith('appText.') ? t(k as TextKey) : k;

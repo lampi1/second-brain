@@ -49,6 +49,9 @@ describe('explainTool', () => {
     expect(explainTool('mcp__second-brain__agent_children', {}).line).toBe('Controlla le chat delegate');
     expect(explainTool('mcp__claude_ai_Gmail__search_threads', { query: 'fattura' })).toEqual({ line: 'Gmail: cerca threads', raw: 'search_threads · fattura' });
     expect(explainTool('mcp__sb-browser__browser_click', {}).line).toBe('Browser dell’app: clicca nella pagina');
+    for (const qTool of ['AskUserQuestion', 'AskQuestion', 'AskUser', 'ask_user', 'mcp__second-brain__ask_user', 'mcp_second-brain_ask_user']) {
+      expect(explainTool(qTool, { question: 'Procedo?' }), qTool).toEqual({ line: 'Ti fa una domanda', raw: '' });
+    }
   });
 
   it('helpers', () => {

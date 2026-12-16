@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Answer, ChatSummary, PendingRequest } from '../../../src/shared/contract';
 import { ChatManager, type ChatManagerOptions } from '../../../src/main/chats/manager';
+import { Artifacts } from '../../../src/main/genui/artifacts';
 import { LADDER_TOOL } from '../../../src/main/chats/manager-ladder';
 import type { HarnessSession, SessionSink } from '../../../src/main/chats/session';
 import { LADDER_SILENT_MS, openQuestions } from '../../../src/shared/question-ladder';
@@ -629,4 +630,63 @@ describe('every engine\'s question passes by the same gate', () => {
       expect(openQuestions(chat(m, k.id).questions)).toEqual([]);
     });
   }
+});
+
+describe('next-ask brief retention while held on the ladder', () => {
+  it('retains a waiting next-ask brief past 60s while held and links it when revealed to the user', async () => {
+    fake();
+    const w = world();
+    const briefRef: { current?: Artifacts } = {};
+    const emitter = {
+      emit: (ch: string, p: unknown) => {
+        if (ch === 'pending:added') {
+          briefRef.current?.observe('pending:added', p as PendingRequest);
+          w.shown.push(p as PendingRequest);
+        }
+      },
+    };
+    const m = manager(w, {
+      emitter: emitter as never,
+      briefReady: id => briefRef.current?.hasBrief(id) ?? true,
+      briefHold: (id, held) => briefRef.current?.setHeld(id, held),
+    });
+    const artifacts = new Artifacts({ dir: tmp(), chats: () => m.list(), emit: () => {} });
+    briefRef.current = artifacts;
+    const orch = await m.create({ harness: 'claude', cwd: w.cwd, orchestrator: true });
+    const strategist = await m.create({ harness: 'claude', cwd: w.cwd, title: 'Piano', roleId: 'strategist' } as never, 'agent');
+    const worker = await m.create({ harness: 'antigravity', cwd: w.cwd, parentId: strategist.id, title: 'Worker', delegation: { role: 'artisan', goal: 'Fix', doneWhen: ['ok'], at: Date.now() } } as never, 'agent');
+    w.sinks.get(worker.id)!.changed({ state: 'running' });
+
+    try {
+      artifacts.show(worker.id, {
+        id: 'b1', title: 'Conferma', summary: 'Procedo?', component: 'brief', target: 'next-ask',
+        props: { done: ['Fatto'], ifYes: 'Parto', ifNo: 'Fermo' },
+      });
+      pend(w, worker.id, ask('r1', 'Procedo con il fix?', ['Sì (consigliato)', 'No'], 'AskUser'));
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(artifacts.hasBrief(worker.id)).toBe(true);
+      expect(artifacts.items(worker.id)[0]?.waiting).toBe(true);
+
+      await m.ladderReply(strategist.id, { chatId: worker.id, askUser: true });
+      await m.ladderReply(orch.id, { chatId: worker.id, askUser: true });
+      expect(w.shown.map(p => p.id)).toEqual(['r1']);
+      expect(artifacts.items(worker.id)[0]).toMatchObject({ key: 'b1', askId: 'r1' });
+      expect(artifacts.items(worker.id)[0]?.waiting).toBeUndefined();
+
+      // When the agent answers directly instead of passing up, the held brief settles cleanly as a card
+      artifacts.show(worker.id, {
+        id: 'b2', title: 'Secondo passo', summary: 'Uso A?', component: 'brief', target: 'next-ask',
+        props: { done: ['Analizzato'], ifYes: 'Uso A', ifNo: 'Uso B' },
+      });
+      pend(w, worker.id, ask('r2', 'Uso A?', ['Sì (consigliato)', 'No'], 'AskUser'));
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(artifacts.items(worker.id).find(a => a.key === 'b2')?.waiting).toBe(true);
+      await m.ladderReply(strategist.id, { chatId: worker.id, answer: 'Sì', why: 'nel piano' });
+      const b2 = artifacts.items(worker.id).find(a => a.key === 'b2')!;
+      expect(b2.waiting).toBeUndefined();
+      expect(b2.askId).toBeUndefined();
+    } finally {
+      artifacts.stop();
+    }
+  });
 });

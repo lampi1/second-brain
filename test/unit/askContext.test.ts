@@ -118,6 +118,13 @@ describe('askContext of a second question in the same turn (the user, 2026-10-13
     const withDoc = [user('u'), tool('w', 'Write', { file_path: 'C:\\r\\report.md' }), ...items.slice(1)];
     expect(askContext(withDoc, again('toolu_2')).links.map(l => l.label)).toEqual(['report.md']);
   });
+  it.each(['AskUser', 'ask_user', 'mcp__second-brain__ask_user', 'mcp_second-brain_ask_user'])('prior %s tool rows bound requestItems() and thinkingBeforeAsk()', askName => {
+    const prior = tool('t-prev', askName, { question: 'Prima?' });
+    const seq = [user('u'), think('th1', 'prima domanda'), prior, think('th2', 'seconda domanda'), { ...tool('t-cur', askName, { question: 'Dopo?' }), status: 'running' } as ChatItem];
+    const curReq = { ...again('cur'), tool: 'AskUser' } as PendingRequest;
+    expect(askContext(seq, curReq).pieces.map(p => p.id)).toEqual(['th2']);
+    expect([...thinkingBeforeAsk(seq, false)]).toEqual(['th1', 'th2']);
+  });
 });
 
 describe('thinkingBeforeAsk', () => {

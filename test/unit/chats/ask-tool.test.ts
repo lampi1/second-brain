@@ -3,6 +3,7 @@
 // ASK_USER_SHOWN; arguments outside the schema's shape are normalised before they reach the chat.
 import { describe, expect, it } from 'vitest';
 import { ASK_USER_SHOWN, askTools } from '../../../src/main/chats/ask-tool';
+import { compactMcpTool } from '../../../src/main/chats/tool-visibility';
 import type { AppAsk } from '../../../src/main/chats/session';
 
 const ctx = (params: Record<string, string>) => ({ params }) as never;
@@ -32,5 +33,15 @@ describe('ask_user tool', () => {
       options: [{ label: 'Due colonne (consigliato)', description: 'Compatto' }, { label: 'Una colonna' }],
     }, ctx({ chatId: 'c1' }))).toBe(ASK_USER_SHOWN);
     expect(calls).toEqual([['c1', { question: 'Che layout uso?', recommended: 'yes', options: [{ label: 'Due colonne (consigliato)', description: 'Compatto' }, { label: 'Una colonna' }] }]]);
+  });
+
+  it('keeps the ask_user directive inside Antigravity compact 140-char metadata without the misleading caveat', () => {
+    const [tool] = askTools({ askUser: async () => null });
+    expect(tool!.description).not.toContain('when your engine has no question tool');
+    const compact = compactMcpTool(tool!);
+    expect(compact.description.length).toBeLessThanOrEqual(140);
+    expect(compact.description).toContain('ALWAYS use ask_user');
+    expect(compact.description).toContain('never ask_question');
+    expect(compact.description).toContain('show_ui brief first');
   });
 });

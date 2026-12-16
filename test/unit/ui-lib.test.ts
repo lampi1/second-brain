@@ -117,6 +117,9 @@ describe('format', () => {
     expect(toolLabel('mcp__sb-browser__browser_click')).toBe('Browser · click');
     expect(toolLabel('Edit')).toBe('Modifica');
     expect(toolLabel('mcp__tracker__create_bug')).toBe('tracker · create bug');
+    expect(toolLabel('AskQuestion')).toBe('Domanda');
+    expect(toolLabel('AskUser')).toBe('Domanda');
+    expect(toolLabel('ask_user')).toBe('Domanda');
     const diff = [{ path: 'a', added: 18, removed: 6 }, { path: 'b', added: 24, removed: 1 }];
     expect(diffTotals(diff)).toEqual({ added: 42, removed: 7 });
     expect(diffTotals([])).toBeNull();
