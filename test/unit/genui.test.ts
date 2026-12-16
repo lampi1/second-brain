@@ -339,6 +339,26 @@ describe('Artifacts: the store behind show_ui', () => {
     expect(again.store.merge('none', base)).toBe(base);
   });
 
+  it('empty held reservation prevents a brief-less held question A from stealing a later unreserved brief B', () => {
+    vi.useFakeTimers();
+    const { store } = setup([chat('w')]);
+
+    // reqA is held while NO brief is waiting yet; then briefB arrives unreserved
+    store.hold('w', 'reqA');
+    store.show('w', args({ id: 'brief-b', component: 'brief', props: brief, target: 'next-ask' }));
+
+    // Revealing reqA must NOT steal briefB
+    store.observe('pending:added', question('w', 'reqA'));
+    expect(store.items('w').find(a => a.key === 'brief-b')?.waiting).toBe(true);
+    expect(store.items('w').find(a => a.key === 'brief-b')?.askId).toBeUndefined();
+
+    // Unreserved reqB links briefB
+    store.observe('pending:added', question('w', 'reqB'));
+    expect(store.items('w').find(a => a.key === 'brief-b')?.askId).toBe('reqB');
+    expect(store.items('w').find(a => a.key === 'brief-b')?.waiting).toBeUndefined();
+    store.stop();
+  });
+
   it('a removed chat\'s visuals go, file included', () => {
     const { store, dir } = setup([chat('w')]);
     store.show('w', args());

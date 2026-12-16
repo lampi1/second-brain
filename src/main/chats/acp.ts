@@ -1394,7 +1394,7 @@ export class AcpSession implements HarnessSession {
     const opts = q.options?.length ? q.options : [{ label: yes }, { label: no }];
     const questions: Question[] = [{ question: text, ...(header ? { header } : {}), options: opts, multiSelect: false }];
     const checked = await this.validateAskGate(questions, 'ask_user', gone);
-    if (checked.aborted) throw new Error(NOT_ACTIVE);
+    if (checked.aborted || gone()) throw new Error(NOT_ACTIVE);
     if (checked.refusal) return checked.refusal;
     this.flushAll(true);
     const rid = this.publishAppAsk(questions, { question: text, ...(q.options?.length ? { options: q.options } : { recommended: q.recommended }) });

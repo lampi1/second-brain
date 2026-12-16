@@ -43,6 +43,7 @@ export class Artifacts {
   private cache = new Map<string, Artifact[]>();
   private timers = new Map<string, NodeJS.Timeout>();
   private reservations = new Map<string, Map<string, string>>();
+  private heldRequests = new Map<string, Set<string>>();
   private n = 0;
   private readonly now: () => number;
   private readonly waitMs: number;
@@ -188,6 +189,9 @@ export class Artifacts {
 
   /** Reserves a chat's unreserved waiting next-ask visuals for a ladder-held requestId and disarms their timers. */
   hold(chatId: string, requestId: string): void {
+    let held = this.heldRequests.get(chatId);
+    if (!held) { held = new Set(); this.heldRequests.set(chatId, held); }
+    held.add(requestId);
     let chatRes = this.reservations.get(chatId);
     for (const it of this.items(chatId)) {
       if (!it.waiting || chatRes?.has(it.id)) continue;
@@ -199,6 +203,8 @@ export class Artifacts {
 
   /** Releases and settles waiting next-ask visuals reserved for a ladder-held requestId that closed without reaching the user. */
   releaseHeld(chatId: string, requestId: string): void {
+    const held = this.heldRequests.get(chatId);
+    if (held?.delete(requestId) && !held.size) this.heldRequests.delete(chatId);
     const chatRes = this.reservations.get(chatId);
     if (!chatRes) return;
     const released = new Set<string>();
@@ -219,16 +225,19 @@ export class Artifacts {
     for (const t of this.timers.values()) clearTimeout(t);
     this.timers.clear();
     this.reservations.clear();
+    this.heldRequests.clear();
   }
 
   private link(chatId: string, requestId: string): void {
+    const held = this.heldRequests.get(chatId);
+    const wasHeld = held?.delete(requestId) ?? false;
+    if (held && !held.size) this.heldRequests.delete(chatId);
     const chatRes = this.reservations.get(chatId);
-    const hasReserved = chatRes ? [...chatRes.values()].includes(requestId) : false;
     for (const it of this.items(chatId)) {
       if (!it.waiting) continue;
       const owner = chatRes?.get(it.id);
-      if (hasReserved ? owner !== requestId : owner !== undefined) continue;
-      if (hasReserved) chatRes!.delete(it.id);
+      if (wasHeld ? owner !== requestId : owner !== undefined) continue;
+      if (wasHeld) chatRes!.delete(it.id);
       this.disarm(chatId, it.id);
       const { waiting: _w, ...rest } = it;
       this.put(chatId, { ...rest, askId: requestId });
@@ -277,6 +286,7 @@ export class Artifacts {
 
   private forget(chatId: string): void {
     this.reservations.delete(chatId);
+    this.heldRequests.delete(chatId);
     for (const it of this.cache.get(chatId) ?? []) this.disarm(chatId, it.id);
     this.cache.delete(chatId);
     try { fs.rmSync(fileOf(this.d.dir, chatId), { force: true }); } catch (e) { log.warn('genui', 'could not delete a closed chat\'s visuals', { chat: chatId, cause: errText(e), hint: `delete ${fileOf(this.d.dir, chatId)} by hand` }); }

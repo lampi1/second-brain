@@ -256,4 +256,32 @@ describe('Antigravity ask_user steering and native ask_question interception', (
       inside.proc = null;
     }
   });
+
+  it('askUser aborts without opening a panel when interrupt() runs right after invocation with yesNo: false', async () => {
+    const dir = tmp('abort');
+    const pendings: PendingRequest[] = [];
+    const session = new AcpSession({
+      engineId: 'antigravity', label: 'Antigravity', args: ['acp'], acpCommand: 'agy', modelOption: true, mcpHttp: true, appAsk: true,
+      yesNo: false,
+      chatId: 'c', cwd: dir, mcpUrl: MCP, appMcpUrl: APP,
+    }, {
+      item: () => {},
+      pending: (req: Omit<PendingRequest, 'chatId'>) => pendings.push({ ...req, chatId: 'c' }),
+      resolved: () => {},
+      changed: () => {},
+      exit: () => {},
+    } as never);
+    open.push(session);
+    const inside = session as unknown as Inside;
+    inside.proc = { stdin: { writable: true, end() {} }, kill() {} };
+    try {
+      const p = session.askUser({ question: 'Procedo?' });
+      const interrupted = session.interrupt({ byUser: true });
+      await expect(p).rejects.toThrow();
+      await interrupted;
+      expect(pendings).toHaveLength(0);
+    } finally {
+      inside.proc = null;
+    }
+  });
 });
