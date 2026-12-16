@@ -93,16 +93,9 @@ export abstract class ManagerLadder extends ManagerWork {
     const r = o.r;
     r.pending.set(req.id, { ...req, chatId: r.s.id, ladder: o.q.level });
     if (r.s.state === 'waiting' && this.allHeld(r)) r.s.state = 'running'; // it waits for an agent, not for the user
-    this.syncBriefHold(r);
+    this.opts.briefHold?.(r.s.id, req.id, true);
     this.persist();
     this.updated(r);
-  }
-
-  private hasHeld(r: Rec, except?: Open): boolean {
-    return [...r.pending.values()].some(p => !!p.ladder && p.id !== except?.q.requestId);
-  }
-  private syncBriefHold(r: Rec, except?: Open): void {
-    this.opts.briefHold?.(r.s.id, this.hasHeld(r, except));
   }
 
   /** Every open request of the chat is held by an agent: it does not wait for the user. */
@@ -210,14 +203,14 @@ export abstract class ManagerLadder extends ManagerWork {
   /** The question reached the user: its own request in his row, or the app's card with the same words. */
   private toUser(o: Open): void {
     const r = o.r, req = o.q.requestId ? r.pending.get(o.q.requestId) : undefined;
-    if (!req) { this.showOwn(o); this.syncBriefHold(r); return; }
+    if (!req) { this.showOwn(o); return; }
     delete req.ladder;
     // his words count as its answer only from now on: before, he could not see it (ADR 0274)
     req.at = Date.now();
-    if (this.awayAnswered(r, req)) { this.syncBriefHold(r); return; }
+    if (this.awayAnswered(r, req)) { this.opts.briefHold?.(r.s.id, req.id, false); return; }
     if (r.s.state === 'running') r.s.state = 'waiting';
     this.reveal(r, req);
-    this.syncBriefHold(r);
+    this.opts.briefHold?.(r.s.id, req.id, false);
   }
 
   /** night: false = the app's answer just failed to arrive: the card, with no second try. */
@@ -288,13 +281,13 @@ export abstract class ManagerLadder extends ManagerWork {
   private settle(o: Open, done: LadderAnswer, line = true): void {
     if (o.q.answered) return;
     clearTimeout(o.timer);
-    const r = o.r, { holder: _h, requestId: _r, askedAt: _a, ...rest } = o.q;
+    const r = o.r, reqId = o.q.requestId, { holder: _h, requestId: _r, askedAt: _a, ...rest } = o.q;
     this.put(o, { ...rest, answered: ladderAnswer(done), trail: withStep(o.q, { level: done.by === 'app' ? o.q.level : done.by, name: done.name, at: done.at, action: 'answered', ...(done.chatId ? { chatId: done.chatId } : {}), ...(done.why ? { why: done.why } : {}) }) }, true);
     this.ladder.delete(o.q.id);
     r.s.questions = keepLadder(r.s.questions ?? []);
     this.dropUserAsks(q => q.id === askId(o.q.id));
     if (!this.openOf(r).length) delete r.askedParentAt;
-    this.syncBriefHold(r, o);
+    if (reqId) this.opts.briefHold?.(r.s.id, reqId, false);
     // the user's own answer to a question that only he saw is already in the chat: no second line
     if (line && (done.by !== 'user' || o.q.trail.length > 2)) this.addItem(r, sysItem('ladderAnswered', { question: short(ladderText(o.q)), who: done.name, answer: short(done.answer), why: done.why || '—' }, 'info'), false);
     log.info('chats', 'question answered on the ladder', { chat: r.s.id, data: { question: o.q.id, by: done.by, steps: o.q.trail.length } });
@@ -373,7 +366,7 @@ export abstract class ManagerLadder extends ManagerWork {
       const { requestId: _gone, askedAt: _at, ...rest } = o.q;
       this.put(o, { ...rest, via: 'message' }, true);
       if (o.q.level === 'user') this.showOwn(o);
-      this.syncBriefHold(r);
+      this.opts.briefHold?.(r.s.id, requestId, false);
       this.persist();
       this.updated(r);
     });

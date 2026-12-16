@@ -648,7 +648,7 @@ describe('next-ask brief retention while held on the ladder', () => {
     const m = manager(w, {
       emitter: emitter as never,
       briefReady: id => briefRef.current?.hasBrief(id) ?? true,
-      briefHold: (id, held) => briefRef.current?.setHeld(id, held),
+      briefHold: (id, reqId, held) => (held ? briefRef.current?.hold(id, reqId) : briefRef.current?.releaseHeld(id, reqId)),
     });
     const artifacts = new Artifacts({ dir: tmp(), chats: () => m.list(), emit: () => {} });
     briefRef.current = artifacts;
@@ -664,7 +664,6 @@ describe('next-ask brief retention while held on the ladder', () => {
       });
       pend(w, worker.id, ask('r1', 'Procedo con il fix?', ['Sì (consigliato)', 'No'], 'AskUser'));
       await vi.advanceTimersByTimeAsync(90_000);
-      expect(artifacts.hasBrief(worker.id)).toBe(true);
       expect(artifacts.items(worker.id)[0]?.waiting).toBe(true);
 
       await m.ladderReply(strategist.id, { chatId: worker.id, askUser: true });
@@ -673,18 +672,32 @@ describe('next-ask brief retention while held on the ladder', () => {
       expect(artifacts.items(worker.id)[0]).toMatchObject({ key: 'b1', askId: 'r1' });
       expect(artifacts.items(worker.id)[0]?.waiting).toBeUndefined();
 
-      // When the agent answers directly instead of passing up, the held brief settles cleanly as a card
+      // Concurrent held questions A and B: settling A must release ONLY brief A while brief B stays reserved for B
       artifacts.show(worker.id, {
-        id: 'b2', title: 'Secondo passo', summary: 'Uso A?', component: 'brief', target: 'next-ask',
-        props: { done: ['Analizzato'], ifYes: 'Uso A', ifNo: 'Uso B' },
+        id: 'ba', title: 'Domanda A', summary: 'Uso A?', component: 'brief', target: 'next-ask',
+        props: { done: ['Analizzato A'], ifYes: 'Uso A', ifNo: 'No A' },
       });
-      pend(w, worker.id, ask('r2', 'Uso A?', ['Sì (consigliato)', 'No'], 'AskUser'));
+      pend(w, worker.id, ask('ra', 'Uso A?', ['Sì (consigliato)', 'No'], 'AskUser'));
+      artifacts.show(worker.id, {
+        id: 'bb', title: 'Domanda B', summary: 'Uso B?', component: 'brief', target: 'next-ask',
+        props: { done: ['Analizzato B'], ifYes: 'Uso B', ifNo: 'No B' },
+      });
+      pend(w, worker.id, ask('rb', 'Uso B?', ['Sì (consigliato)', 'No'], 'AskUser'));
       await vi.advanceTimersByTimeAsync(90_000);
-      expect(artifacts.items(worker.id).find(a => a.key === 'b2')?.waiting).toBe(true);
-      await m.ladderReply(strategist.id, { chatId: worker.id, answer: 'Sì', why: 'nel piano' });
-      const b2 = artifacts.items(worker.id).find(a => a.key === 'b2')!;
-      expect(b2.waiting).toBeUndefined();
-      expect(b2.askId).toBeUndefined();
+      expect(artifacts.items(worker.id).find(a => a.key === 'ba')?.waiting).toBe(true);
+      expect(artifacts.items(worker.id).find(a => a.key === 'bb')?.waiting).toBe(true);
+
+      // Agent answers A directly: only ba settles as a card; bb remains waiting and links to rb when revealed
+      await m.ladderReply(strategist.id, { chatId: worker.id, requestId: 'ra', answer: 'Sì', why: 'nel piano' });
+      const ba = artifacts.items(worker.id).find(a => a.key === 'ba')!;
+      expect(ba.waiting).toBeUndefined();
+      expect(ba.askId).toBeUndefined();
+      expect(artifacts.items(worker.id).find(a => a.key === 'bb')?.waiting).toBe(true);
+
+      await m.ladderReply(strategist.id, { chatId: worker.id, requestId: 'rb', askUser: true });
+      await m.ladderReply(orch.id, { chatId: worker.id, requestId: 'rb', askUser: true });
+      expect(artifacts.items(worker.id).find(a => a.key === 'bb')).toMatchObject({ key: 'bb', askId: 'rb' });
+      expect(artifacts.items(worker.id).find(a => a.key === 'bb')?.waiting).toBeUndefined();
     } finally {
       artifacts.stop();
     }

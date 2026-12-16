@@ -522,10 +522,18 @@ export function freeTextReason(answers: { question: string; answers: string[] }[
   return `L’utente ha risposto con parole sue invece di scegliere solo le opzioni: ${lines.join('; ')}`;
 }
 
-/** Unique strings: a repeated one gets " (2)", " (3)"… so labels and question texts stay keys. */
-function uniq(list: string[]): string[] {
-  const seen = new Map<string, number>();
-  return list.map(x => { const n = (seen.get(x) ?? 0) + 1; seen.set(x, n); return n === 1 ? x : `${x} (${n})`; });
+/** Unique strings: duplicates get " (2)", " (3)"… skipping any original or already emitted value to prevent collisions. */
+export function uniq(list: string[]): string[] {
+  const originals = new Set(list);
+  const used = new Set<string>();
+  return list.map(x => {
+    if (!used.has(x)) { used.add(x); return x; }
+    let n = 2;
+    while (used.has(`${x} (${n})`) || originals.has(`${x} (${n})`)) n++;
+    const next = `${x} (${n})`;
+    used.add(next);
+    return next;
+  });
 }
 
 /** Parses Antigravity's native ask_question `questions` input (Array or JSON-encoded string) into normalized
@@ -640,6 +648,7 @@ export class AcpSession implements HarnessSession {
   private flushTimer: NodeJS.Timeout | null = null;
   private tools = new Map<string, ToolItem>();
   private promotedAsks = new Set<string>();
+  private pendingPromotions = 0;
   /** the input of each running tool as the engine sent it, by tool call id (`tools` keeps the copy shortened for the
    *  screen): the app's own answer to a permission request reads what will run (ADR 0294) */
   private wholeInputs = new Map<string, unknown>();
@@ -843,6 +852,7 @@ export class AcpSession implements HarnessSession {
   }
 
   private async openSession(): Promise<void> {
+    this.promotedAsks.clear();
     const base = { cwd: this.cwd, mcpServers: this.mcpServers() };
     if (this.opts.resume && this.opts.sessionId) {
       if (this.caps.loadSession === true) {
@@ -1134,7 +1144,7 @@ export class AcpSession implements HarnessSession {
       this.sink.item({ ...t, status: promoted ? 'ok' : 'error', output: t.output ?? (promoted ? 'Mostrata nel pannello' : 'interrotto') }, true);
     }
     for (const id of [...this.subagents.keys()]) this.subagentHooks(id, {}, 'error'); // interrupted: its stop hook too
-    this.tools.clear(); this.wholeInputs.clear(); this.promotedAsks.clear();
+    this.tools.clear(); this.wholeInputs.clear();
     const stop = s(r.stopReason);
     if (!err && !STOP_REASONS.has(stop)) this.drift('stop reason', stop, r);
     const net = (!err && stop === 'end_turn' && isNetError(this.lastAnswer)) || (!!err && isNetError(errText(err)));
@@ -1167,7 +1177,7 @@ export class AcpSession implements HarnessSession {
     if (net && !this.retryOff && this.retryNet(err ? errText(err) : this.lastAnswer)) return;
     if (this.waitBackground(stop, !!err || !!provider || net || interrupted || !!stopped)) return;
     if (this.queue.length) this.drain();
-    else this.setState(this.asks.size ? 'waiting' : 'idle');
+    else this.setState(this.asks.size ? 'waiting' : this.pendingPromotions ? 'running' : 'idle');
   }
 
   /** waitBackground: an end_turn with the engine's own command still running and nothing queued sends one follow-up
@@ -1275,6 +1285,100 @@ export class AcpSession implements HarnessSession {
     return true;
   }
 
+  /** Shared question gate for ask_user and promoted native ask_question (ADR 0150, 0382). */
+  private async validateAskGate(
+    questions: Question[],
+    via: 'ask_user' | 'ask_question',
+    isGone: () => boolean,
+  ): Promise<{ aborted: true } | { aborted: false; refusal: string | null }> {
+    const gate = this.opts.yesNo ?? yesNoGateOn(process.env);
+    if (!gate) return { aborted: false, refusal: null };
+    const isChoice = choiceShape(questions);
+    const shapeOk = yesNoShape(questions) || isChoice;
+    if (!shapeOk && this.yesNoRefused < YESNO_RETRIES) {
+      this.yesNoRefused++;
+      log.info('chats', 'question sent back: not yes/no', { chat: this.opts.chatId, data: { engine: this.engine, attempt: this.yesNoRefused, via } });
+      return { aborted: false, refusal: yesNoRefusal(questions).replace('Ask again', 'Call ask_user again') };
+    }
+    const briefMissing = async () => !isChoice && !this.briefOff && !!this.opts.briefReady && !await this.opts.briefReady();
+    const needVisual = visualApprovalQuestion(questions);
+    const inlineImages = needVisual ? inlineImageRefs(questions) : [];
+    const visualMissing = async () => needVisual && !!this.opts.briefVisuals && !await this.opts.briefVisuals(inlineImages);
+    if (((await briefMissing()) || ((await visualMissing()) && (!this.opts.briefReady || !await this.opts.briefReady()))) && this.yesNoRefused < YESNO_RETRIES) {
+      await new Promise(r => setTimeout(r, BRIEF_GRACE_MS));
+    }
+    if (isGone()) return { aborted: true };
+    const noBrief = await briefMissing();
+    if (isGone()) return { aborted: true };
+    if (noBrief && this.yesNoRefused >= YESNO_RETRIES) this.briefOff = true;
+    if (noBrief && this.yesNoRefused < YESNO_RETRIES) {
+      this.yesNoRefused++;
+      log.info('chats', 'question sent back: no brief', { chat: this.opts.chatId, data: { engine: this.engine, attempt: this.yesNoRefused, via } });
+      return { aborted: false, refusal: BRIEF_REFUSAL.replace('ask the same yes/no question again', 'call ask_user again') };
+    }
+    // a question about something to look at must carry it (ADR 0382, Group Q point 2)
+    const noVisual = this.yesNoRefused < YESNO_RETRIES && await visualMissing();
+    if (isGone()) return { aborted: true };
+    if (noVisual) {
+      this.yesNoRefused++;
+      log.info('chats', 'question sent back: no visual', { chat: this.opts.chatId, data: { engine: this.engine, attempt: this.yesNoRefused, via } });
+      return { aborted: false, refusal: VISUAL_REFUSAL.replace('ask the same question again', 'call ask_user again') };
+    }
+    this.yesNoRefused = 0;
+    return { aborted: false, refusal: null };
+  }
+
+  private publishAppAsk(questions: Question[], rawInput: unknown, toolUseId?: string): string {
+    const rid = nextId('ask');
+    const acpQuestions: AcpQuestion[] = questions.map((q, idx) => ({
+      text: q.question,
+      id: `${rid}-${idx}`,
+      byLabel: new Map(q.options.map(opt => [opt.label, bareLabel(opt.label) || opt.label])),
+    }));
+    this.asks.set(rid, { rpcId: '', method: 'app/ask_user', questions: acpQuestions });
+    this.pending({
+      id: rid,
+      type: 'question',
+      tool: 'AskUser',
+      ...(toolUseId ? { toolUseId } : {}),
+      title: cut(questions[0]!.question, 140),
+      detail: questions.map(q => q.question).join('\n'),
+      input: trimInput(rawInput),
+      questions,
+      at: Date.now(),
+    });
+    return rid;
+  }
+
+  private async promoteNativeAsk(id: string, rawInput: Obj, questions: Question[]): Promise<void> {
+    const generation = this.brokerGeneration;
+    const gone = () => this.exited || !this.proc || this.wedged || this.closing || !!this.stopping || generation !== this.brokerGeneration;
+    if (gone()) return;
+    const gate = this.opts.yesNo ?? yesNoGateOn(process.env);
+    if (!gate) {
+      const rid = this.publishAppAsk(questions, rawInput, id);
+      log.info('chats', 'acp native ask_question promoted to AskUser panel', { chat: this.opts.chatId, data: { engine: this.engine, toolCallId: id, requestId: rid, count: questions.length } });
+      return;
+    }
+    this.pendingPromotions++;
+    try {
+      const checked = await this.validateAskGate(questions, 'ask_question', gone);
+      if (checked.aborted || gone()) return;
+      if (checked.refusal) {
+        log.info('chats', 'acp native ask_question refused by gate: asking model to retry with ask_user', { chat: this.opts.chatId, data: { engine: this.engine, toolCallId: id, attempt: this.yesNoRefused } });
+        this.send(`[Sistema — domanda non mostrata all'utente; usa second-brain:ask_user invece di ask_question]\n${checked.refusal}`);
+        return;
+      }
+      const rid = this.publishAppAsk(questions, rawInput, id);
+      log.info('chats', 'acp native ask_question promoted to AskUser panel', { chat: this.opts.chatId, data: { engine: this.engine, toolCallId: id, requestId: rid, count: questions.length } });
+    } finally {
+      this.pendingPromotions--;
+      if (!this.exited && !this.closing && !this.prompting && !this.queue.length && !this.asks.size && !this.pendingPromotions) {
+        this.setState('idle');
+      }
+    }
+  }
+
   /** The app's ask_user tool (appAsk engines: OpenCode has no question tool over ACP): one Sì/No or 2-4 option question
    *  panel, with the same gate as cursor/ask_question (ADR 0150, 0382). null = shown; a string = refused, with how to ask. */
   async askUser(q: AppAsk): Promise<string | null> {
@@ -1285,48 +1389,15 @@ export class AcpSession implements HarnessSession {
     if (gone()) throw new Error(NOT_ACTIVE);
     const text = q.question.trim().slice(0, 1000);
     if (!text) return 'ask_user: write the question.';
-    const gate = this.opts.yesNo ?? yesNoGateOn(process.env);
     const yes = q.recommended === 'no' ? ASK_YES : ASK_YES + ASK_MARK, no = q.recommended === 'no' ? ASK_NO + ASK_MARK : ASK_NO;
     const header = q.header?.trim() ? cut(q.header.trim(), 30) : undefined;
     const opts = q.options?.length ? q.options : [{ label: yes }, { label: no }];
     const questions: Question[] = [{ question: text, ...(header ? { header } : {}), options: opts, multiSelect: false }];
-    const isChoice = !!q.options?.length && !yesNoShape(questions);
-    const shapeOk = yesNoShape(questions) || choiceShape(questions);
-    if (gate && !shapeOk && this.yesNoRefused < YESNO_RETRIES) {
-      this.yesNoRefused++;
-      log.info('chats', 'question sent back: not yes/no', { chat: this.opts.chatId, data: { engine: this.engine, attempt: this.yesNoRefused, via: 'ask_user' } });
-      return yesNoRefusal(questions).replace('Ask again', 'Call ask_user again');
-    }
-    const briefMissing = async () => gate && !isChoice && !this.briefOff && !!this.opts.briefReady && !await this.opts.briefReady();
-    const needVisual = gate && visualApprovalQuestion(questions);
-    const inlineImages = needVisual ? inlineImageRefs(questions) : [];
-    const visualMissing = async () => needVisual && !!this.opts.briefVisuals && !await this.opts.briefVisuals(inlineImages);
-    if (((await briefMissing()) || ((await visualMissing()) && (!this.opts.briefReady || !await this.opts.briefReady()))) && this.yesNoRefused < YESNO_RETRIES) {
-      await new Promise(r => setTimeout(r, BRIEF_GRACE_MS));
-    }
-    if (gone()) throw new Error(NOT_ACTIVE);
-    const noBrief = await briefMissing();
-    if (gone()) throw new Error(NOT_ACTIVE);
-    if (noBrief && this.yesNoRefused >= YESNO_RETRIES) this.briefOff = true;
-    if (noBrief && this.yesNoRefused < YESNO_RETRIES) {
-      this.yesNoRefused++;
-      log.info('chats', 'question sent back: no brief', { chat: this.opts.chatId, data: { engine: this.engine, attempt: this.yesNoRefused, via: 'ask_user' } });
-      return BRIEF_REFUSAL.replace('ask the same yes/no question again', 'call ask_user again');
-    }
-    // a question about something to look at must carry it (ADR 0382, Group Q point 2)
-    const noVisual = this.yesNoRefused < YESNO_RETRIES && await visualMissing();
-    if (gone()) throw new Error(NOT_ACTIVE);
-    if (noVisual) {
-      this.yesNoRefused++;
-      log.info('chats', 'question sent back: no visual', { chat: this.opts.chatId, data: { engine: this.engine, attempt: this.yesNoRefused, via: 'ask_user' } });
-      return VISUAL_REFUSAL.replace('ask the same question again', 'call ask_user again');
-    }
-    this.yesNoRefused = 0;
-    const rid = nextId('ask');
-    const byLabel = q.options?.length ? new Map(opts.map(o => [o.label, bareLabel(o.label) || o.label])) : new Map([[yes, ASK_YES], [no, ASK_NO]]);
-    this.asks.set(rid, { rpcId: '', method: 'app/ask_user', questions: [{ text, id: rid, byLabel }] });
+    const checked = await this.validateAskGate(questions, 'ask_user', gone);
+    if (checked.aborted) throw new Error(NOT_ACTIVE);
+    if (checked.refusal) return checked.refusal;
     this.flushAll(true);
-    this.pending({ id: rid, type: 'question', tool: 'AskUser', title: cut(text, 140), detail: text, input: { question: text, ...(q.options?.length ? { options: q.options } : { recommended: q.recommended }) }, questions, at: Date.now() });
+    const rid = this.publishAppAsk(questions, { question: text, ...(q.options?.length ? { options: q.options } : { recommended: q.recommended }) });
     log.info('chats', 'acp app question shown', { chat: this.opts.chatId, data: { engine: this.engine, requestId: rid } });
     return null;
   }
@@ -1380,6 +1451,7 @@ export class AcpSession implements HarnessSession {
     this.cancelRetry('netRetryCancelledStopped');
     if (this.queue.length && !opts?.keepQueued) { this.sysCode('queueCancelled', { n: this.queue.length }, 'info'); this.queue = []; }
     if (this.prompting && opts?.byUser) this.stopping = { sendNow: !!opts.keepQueued }; // only a prompt in flight ends with a result
+    for (const [id, t] of this.tools) if (t.name === 'AskQuestion') this.promotedAsks.add(id);
     // cancel first, so the agent knows its turn is over when its waits resolve
     if (this.sessionId) this.notify('session/cancel', { sessionId: this.sessionId });
     if (this.prompting && opts?.byUser && !this.cancelWatch) this.watchCancel();
@@ -1910,6 +1982,7 @@ export class AcpSession implements HarnessSession {
     const rawInput = u.rawInput !== undefined && Object.keys(o(u.rawInput)).length ? o(u.rawInput) : o(this.wholeInputs.get(id));
     const norm = normalizeAcpTool(this.engine, baseName, rawName, rawTitle, rawInput);
     const isNativeAsk = this.engine === 'antigravity' && !this.loading && !!this.opts.appAsk
+      && this.prompting && !this.stopping
       && !this.exited && !this.closing && !this.wedged
       && !norm?.isMcp && !rawName.startsWith('mcp_') && !rawName.startsWith('mcp__')
       && rawName !== 'call_mcp_tool' && rawName !== 'list_resources' && rawName !== 'read_resource'
@@ -1956,27 +2029,7 @@ export class AcpSession implements HarnessSession {
       }
     }
     this.sink.item(item, !isNew || !!prev);
-    if (shouldPromote) {
-      const rid = nextId('ask');
-      const acpQuestions: AcpQuestion[] = promotedQuestions.map((q, idx) => ({
-        text: q.question,
-        id: `${rid}-${idx}`,
-        byLabel: new Map(q.options.map(opt => [opt.label, bareLabel(opt.label) || opt.label])),
-      }));
-      this.asks.set(rid, { rpcId: '', method: 'app/ask_user', questions: acpQuestions });
-      this.pending({
-        id: rid,
-        type: 'question',
-        tool: 'AskUser',
-        toolUseId: id,
-        title: cut(promotedQuestions[0]!.question, 140),
-        detail: promotedQuestions.map(q => q.question).join('\n'),
-        input: trimInput(rawInput),
-        questions: promotedQuestions,
-        at: Date.now(),
-      });
-      log.info('chats', 'acp native ask_question promoted to AskUser panel', { chat: this.opts.chatId, data: { engine: this.engine, toolCallId: id, requestId: rid, count: promotedQuestions.length } });
-    }
+    if (shouldPromote) void this.promoteNativeAsk(id, rawInput, promotedQuestions);
     this.subagentHooks(id, u, item.status);
   }
 
@@ -2076,7 +2129,7 @@ export class AcpSession implements HarnessSession {
       this.sink.item({ ...t, status: promoted ? 'ok' : 'error', output: t.output ?? (promoted ? 'Mostrata nel pannello' : 'interrotto') }, true);
     }
     for (const id of [...this.subagents.keys()]) this.subagentHooks(id, {}, 'error'); // interrupted: its stop hook too
-    this.tools.clear(); this.wholeInputs.clear(); this.promotedAsks.clear();
+    this.tools.clear(); this.wholeInputs.clear(); this.promotedAsks.clear(); this.pendingPromotions = 0;
     this.bgTasks.clear(); this.turnBg.clear(); this.bgNudged.clear();
     this.queue = [];
     this.prompting = false;

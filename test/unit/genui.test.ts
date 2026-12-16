@@ -278,29 +278,44 @@ describe('Artifacts: the store behind show_ui', () => {
     store.stop();
   });
 
-  it('setHeld retains waiting next-ask briefs past 60s until pending:added links them or hold releases', () => {
+  it('hold/releaseHeld reserves waiting next-ask briefs per requestId without cross-question leaks', () => {
     vi.useFakeTimers();
     const { store, sent } = setup([chat('w')]);
-    store.show('w', args({ id: 'held-link', component: 'brief', props: brief, target: 'next-ask' }));
-    store.setHeld('w', true);
-    vi.advanceTimersByTime(120_000);
-    expect(store.hasBrief('w')).toBe(true);
-    expect(store.items('w').find(a => a.key === 'held-link')?.waiting).toBe(true);
-    store.observe('pending:added', question('w', 'q9'));
-    store.setHeld('w', false);
-    expect(store.items('w').find(a => a.key === 'held-link')).toMatchObject({ askId: 'q9' });
-    expect(store.items('w').find(a => a.key === 'held-link')?.waiting).toBeUndefined();
 
-    // Answered by an agent without pending:added: releasing the hold settles the brief as a plain card
-    store.show('w', args({ id: 'held-settle', component: 'brief', props: brief, target: 'next-ask' }));
-    store.setHeld('w', true);
+    // Brief A -> hold reqA -> Brief B -> hold reqB -> Brief C (unreserved)
+    store.show('w', args({ id: 'brief-a', component: 'brief', props: brief, target: 'next-ask' }));
+    store.hold('w', 'reqA');
+    // Reserved brief for reqA does not satisfy unreserved brief checks for a subsequent question
+    expect(store.hasBrief('w')).toBe(false);
+
+    store.show('w', args({ id: 'brief-b', component: 'brief', props: brief, target: 'next-ask' }));
+    expect(store.hasBrief('w')).toBe(true);
+    store.hold('w', 'reqB');
+
     vi.advanceTimersByTime(120_000);
-    expect(store.items('w').find(a => a.key === 'held-settle')?.waiting).toBe(true);
+    expect(store.items('w').find(a => a.key === 'brief-a')?.waiting).toBe(true);
+    expect(store.items('w').find(a => a.key === 'brief-b')?.waiting).toBe(true);
+
+    // Unreserved brief C -> non-ladder question reqC links ONLY brief-c, never brief-a or brief-b
+    store.show('w', args({ id: 'brief-c', component: 'brief', props: brief, target: 'next-ask' }));
+    store.observe('pending:added', question('w', 'reqC'));
+    expect(store.items('w').find(a => a.key === 'brief-c')?.askId).toBe('reqC');
+    expect(store.items('w').find(a => a.key === 'brief-a')?.waiting).toBe(true);
+    expect(store.items('w').find(a => a.key === 'brief-b')?.waiting).toBe(true);
+
+    // Revealing reqA links ONLY brief-a, leaving brief-b waiting for reqB
+    store.observe('pending:added', question('w', 'reqA'));
+    store.releaseHeld('w', 'reqA');
+    expect(store.items('w').find(a => a.key === 'brief-a')).toMatchObject({ askId: 'reqA' });
+    expect(store.items('w').find(a => a.key === 'brief-a')?.waiting).toBeUndefined();
+    expect(store.items('w').find(a => a.key === 'brief-b')?.waiting).toBe(true);
+
+    // Agent settles reqB without reaching user: releasing reqB settles ONLY brief-b to a plain card
     const beforeRelease = sent.length;
-    store.setHeld('w', false);
-    const settled = store.items('w').find(a => a.key === 'held-settle')!;
-    expect(settled.waiting).toBeUndefined();
-    expect(settled.askId).toBeUndefined();
+    store.releaseHeld('w', 'reqB');
+    const settledB = store.items('w').find(a => a.key === 'brief-b')!;
+    expect(settledB.waiting).toBeUndefined();
+    expect(settledB.askId).toBeUndefined();
     expect(sent.length).toBe(beforeRelease + 1);
     store.stop();
   });

@@ -42,7 +42,7 @@ const fileOf = (dir: string, chatId: string) => path.join(dir, `${chatId.replace
 export class Artifacts {
   private cache = new Map<string, Artifact[]>();
   private timers = new Map<string, NodeJS.Timeout>();
-  private held = new Set<string>();
+  private reservations = new Map<string, Map<string, string>>();
   private n = 0;
   private readonly now: () => number;
   private readonly waitMs: number;
@@ -110,7 +110,7 @@ export class Artifacts {
     this.put(owner, item);
     if (target === 'next-ask') {
       where = 'sulla tua prossima domanda (ask_user o AskUserQuestion)';
-      if (!this.held.has(owner)) this.arm(owner, item.id);
+      if (!this.reservations.get(owner)?.has(item.id)) this.arm(owner, item.id);
     }
     log.info('genui', 'visual shown', { chat: caller.id, data: { key, component: ui.spec.component, target, owner } });
     return `Mostrato ${where}: ${ui.spec.component} "${title}" (id ${key}; lo stesso id lo sostituisce). Non vale come risposta dell'utente.`;
@@ -126,14 +126,20 @@ export class Artifacts {
     return list.slice();
   }
 
+  /** Waiting briefs not yet reserved for another ladder-held question. */
+  private unreservedWaiting(chatId: string): Artifact[] {
+    const chatRes = this.reservations.get(chatId);
+    return this.items(chatId).filter(i => i.waiting && !chatRes?.has(i.id) && i.ui.component === 'brief');
+  }
+
   /** A brief (ADR 0150) waits for this chat's next question: the question gates ask for one before a yes/no question. */
   hasBrief(chatId: string): boolean {
-    return this.items(chatId).some(i => i.waiting && i.ui.component === 'brief');
+    return this.unreservedWaiting(chatId).length > 0;
   }
 
   /** The engine's own Sì / No option labels the waiting brief declares (yesOption / noOption, #378); null = none. */
   briefOptions(chatId: string): OptionMap | null {
-    const b = this.items(chatId).filter(i => i.waiting && i.ui.component === 'brief').sort((x, y) => y.at - x.at)[0];
+    const b = this.unreservedWaiting(chatId).sort((x, y) => y.at - x.at)[0];
     const p = b?.ui.props as { yesOption?: string; noOption?: string } | undefined;
     return p?.yesOption && p.noOption ? { yes: p.yesOption, no: p.noOption } : null;
   }
@@ -141,7 +147,7 @@ export class Artifacts {
   /** The waiting brief's displayed visuals (or its slides) or any displayed inline question image passes validation (ADR 0382). */
   briefVisuals(chatId: string, inlinePaths?: readonly string[]): boolean {
     const ok = (p: string) => !this.d.imageProblem || this.d.imageProblem(p) === null;
-    const brief = this.items(chatId).filter(i => i.waiting && i.ui.component === 'brief').pop();
+    const brief = this.unreservedWaiting(chatId).pop();
     const p = brief?.ui.props as { images?: { path: string; caption?: string }[]; slides?: string[] } | undefined;
     const displayed = mergeQuestionImages(p?.images, inlinePaths);
     return displayed.some(im => ok(im.path)) || !!(p?.slides?.some(ok));
@@ -180,16 +186,29 @@ export class Artifacts {
     }
   }
 
-  /** Holds or releases a chat's waiting next-ask visuals while a worker's question is held on the ladder (ADR 0344). */
-  setHeld(chatId: string, held: boolean): void {
-    if (held) {
-      this.held.add(chatId);
-      for (const it of this.items(chatId)) if (it.waiting) this.disarm(chatId, it.id);
-      return;
-    }
-    this.held.delete(chatId);
+  /** Reserves a chat's unreserved waiting next-ask visuals for a ladder-held requestId and disarms their timers. */
+  hold(chatId: string, requestId: string): void {
+    let chatRes = this.reservations.get(chatId);
     for (const it of this.items(chatId)) {
-      if (!it.waiting) continue;
+      if (!it.waiting || chatRes?.has(it.id)) continue;
+      if (!chatRes) { chatRes = new Map(); this.reservations.set(chatId, chatRes); }
+      chatRes.set(it.id, requestId);
+      this.disarm(chatId, it.id);
+    }
+  }
+
+  /** Releases and settles waiting next-ask visuals reserved for a ladder-held requestId that closed without reaching the user. */
+  releaseHeld(chatId: string, requestId: string): void {
+    const chatRes = this.reservations.get(chatId);
+    if (!chatRes) return;
+    const released = new Set<string>();
+    for (const [itemId, rid] of chatRes) {
+      if (rid === requestId) { released.add(itemId); chatRes.delete(itemId); }
+    }
+    if (!chatRes.size) this.reservations.delete(chatId);
+    if (!released.size) return;
+    for (const it of this.items(chatId)) {
+      if (!it.waiting || !released.has(it.id)) continue;
       this.disarm(chatId, it.id);
       const { waiting: _w, ...rest } = it;
       this.put(chatId, rest);
@@ -199,16 +218,22 @@ export class Artifacts {
   stop(): void {
     for (const t of this.timers.values()) clearTimeout(t);
     this.timers.clear();
-    this.held.clear();
+    this.reservations.clear();
   }
 
   private link(chatId: string, requestId: string): void {
+    const chatRes = this.reservations.get(chatId);
+    const hasReserved = chatRes ? [...chatRes.values()].includes(requestId) : false;
     for (const it of this.items(chatId)) {
       if (!it.waiting) continue;
+      const owner = chatRes?.get(it.id);
+      if (hasReserved ? owner !== requestId : owner !== undefined) continue;
+      if (hasReserved) chatRes!.delete(it.id);
       this.disarm(chatId, it.id);
       const { waiting: _w, ...rest } = it;
       this.put(chatId, { ...rest, askId: requestId });
     }
+    if (chatRes && !chatRes.size) this.reservations.delete(chatId);
   }
 
   /** No question in time: the visual shows as a card in the chat. */
@@ -242,6 +267,8 @@ export class Artifacts {
     while (list.length > ARTIFACT_MAX_PER_CHAT) {
       const old = list.shift()!;
       this.disarm(chatId, old.id);
+      const chatRes = this.reservations.get(chatId);
+      if (chatRes?.delete(old.id) && !chatRes.size) this.reservations.delete(chatId);
     }
     this.cache.set(chatId, list);
     this.save(chatId, list);
@@ -249,7 +276,7 @@ export class Artifacts {
   }
 
   private forget(chatId: string): void {
-    this.held.delete(chatId);
+    this.reservations.delete(chatId);
     for (const it of this.cache.get(chatId) ?? []) this.disarm(chatId, it.id);
     this.cache.delete(chatId);
     try { fs.rmSync(fileOf(this.d.dir, chatId), { force: true }); } catch (e) { log.warn('genui', 'could not delete a closed chat\'s visuals', { chat: chatId, cause: errText(e), hint: `delete ${fileOf(this.d.dir, chatId)} by hand` }); }
