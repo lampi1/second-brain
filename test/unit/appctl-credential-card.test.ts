@@ -73,6 +73,11 @@ describe('cardMatch', () => {
     expect(cardMatch(regional, 'u.it', { env: 'prod at' })).toEqual({ refusal: CARD_REFUSAL });
     expect(cardMatch(regional, 'u.it', { env: 'prod it' })).toMatchObject({ group: 'Prod IT', isProd: true });
     expect(cardMatch(regional, 'u.at', { env: 'prod at' })).toMatchObject({ group: 'Prod AT', isProd: true });
+    const tldConflict = parseEntries(JSON.stringify({
+      'Prod AT': { url: 'https://example.it/', username: 'u.at.tld', password: pw('at-tld') },
+    }));
+    expect(cardMatch(tldConflict, 'u.at.tld', { env: 'prod it' })).toEqual({ refusal: CARD_REFUSAL });
+    expect(cardMatch(tldConflict, 'u.at.tld', { env: 'prod at' })).toMatchObject({ group: 'Prod AT', isProd: true });
   });
   it('never matches a part of a user name, so it cannot be guessed letter by letter', () => {
     for (const ref of ['admin', 'admin.test', 'admin.t', 'dmin']) expect(cardMatch(all, ref)).toEqual({ refusal: CARD_REFUSAL });

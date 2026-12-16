@@ -150,6 +150,12 @@ const ENV_PROD = /(?:^|[^a-z0-9])(?:prod|production|produzione)(?:[^a-z0-9]|$)/i
 const ENV_TEST = /(?:^|[^a-z0-9])test(?:[^a-z0-9]|$)/i;
 const ENV_LOCAL = /(?:^|[^a-z0-9])(?:local|localhost)(?:[^a-z0-9]|$)/i;
 const ENV_GENERIC = new Set(['prod', 'production', 'produzione', 'test', 'local', 'localhost']);
+const MARKET_WORDS = new Set(['it', 'at', 'de', 'fr', 'es', 'uk', 'us', 'ch', 'nl', 'be', 'pt', 'pl', 'eu']);
+const hostBase = (h: string): string => {
+  const parts = h.replace(/:\d+$/, '').split('.');
+  if (parts.length >= 2 && /^[a-z]+$/i.test(parts[parts.length - 1]!)) parts.pop();
+  return parts.join('.');
+};
 
 function envContradicts(e: Pick<Entry, 'group' | 'url' | 'loginUrls'>, env: string): boolean {
   const hint = env.trim();
@@ -163,7 +169,11 @@ function envContradicts(e: Pick<Entry, 'group' | 'url' | 'loginUrls'>, env: stri
   const envWords = words(hint);
   const specific = envWords.filter(w => !ENV_GENERIC.has(w));
   if (specific.length) {
-    const entryWords = words([e.group, ...hostsOf(e)].join(' '));
+    const groupWords = words(e.group);
+    const groupMarkets = groupWords.filter(w => MARKET_WORDS.has(w));
+    const envMarkets = specific.filter(w => MARKET_WORDS.has(w));
+    if (groupMarkets.length && envMarkets.length && !envMarkets.every(m => groupMarkets.includes(m))) return true;
+    const entryWords = words([e.group, ...hostsOf(e).map(hostBase)].join(' '));
     const joined = envWords.join('');
     if (!(joined && entryWords.includes(joined)) && !specific.every(x => entryWords.includes(x))) return true;
   }

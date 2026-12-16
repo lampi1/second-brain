@@ -121,7 +121,7 @@ describe('parseResolverOutput and candidate whitelisting', () => {
       }), 0);
       expect(dropped).toEqual({ ok: true, entry: { group: 'G', user: 'u', password: pw('2') } });
     }
-    // Drops note if note contains the password (pw.length >= 3), keeps note when safe or pw.length < 3
+    // Drops note if raw or normalized note contains the password of any length >= 1 (including pw.trim())
     const leakedNote = parseResolverOutput(JSON.stringify({
       ok: true,
       entry: { group: 'G', user: 'u', password: pw('leak'), note: `Use ${pw('leak')} to login` },
@@ -131,7 +131,17 @@ describe('parseResolverOutput and candidate whitelisting', () => {
       ok: true,
       entry: { group: 'G', user: 'u', password: 'ab', note: 'ab expired' },
     }), 0);
-    expect(shortPwNote).toEqual({ ok: true, entry: { group: 'G', user: 'u', password: 'ab', note: 'ab expired' } });
+    expect(shortPwNote).toEqual({ ok: true, entry: { group: 'G', user: 'u', password: 'ab' } });
+    const rawOnlyLeak = parseResolverOutput(JSON.stringify({
+      ok: true,
+      entry: { group: 'G', user: 'u', password: 'xy', note: `${'z'.repeat(210)} xy` },
+    }), 0);
+    expect(rawOnlyLeak).toEqual({ ok: true, entry: { group: 'G', user: 'u', password: 'xy' } });
+    const normOnlyLeak = parseResolverOutput(JSON.stringify({
+      ok: true,
+      entry: { group: 'G', user: 'u', password: 'a b', note: 'prefix a\n  b suffix' },
+    }), 0);
+    expect(normOnlyLeak).toEqual({ ok: true, entry: { group: 'G', user: 'u', password: 'a b' } });
     // Rejects ok: true when exitCode !== 0
     for (const badCode of [1, null]) {
       const badExit = parseResolverOutput(JSON.stringify({

@@ -197,8 +197,11 @@ export function parseResolverOutput(stdout: string, exitCode: number | null, kil
     }
     const url = httpUrl(e.url);
     const isProd = e.isProd === true ? true : undefined;
-    const rawNote = oneLine(e.note, 200);
-    const note = rawNote && !(pw.length >= 3 && rawNote.includes(pw)) ? rawNote : undefined;
+    const rawNote = typeof e.note === 'string' ? e.note : '';
+    const normNote = oneLine(e.note, 200);
+    const pwTrim = pw.trim();
+    const noteLeaksPw = (s: string): boolean => s.includes(pw) || (pwTrim.length > 0 && s.includes(pwTrim));
+    const note = normNote && !noteLeaksPw(rawNote) && !noteLeaksPw(normNote) ? normNote : undefined;
     return {
       ok: true,
       entry: {
