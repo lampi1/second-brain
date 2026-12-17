@@ -183,7 +183,7 @@ export class ProposalsService {
       const reason = policyLine(p);
       log.info('proposals', 'auto-applied', { data: { group: card.group, source: card.source, reason } });
       (this.o.record ?? logEvent)({ kind: 'brain', level: 'info', title: `Proposta applicata da sola: ${card.title}`,
-        text: `Su questo tipo hai detto sì ${p.yes} volte su ${p.n}. Si annulla da Memoria → Proposte, «Applicate da sole».` });
+        text: `Su questo tipo hai detto sì ${p.yes} volte su ${p.n}. Si annulla dal Log dei cambi.` });
       return true;
     } catch (e) {
       this.autoFailed.add(card.id);

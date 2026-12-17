@@ -6,15 +6,14 @@
 // when, and the evidence, with links to the chat and the file. Filter chips by group with their counts; a done state
 // with the session's counts and an empty state. Decisions go to main (proposals:decide), which checks them again and
 // runs them through their own source. Each card says why it is still asked («Te la chiedo perché: …», never a guessed
-// answer); under the deck, «Applicate da sole» lists the cards the app applied by itself with Annulla and the cards
-// saved this week (ADR 0193). Rendered by MemoryPage.tsx (the Proposte tab).
+// answer). Rendered by MemoryPage.tsx (the Proposte tab).
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import type { Proposal, ProposalAutoApplied, ProposalDecision, ProposalGroup, ProposalKeep } from '@shared/proposals';
+import type { Proposal, ProposalDecision, ProposalGroup, ProposalKeep } from '@shared/proposals';
 import { characterOf } from '@shared/characters';
 import { roleName } from '@shared/roles';
 import { t, locale } from '../../i18n';
 import { renderMarkdown } from '../../lib/markdown';
-import { canUndo, decide, dismissRefusal, groupCounts, openCards, refreshProposals, reportShown, tally, undoAuto, undoLast, useDeck } from '../../lib/proposals';
+import { canUndo, decide, dismissRefusal, groupCounts, openCards, refreshProposals, reportShown, tally, undoLast, useDeck } from '../../lib/proposals';
 import { cardWords, whyText } from '../../lib/proposal-ask';
 import { openChatRef, openFileViewer } from '../../actions';
 import { app } from '../../store/store';
@@ -220,28 +219,6 @@ export const ProposalCard = forwardRef<CardHandle, CardProps>(function ProposalC
   </article>;
 });
 
-/** «Applicate da sole» (ADR 0193): the cards the app applied by itself lately, each with Annulla while it still works,
- *  and how many cards it spared the user this week. */
-function AutoApplied({ items, saved }: { items: readonly ProposalAutoApplied[]; saved: number }) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const undo = async (x: ProposalAutoApplied) => { setBusy(x.id); try { await undoAuto(x.id, x.title); } finally { setBusy(null); } };
-  return <section className="pd-auto" aria-labelledby="pd-auto-title" data-testid="pd-auto">
-    <header className="pd-auto-head">
-      <h3 id="pd-auto-title">{t('proposals.auto.title')}</h3>
-      <span className="pd-auto-saved" data-testid="pd-auto-saved">{t('proposals.auto.saved', { n: saved })}</span>
-    </header>
-    <p className="pd-auto-lead">{items.length ? t('proposals.auto.lead') : t('proposals.auto.none')}</p>
-    {items.length > 0 && <ul className="pd-auto-list">{items.map(x => <li key={x.id} className={`pd-g-${x.group}${x.undoneAt ? ' pd-auto-off' : ''}`} data-testid="pd-auto-item">
-      <span className="pd-kind">{t(`proposals.kind.${x.group}`)}</span>
-      <b title={x.title}>{x.title}</b>
-      <time dateTime={new Date(x.at).toISOString()}>{shortWhen(new Date(x.at).toISOString())}</time>
-      {x.undoneAt ? <span className="pd-auto-state">{t('proposals.auto.undone')}</span>
-        : x.canUndo ? <button type="button" className="btn btn-s" disabled={busy !== null} aria-label={`${t('proposals.auto.undo')}: ${x.title}`} data-testid="pd-auto-undo" onClick={() => void undo(x)}>{t('proposals.auto.undo')}</button>
-          : <span className="pd-auto-state">{t('proposals.auto.cannot')}</span>}
-    </li>)}</ul>}
-  </section>;
-}
-
 function Confetti() {
   return <div className="pd-confetti" aria-hidden="true">{Array.from({ length: 14 }, (_, i) => <i key={i} style={{ ['--i' as string]: String(i) }} />)}</div>;
 }
@@ -343,6 +320,5 @@ export function ProposalsDeck() {
             <h3>{t('proposals.empty.title')}</h3>
             <p className="pd-muted">{t('proposals.empty.lead')}</p>
           </div>}
-    {s.data && <AutoApplied items={s.data.auto ?? []} saved={s.data.saved ?? 0} />}
   </section>;
 }
