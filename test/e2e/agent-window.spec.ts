@@ -84,7 +84,7 @@ test('one window per agent: three views, a line to drag, one full screen over th
     await page.keyboard.press('Escape');
     await expect(full).toHaveCount(0);
     // back from the full screen the chat stays open in the workshop; «Grindhouse» brings the benches back (ADR 0311)
-    await page.getByTestId('bench-back').click();
+    await page.getByTestId('nav-home').click();
     await expect(page.getByTestId('tile-chat-qa')).toBeVisible();
     await page.getByTestId('chat-expand-fix').click();
     await page.keyboard.press('F11');

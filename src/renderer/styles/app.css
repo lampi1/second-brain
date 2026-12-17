@@ -727,7 +727,7 @@ button.lc-row:focus-visible { outline: 2px solid var(--focus); outline-offset: 1
   display: flex; flex-direction: column; gap: 6px; padding: 6px 6px 6px 11px; border-radius: var(--r-m);
   background: var(--bg); border: 1px solid var(--border-2); transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
 }
-.composer-row { display: flex; align-items: flex-end; gap: 6px; position: relative; }
+.composer-row { display: flex; align-items: flex-end; gap: 6px; min-height: 26px; position: relative; }
 .composer-box:hover { border-color: var(--border-3); }
 .composer-box:focus-within { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--focus-glow); }
 .composer-box.is-drop { border-style: dashed; border-color: var(--accent-line); background: var(--accent-bg); }
@@ -765,7 +765,7 @@ button.lc-row:focus-visible { outline: 2px solid var(--focus); outline-offset: 1
   overflow: hidden; pointer-events: none; color: transparent;
 }
 .composer-ghost-text { color: var(--text-4); }
-.composer-hint { flex: none; display: flex; align-items: center; gap: 6px; height: 24px; font-size: 11px; color: var(--text-4); white-space: nowrap; }
+.composer-hint { flex: none; display: flex; align-items: center; gap: 6px; height: 26px; font-size: 11px; color: var(--text-4); white-space: nowrap; }
 .send { width: 26px; height: 26px; flex: none; border-radius: var(--r-m); border: 0; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; cursor: pointer; animation: popIn var(--dur-fast) var(--ease); }
 .send:hover { background: var(--accent-strong); }
 /* native reply preview chip above the composer */

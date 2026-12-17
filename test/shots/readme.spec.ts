@@ -248,7 +248,7 @@ test('README showcase: the Strategist\'s plan to approve on its map', async () =
   // of one turn side by side, «Approve and start» and «Approve, start later» over the drawing
   await page.keyboard.press('Escape');
   await goPage(page, 'home');
-  if (await page.getByTestId('bench-back').count()) await page.getByTestId('bench-back').click(); // the benches, not an open chat (ADR 0311)
+  if (await page.locator('.agent-strips.bench-open').count()) await page.getByTestId('nav-home').click(); // the benches, not an open chat (ADR 0311)
   if (!(await page.getByTestId('tile-chat-tree-plan').count())) await demo('tree');
   await expect(page.getByTestId('tile-chat-tree-plan')).toBeVisible({ timeout: 15_000 });
   const at = Date.now();

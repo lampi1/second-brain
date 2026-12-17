@@ -41,9 +41,9 @@ test('strips show readable estimates from similar tasks, with their accuracy', a
       await expect(bubble.getByTestId('estimate-accuracy')).not.toContainText(/precisione|pt in/); // ADR 0101
       await shot(page, 'task-estimate-help-dark');
       await page.keyboard.press('Escape');
-      await page.getByTestId('bench-back').click();
+      await page.getByTestId('nav-home').click();
     }
-    await page.getByTestId('bench-back').click();
+    await page.getByTestId('nav-home').click();
 
     // a run that ends: estimate → actual
     await page.getByTestId('chat-expand-mappa').click();

@@ -1,6 +1,6 @@
 # ADR 0375 · A cleaner Orchestrator, strips on one grid, and an agent's chat shown whole with back and forward
 
-Date: 2026-11-29 · Status: partly superseded by ADR 0383 (points 2 and 3: topic names and topic tabs); accepted (owner, 2026-11-29, mockups `pulizia-orchestrator-strisce/` in the project files:
+Date: 2026-11-29 · Status: partly superseded by ADR 0383 (points 2 and 3: topic names and topic tabs) and amended 2026-12-17 (point 6: top breadcrumb bar `ChatNav`/`.bench-bar` removed); accepted (owner, 2026-11-29, mockups `pulizia-orchestrator-strisce/` in the project files:
 «bellissimi i mockup procedi mi piace la 2b e 3a»; «anche gli argomenti in cima devono essere scrollabili»; «la parte
 stai aspettando non serve … lo stato lo vedo al colpo d'occhio sulla tab dell'argomento, quelli verdi finiti viola in
 corso») · Partly supersedes: ADR 0367 (the estimate chip under the user's bubble, the «Stai aspettando» row), ADR 0366
@@ -58,3 +58,10 @@ corso») · Partly supersedes: ADR 0367 (the estimate chip under the user's bubb
   «Grindhouse» link.
 - Untried on his PC: the side buttons on Windows (Chromium sends them as mouse buttons 3 and 4), the names the light
   model gives on his engines.
+
+## Amendment (2026-12-17)
+
+- Owner decision (2026-12-17): removed the top breadcrumb bar (`ChatNav`/`.bench-bar` and `bench-back`) from an opened
+  agent chat so the chat sits flush and aligned with the Orchestrator beside it.
+- Navigation remains via TopBar `←`/`→` (`nav-home` / history), mouse side buttons, the Sidebar Grindhouse/tree, and
+  clicking the chat header.

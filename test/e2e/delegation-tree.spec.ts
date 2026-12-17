@@ -106,25 +106,25 @@ test('a Strategist launches a Scout and a Sentinel: indented children, results b
     await page.mouse.move(2, 2);
     await shot(page, 'delegation-tree-dark');
 
-    // a click on its title opens the child's chat whole, writable, under a path of the chats above it (ADR 0375)
+    // a click on its title opens the child's chat whole, writable, navigated via sidebar tree and top bar (ADR 0375)
     await row.click();
     await expect(page.getByTestId(`chat-input-${scout.id}`)).toBeVisible();
-    await expect(page.getByTestId(`bench-tab-${parent.id}`)).toBeVisible();
+    await expect(page.getByTestId(`nav-tree-${parent.id}`)).toBeVisible();
     await page.mouse.move(2, 2);
     await shot(page, 'delegation-open-chat');
-    await page.getByTestId(`bench-tab-${parent.id}`).click();
+    await page.getByTestId(`nav-tree-${parent.id}`).locator('.tn-main').click();
     await expect(page.getByTestId(`chat-input-${parent.id}`)).toBeVisible();
     // back and forward go through the chats opened
-    await page.getByTestId('bench-nav-back').click();
+    await page.getByTestId('nav-back').click();
     await expect(page.getByTestId(`chat-input-${scout.id}`)).toBeVisible();
-    await page.getByTestId('bench-nav-forward').click();
+    await page.getByTestId('nav-forward').click();
     await expect(page.getByTestId(`chat-input-${parent.id}`)).toBeVisible();
-    await page.getByTestId('bench-back').click();
+    await page.getByTestId('nav-home').click();
     await expect(team).toBeVisible();
     // a row of the sidebar tree opens that chat too
     await page.getByTestId(`nav-tree-${sentinelChat.id}`).locator('.tn-main').click();
     await expect(page.getByTestId(`chat-input-${sentinelChat.id}`)).toBeVisible();
-    await page.getByTestId('bench-back').click(); // back to the benches
+    await page.getByTestId('nav-home').click(); // back to the benches
 
     // folding the parent in the sidebar hides its children there; the Grindhouse keeps its helpers
     await page.getByTestId(`nav-tree-fold-${parent.id}`).click();
@@ -247,7 +247,7 @@ test('three Scouts run at once, each one writable; more in a second call start t
     await expect.poll(async () => (await items(page, parent.id)).some(i => i.kind === 'system' && i.code === 'userWroteChild'), { timeout: 15000 }).toBe(true);
 
     // two more make five: no limit on children at once (the owner, 2026-11-23), both start and no limit mark shows
-    await page.getByTestId('bench-back').click();
+    await page.getByTestId('nav-home').click();
     await page.evaluate(([id, text]) => window.sb.invoke('chat:send', { chatId: id, text }), [parent.id, delegate([task('scout', 'Resi', 'Cerca nei resi.', 'Elenco'), task('scout', 'Spedizioni', 'Cerca nelle spedizioni.', 'Elenco')])] as const);
     await expect.poll(async () => (await childrenOf(page, parent.id)).length, { timeout: 20000 }).toBe(5);
     await expect(page.getByTestId(`tree-limit-${parent.id}`)).toHaveCount(0);

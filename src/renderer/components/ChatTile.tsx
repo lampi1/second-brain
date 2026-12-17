@@ -281,7 +281,7 @@ export const ChatTile = memo(function ChatTile({ chatId, index, focus, embedded,
       </header> : !embedded && <header className="tile-head">
         <div className="th-row">
           {focus && <button type="button" className="btn btn-ghost btn-s aw-back" onClick={() => toggleMaximize(key)} data-testid="focus-exit" aria-label={t('aw.fullExit')}><IconArrowLeft size={13} /><Kbd>Esc</Kbd></button>}
-          {focus ? <AgentAvatar avatar={chat.agent?.avatar} name={name} size={24}/> : <StripFace chatId={chatId} avatar={chat.agent?.avatar} name={name} size={26} height={60} tone={first ? 'wait' : st.tone}
+          {focus ? <AgentAvatar avatar={chat.agent?.avatar} name={name} size={24}/> : <StripFace chatId={chatId} avatar={chat.agent?.avatar} name={name} size={26} height={50} tone={first ? 'wait' : st.tone}
             waitsUser={!!first || userWait || st.tone === 'wait'} error={st.tone === 'err'} busy={busyShown} done={st.tone === 'done'} pending={st.tone === 'run'} />}
           {/* the name is the strip's own button (keyboard, screen readers); a click anywhere on the strip does the same */}
           <h3 className="th-title" title={(chat.agent?.purpose&&rolePurpose(chat.agent.id,chat.agent.purpose))||chat.title}>
@@ -315,10 +315,10 @@ export const ChatTile = memo(function ChatTile({ chatId, index, focus, embedded,
         {queuedBar}{errorBar}
         {!holding && <AutoCloseNotice chatId={chatId} said={first ? userWait : stateText === waitText} />}
       </div> : <>
+      {/* the subagents at work stay in sight directly below the head, as in the Orchestrator and full screen */}
+      {!embedded && expanded && <ChildStrips chatId={chatId} />}
       {/* the wait is said once (#411): by the head (its button for a wait of the user's, else its state words) or here; an embedded tile has no head */}
       {!holding && <AutoCloseNotice chatId={chatId} said={!embedded && (first ? userWait : stateText === waitText)} />}
-      {/* in full screen the subagents at work stay in sight, as under the strip in the Grindhouse */}
-      {focus && <ChildStrips chatId={chatId} />}
       {chat.plan && !['asking', 'revising'].includes(chat.plan.phase) && <StrategyPanel chat={chat} question={planAsk} />}
       </>}
       {embedded && viewSwitch}

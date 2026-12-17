@@ -81,8 +81,8 @@ try {
       requestAnimationFrame(check);
     }), id);
     opens.push(ms);
-    // back to the benches (AgentStrips «bench-back»), as the user does
-    await page.getByTestId('bench-back').click({ timeout: 5000 }).catch(() => page.keyboard.press('Escape'));
+    // back to the Grindhouse (TopBar «nav-home»), as the user does
+    await page.getByTestId('nav-home').click({ timeout: 5000 }).catch(() => page.keyboard.press('Escape'));
     await page.getByTestId(`chat-expand-${ids[ids.length - 1]}`).waitFor({ timeout: 5000 }).catch(() => {});
     await page.waitForTimeout(300);
   }

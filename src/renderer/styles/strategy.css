@@ -22,7 +22,7 @@
 .sp-blocked { color: var(--amber); font-weight: 600; }
 
 /* A flat row, no card (ADR 0311), the steps as round dots; the plan itself is on its map. */
-.sp-card.sp-progress { padding: 6px 2px; margin: 0 10px 8px; border: 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); border-radius: 0; background: none; }
+.sp-card.sp-progress { padding: 6px 2px; margin: 0 10px 8px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: none; }
 .sp-wait { color: var(--violet); font-weight: 600; }
 .plan-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 4px 2px; font-size: 13px; }
 .plan-ask:focus { outline: none; }

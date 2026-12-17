@@ -169,8 +169,8 @@
 .child-strip.is-ended .child-strip-task { color:var(--text-2); }
 .child-strip-state { flex:none; }
 .child-strip-time { flex:none; color:var(--text-3); font-variant-numeric:tabular-nums; white-space:nowrap; }
-.orchestrator-tile > .child-strips { margin:0 10px 6px 24px; flex-shrink:0; max-height:35vh; overflow:auto; }
-.orchestrator-tile > .child-strips::before { top:-2px; }
+.orchestrator-tile > .child-strips, .chat-tile.is-expanded > .child-strips { margin:0 10px 6px 24px; flex-shrink:0; max-height:35vh; overflow:auto; }
+.orchestrator-tile > .child-strips::before, .chat-tile.is-expanded > .child-strips::before { top:-2px; }
 .agent-pane-wrap.owned-pane { position:relative; margin:-4px 0 0 18px; padding-left:12px; }
 .agent-pane-wrap.owned-pane::before { content:''; position:absolute; left:0; top:-6px; bottom:12px; width:2px; border-radius:2px; background:var(--pair, var(--border-2)); }
 .agent-pane-wrap.owned-pane::after { content:''; position:absolute; left:0; top:22px; width:10px; height:2px; background:var(--pair, var(--border-2)); }
@@ -368,30 +368,22 @@
   .gs-row > .gs-meta { align-self:end; }
   .gs-plan > small:not(.gs-plan-note) { display:none; }
 }
-/* the open chat in place of the strips (ADR 0375, owner's pick 3A): one thin bar (‹ › and the path), then the chat whole
-   as the Orchestrator beside it: the page's own bar and scroll step aside, no card around the chat, one scroll inside it */
+/* the open chat in place of the strips (ADR 0375): flush with the workspace and aligned with the Orchestrator column
+   beside it; the page's own bar, padding, frame border and scroll step aside, one scroll inside the chat */
+.workspace:has(.agent-strips.bench-open) { padding:var(--orchestrator-t, 0px) var(--orchestrator-r, 0px) var(--orchestrator-b, 0px) 0; }
+.page-frame:has(.agent-strips.bench-open) { border:0; border-radius:0; }
 .page-frame:has(.agent-strips.bench-open) > .page-bar { display:none; }
-.page-body:has(.agent-strips.bench-open), .bx-page:has(.agent-strips.bench-open) { overflow:hidden; }
+.page-body:has(.agent-strips.bench-open), .bx-page:has(.agent-strips.bench-open) { overflow:hidden; scrollbar-gutter:auto; }
 .page-body:has(.agent-strips.bench-open) { position:relative; }
 .agent-strips.bench-open { position:absolute; inset:0; display:flex; flex-direction:column; min-height:0; padding:0; }
-.bench-bar { flex:none; display:flex; align-items:center; gap:4px; min-width:0; padding:6px 12px; border-bottom:1px solid var(--border); }
-.bench-nav-btn { flex:none; display:inline-grid; place-items:center; width:26px; height:26px; border:1px solid var(--border-2); border-radius:var(--r-m); background:none; color:var(--text-2); cursor:pointer; }
-.bench-nav-btn:hover:not(:disabled) { background:var(--surface-2); color:var(--text); }
-.bench-nav-btn:disabled { opacity:.4; cursor:default; }
-.bench-nav-btn:focus-visible { outline:2px solid var(--focus); }
-.bench-crumbs { display:flex; align-items:center; min-width:0; margin:0 0 0 8px; padding:0; list-style:none; font-size:12.5px; color:var(--text-3); overflow:hidden; }
-.bench-crumbs > li { display:flex; align-items:center; min-width:0; flex:0 1 auto; }
-.bench-crumbs > li:first-child { flex:none; }
-.bench-crumbs > li + li::before { content:"/"; flex:none; margin:0 6px; color:var(--text-4); }
-.bench-crumb { all:unset; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-3); cursor:pointer; border-radius:var(--r-s); }
-.bench-crumb:hover { color:var(--text); text-decoration:underline; text-underline-offset:2px; }
-.bench-crumb:focus-visible { outline:2px solid var(--focus); }
-.bench-crumb.is-here { color:var(--text-2); cursor:default; text-decoration:none; }
 .bench-open-chat { flex:1; min-height:0; display:flex; flex-direction:column; }
-.bench-open-chat > .agent-pane { flex:1; height:auto; margin:0; }
+.bench-open-chat > .agent-pane,
+.agent-strips.bench-open .bench-open-chat > .agent-pane { flex:1; height:auto; margin:0; border-bottom:0; }
 .bench-open-chat > .delegation-card { flex:1; min-height:0; overflow:auto; }
-/* no card around the open chat: it sits on the page like the Orchestrator's own column */
+/* no card around the open chat: it sits flush and pixel-aligned with the Orchestrator's column */
 .bench-open-chat .chat-tile.is-expanded { border:0; border-radius:0; background:transparent; box-shadow:none; }
+.agent-strips.bench-open .chat-tile.is-expanded > .tile-head { min-height:67px; justify-content:center; padding:8px 10px; background:color-mix(in srgb, var(--surface) 75%, var(--bg)); border-bottom:1px solid var(--border); }
+.agent-strips.bench-open .composer { padding:8px 10px 10px; border-top:1px solid var(--border); background:color-mix(in srgb, var(--surface) 60%, var(--bg)); }
 .agent-strips.bench-open .child-strips { flex:none; }
 .agent-strips { container-type:inline-size; }
 
