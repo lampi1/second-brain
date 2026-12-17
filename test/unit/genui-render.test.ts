@@ -2,13 +2,15 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+const appState = { items: {} as Record<string, ChatItem[]>, chats: {} as Record<string, { cwd?: string }> };
 vi.mock('../../src/renderer/sb', () => ({ sb: { invoke: vi.fn() } }));
-vi.mock('../../src/renderer/store/store', () => ({ useApp: vi.fn(), onChatRemoved: () => () => {} }));
+vi.mock('../../src/renderer/store/store', () => ({ useApp: (sel: (s: typeof appState) => unknown) => sel(appState), onChatRemoved: () => () => {} }));
 vi.mock('../../src/renderer/store/ui', () => ({ ui: {}, closeModal: vi.fn(), openModal: vi.fn(), toast: vi.fn() }));
 vi.mock('../../src/renderer/components/ui', () => ({ Modal: () => null }));
 vi.mock('../../src/renderer/brain/components/ui', () => ({ copyText: vi.fn() }));
 vi.mock('../../src/renderer/lib/markdown', () => ({ renderMarkdown: (s: string) => s }));
-import { UiPreview, UiView } from '../../src/renderer/components/GenUi';
+import type { ChatItem, PendingRequest } from '../../src/shared/contract';
+import { AskArtifacts, UiPreview, UiView } from '../../src/renderer/components/GenUi';
 import { ChoiceCard } from '../../src/renderer/components/genui/ChoiceCard';
 import { barLayout } from '../../src/renderer/components/genui/BarChart';
 import { catalogFixtures, questionFixture, richQuestion } from '../../src/renderer/components/genui/fixtures';
@@ -90,5 +92,63 @@ describe('rich choices and sb-ui previews', () => {
   it('retains errors in malformed preview fences', () => {
     const html = renderToStaticMarkup(createElement(UiPreview, { text: '```sb-ui\n{"component":"unknown"}\n```' }));
     expect(html).toContain('preview-visual-bad');
+  });
+});
+
+describe('brief rendering for binary Sì/No and multi-option questions', () => {
+  it('renders brief options cleanly without Se Sì / Se No, and keeps Sì/No briefs unchanged', () => {
+    const multiHtml = renderToStaticMarkup(createElement(UiView, {
+      spec: {
+        component: 'brief',
+        props: {
+          done: ['Build ok'],
+          options: [
+            { label: 'Staging', detail: 'Ambiente condiviso', recommended: true },
+            { label: 'Locale', detail: 'Solo sulla tua macchina' },
+          ],
+        },
+      },
+    }));
+    expect(multiHtml).toContain('gu-brief-opts');
+    expect(multiHtml).toContain('<b>Staging</b>');
+    expect(multiHtml).toContain('Consigliata');
+    expect(multiHtml).toContain('Ambiente condiviso');
+    expect(multiHtml).not.toContain('Se Sì');
+    expect(multiHtml).not.toContain('Se No');
+
+    const ynHtml = renderToStaticMarkup(createElement(UiView, {
+      spec: { component: 'brief', props: { done: ['Test verdi'], ifYes: 'Faccio il merge', ifNo: 'Mi fermo' } },
+    }));
+    expect(ynHtml).toContain('Se Sì');
+    expect(ynHtml).toContain('Faccio il merge');
+    expect(ynHtml).toContain('Se No');
+    expect(ynHtml).toContain('Mi fermo');
+  });
+
+  it('AskArtifacts hides Se Sì / Se No on legacy briefs attached to multi-option questions', () => {
+    appState.chats = { c1: { cwd: 'C:/repo' } };
+    appState.items = {
+      c1: [{
+        kind: 'artifact', id: 'art-1', at: 1, key: 'b1', title: 'Scelta', summary: 'Scegli opzione', target: 'next-ask', askId: 'q1',
+        ui: { component: 'brief', props: { done: ['Analisi fatta'], ifYes: 'Vecchio sì', ifNo: 'Vecchio no' } },
+      }],
+    };
+    const multiReq: PendingRequest = {
+      id: 'q1', chatId: 'c1', type: 'question', tool: 'AskUserQuestion', title: 'Quale scegli?', detail: '', input: {}, at: 2,
+      questions: [{ question: 'Quale scegli?', multiSelect: false, options: [{ label: 'Opzione A (consigliato)' }, { label: 'Opzione B' }, { label: 'Opzione C' }] }],
+    };
+    const multiAskHtml = renderToStaticMarkup(createElement(AskArtifacts, { req: multiReq, testBase: 'qwin' }));
+    expect(multiAskHtml).toContain('Analisi fatta');
+    expect(multiAskHtml).not.toContain('Se Sì');
+    expect(multiAskHtml).not.toContain('Se No');
+    expect(multiAskHtml).not.toContain('Vecchio sì');
+
+    const ynReq: PendingRequest = {
+      ...multiReq,
+      questions: [{ question: 'Faccio il merge?', multiSelect: false, options: [{ label: 'Sì (consigliato)' }, { label: 'No' }] }],
+    };
+    const ynAskHtml = renderToStaticMarkup(createElement(AskArtifacts, { req: ynReq, testBase: 'qwin' }));
+    expect(ynAskHtml).toContain('Se Sì');
+    expect(ynAskHtml).toContain('Vecchio sì');
   });
 });

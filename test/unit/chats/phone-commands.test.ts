@@ -37,6 +37,37 @@ it('a question carries the brief: context, before → after, what is up to the u
   expect(d.short).toBe('Faccio il commit del fix?');
 });
 
+it('questionLines formats multi-option and context-only briefs without Se Sì / Se No or undefined', () => {
+  const multiLines = questionLines('Dove pubblico?', {
+    why: 'I test sono verdi.',
+    done: ['Build ok'],
+    options: [
+      { label: 'Staging', detail: 'Ambiente condiviso', recommended: true },
+      { label: 'Locale', detail: 'Solo in locale' },
+    ],
+  });
+  expect(multiLines).toEqual([
+    'Dove pubblico?',
+    'I test sono verdi.',
+    'Fatto:',
+    '• Build ok',
+    'Opzioni:',
+    '• Staging (consigliata): Ambiente condiviso',
+    '• Locale: Solo in locale',
+  ]);
+  expect(multiLines.join('\n')).not.toContain('Se Sì');
+  expect(multiLines.join('\n')).not.toContain('undefined');
+
+  const ctxLines = questionLines('Che approccio?', { why: 'Contesto breve.', done: [] });
+  expect(ctxLines).toEqual(['Che approccio?', 'Contesto breve.']);
+
+  const reservedBrief: ChatItem = {
+    kind: 'artifact', id: 'b2', at: 1, askId: 'q1', title: 'Deploy', summary: 'Scelta',
+    ui: { component: 'brief', props: { done: [], options: [{ label: 'Prod', detail: 'deploy in produzione' }, { label: 'Stop', detail: 'fermo' }] } },
+  } as unknown as ChatItem;
+  expect(phoneQuestionReserved(question, () => [reservedBrief])).toBe(true);
+});
+
 it('the app\'s card of a worker\'s question is a simple Sì/No on the phone, as an engine\'s own; a form is not (ADR 0344)', async () => {
   const card = { ...question, tool: 'app_ladder_question' }, form = { ...question, id: 'q2', tool: 'mcp__fixture' }, pending = [card, form];
   const w = world([], pending);

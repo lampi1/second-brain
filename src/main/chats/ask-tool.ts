@@ -21,7 +21,7 @@ export function askTools(chats: AskChats): McpTool[] {
     name: 'ask_user',
     description: 'ALWAYS use ask_user for decisions (clickable panel; never ask_question); end turn after. Sì/No or 2-4 opts; call show_ui brief first. '
       + `Question ≤${MAX_QUESTION_CHARS} chars: either a simple Sì/No (with recommended "yes"|"no") or ${MIN_OPTIONS}-${MAX_OPTIONS} short options (labels ≤${MAX_OPTION_CHARS} chars, exactly one marked "(consigliato)", details in description). `
-      + 'Before a Sì/No (or any visual approval) call show_ui with component "brief" and target "next-ask" (title, summary, props.why, props.ifYes, props.ifNo; what you did in props.done, evidence in props.checks, images, slides, files).',
+      + 'Before a Sì/No (or any visual approval) call show_ui with component "brief" and target "next-ask" (title, summary, props.why; for Sì/No: props.ifYes and props.ifNo; for 2-4 choices: props.options or why + evidence without ifYes/ifNo; what you did in props.done, evidence in props.checks, images, slides, files).',
     inputSchema: { type: 'object', required: ['question'], additionalProperties: false, properties: {
       question: { type: 'string', maxLength: 1000, description: `short question (≤${MAX_QUESTION_CHARS} chars): "Parto?"` },
       recommended: { type: 'string', enum: ['yes', 'no'], description: 'Sì/No recommended: "yes" or "no"' },

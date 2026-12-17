@@ -3,7 +3,7 @@
 // AskUserQuestion previews. A check strips unknown keys and returns a clean copy, or one error collecting every invalid path and
 // what is expected, so a model can fix its call and retry. Shared so main (show_ui, main/genui/artifacts.ts) and the
 // renderer (previews in AskContext.tsx, the views in GenUi.tsx) accept exactly the same things.
-import type { ArtifactTarget, UiComponent, UiLink, UiSpec, UiStatus } from './contract';
+import type { ArtifactTarget, UiBrief, UiComponent, UiLink, UiSpec, UiStatus } from './contract';
 
 export const UI_COMPONENTS: readonly UiComponent[] = ['table', 'cards', 'board', 'diffList', 'barChart', 'brief'];
 export const UI_STATUSES: readonly UiStatus[] = ['ok', 'fail', 'blocked', 'running', 'todo', 'info', 'warn'];
@@ -101,7 +101,9 @@ const SCHEMAS: { [K in UiComponent]: V<Extract<UiSpec, { component: K }>['props'
   // done is optional (ADR 0327: a question asked before any work has nothing done to list); absent = []
   brief: (v, at) => { const b = BRIEF(v, at); return { ...b, done: b.done ?? [] }; },
 };
-const BRIEF = obj({ ifYes: str(200), ifNo: str(200) }, {
+const BRIEF_FIELDS = obj({}, {
+    ifYes: str(200), ifNo: str(200),
+    options: arr(obj({ label: str(60), detail: str(200) }, { recommended: bool }), 4, 2),
     done: (v, at) => arr(str(200), 5)(typeof v === 'string' ? [v] : v, at),
     why: str(240), yesLabel: str(32), noLabel: str(32), yesOption: str(60), noOption: str(60), yesSteps: arr(str(90), 4), noSteps: arr(str(90), 4),
     change: obj({ before: str(24), after: str(24) }, { what: str(60) }), todo: arr(str(120), 5),
@@ -111,6 +113,24 @@ const BRIEF = obj({ ifYes: str(200), ifNo: str(200) }, {
     slides: arr(str(1000), SLIDES_MAX),
     files: arr(obj({ path: str(300) }, { why: str(200), added: count, removed: count, href }), 10),
 });
+const BRIEF: V<Omit<UiBrief, 'done'> & { done?: string[] }> = (v, at) => {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return fail(at, `expected an object, got ${kindOf(v)}`);
+  const o = v as Record<string, unknown>;
+  const has = (k: string) => o[k] !== undefined && o[k] !== null;
+  const problems: string[] = [];
+  let parsed: ReturnType<typeof BRIEF_FIELDS> | undefined;
+  try { parsed = BRIEF_FIELDS(v, at); } catch (e) { if (e instanceof UiError) problems.push(e.message); else throw e; }
+  if (has('options') && (has('ifYes') || has('ifNo'))) problems.push(`${at}.options: cannot be combined with ifYes or ifNo`);
+  else if (has('ifYes') && !has('ifNo')) problems.push(`${at}.ifNo: missing`);
+  else if (has('ifNo') && !has('ifYes')) problems.push(`${at}.ifYes: missing`);
+  if (parsed?.options && parsed.options.filter(x => x.recommended).length > 1) problems.push(`${at}.options: at most one option may be recommended`);
+  if (!problems.length && parsed) {
+    const any = !!(parsed.ifYes || parsed.ifNo || parsed.options?.length || parsed.why || parsed.done?.length || parsed.change || parsed.todo?.length || parsed.checks?.length || parsed.images?.length || parsed.slides?.length || parsed.files?.length);
+    if (!any) problems.push(`${at}: brief needs ifYes/ifNo, options, why, done, or evidence`);
+  }
+  if (problems.length) throw new UiError(problems.join('; '));
+  return parsed!;
+};
 
 /** One complete show_ui call for a brief, valid as it is (#440): in show_ui's description, in its shape refusal and in
  *  the refusal of a question without a brief (shared/yes-no.ts BRIEF_REFUSAL), so the first brief passes. Its texts say
@@ -142,7 +162,13 @@ export function describeUi(spec: UiSpec): string {
     case 'board': return `Bacheca: ${spec.props.lanes.map(l => `${l.title} ${l.items.length}`).join(' · ')}`;
     case 'diffList': return `File cambiati: ${spec.props.groups.reduce((n, g) => n + g.files.length, 0)} in ${spec.props.groups.length} aree`;
     case 'barChart': return `Grafico: ${spec.props.bars.map(b => `${b.label} ${b.value}${spec.props.unit ?? ''}`).join(' · ')}`;
-    case 'brief': return spec.props.done.length ? `Fatto: ${spec.props.done.join(' · ')}` : `Se Sì: ${spec.props.ifYes} · Se No: ${spec.props.ifNo}`;
+    case 'brief': {
+      const p = spec.props;
+      if (p.done.length) return `Fatto: ${p.done.join(' · ')}`;
+      if (p.options?.length) return `Opzioni: ${p.options.map(o => o.label).join(' · ')}`;
+      if (p.ifYes && p.ifNo) return `Se Sì: ${p.ifYes} · Se No: ${p.ifNo}`;
+      return p.why ?? (p.checks?.length ? `Controlli: ${p.checks.length}` : 'Riepilogo');
+    }
   }
 }
 
@@ -200,8 +226,13 @@ export function textOfUi(spec: UiSpec, title?: string): string {
       if (p.images?.length) out.push('', ...p.images.map(i => `- ${i.caption ? `${i.caption}: ` : ''}${i.path}`));
       if (p.slides?.length) out.push('', ...p.slides.map((s, i) => `- Slide ${i + 1}: ${s}`));
       if (p.files?.length) out.push('', ...p.files.map(f => `- \`${f.path}\`${f.why ? `: ${f.why}` : ''}`));
-      const road = (s: string, steps?: string[]) => (steps?.length ? steps.join(' → ') : s);
-      out.push('', `**Se Sì:** ${road(p.ifYes, p.yesSteps)}`, `**Se No:** ${road(p.ifNo, p.noSteps)}`);
+      if (p.options?.length) {
+        out.push('', '**Opzioni**', ...p.options.map(o => `- **${o.label}**${o.recommended ? ' (consigliata)' : ''}: ${o.detail}`));
+      } else {
+        const road = (s?: string, steps?: string[]) => (steps?.length ? steps.join(' → ') : s ?? '');
+        const yes = road(p.ifYes, p.yesSteps), no = road(p.ifNo, p.noSteps);
+        if (yes || no) out.push('', ...(yes ? [`**Se Sì:** ${yes}`] : []), ...(no ? [`**Se No:** ${no}`] : []));
+      }
       break;
     }
   }

@@ -9,6 +9,7 @@
 import { Component, createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ChatItem, PendingRequest, UiBoard, UiBrief, UiCards, UiDiffList, UiLink, UiSpec, UiStatus, UiTable } from '@shared/contract';
 import { describeUi, safeHref, splitUiFences, textOfUi } from '@shared/genui';
+import { isYesNo } from '@shared/yes-no';
 import { renderMarkdown } from '../lib/markdown';
 import { useApp } from '../store/store';
 import { closeModal, openModal, toast, ui } from '../store/ui';
@@ -23,6 +24,7 @@ import { useAskItems } from '../lib/askItems';
 
 type Art = Extract<ChatItem, { kind: 'artifact' }>;
 const FileChat=createContext<string|undefined>(undefined);
+const BriefYesNo = createContext(true);
 
 const getStatus = (): Record<UiStatus, string> => ({ ok: t('tools.genui.statusOk'), fail: t('tools.genui.statusFail'), blocked: t('tools.genui.statusBlocked'), running: t('tools.genui.statusRunning'), todo: t('tools.genui.statusTodo'), info: t('tools.genui.statusInfo'), warn: t('tools.genui.statusWarn') });
 
@@ -179,13 +181,35 @@ export function UiView({ spec, cwd }: { spec: UiSpec; cwd?: string }) {
   }
 }
 
-/** A brief that never met its question (shown as a plain card after the wait): the evidence and what Sì / No would do. */
+/** A brief that never met its question (or sits on a multi-option question): the evidence and its options or Sì / No. */
 function BriefCard({ p }: { p: UiBrief }) {
   const chatId = useContext(FileChat);
+  const allowYesNo = useContext(BriefYesNo);
+  const hasOpts = !!p.options?.length;
+  const showYesNo = allowYesNo && !hasOpts && !!(p.ifYes || p.ifNo);
   return (
     <div className="gu-brief">
       <BriefEvidence brief={p} testBase="brief" size="m" onFile={h => void openFile(h, chatId)} />
-      <p className="gu-brief-fx"><b>{t('genui.decision.ifYes')}:</b> {p.ifYes}<br /><b>{t('genui.decision.ifNo')}:</b> {p.ifNo}</p>
+      {hasOpts && (
+        <ul className="gu-brief-opts" data-testid="brief-options">
+          {p.options!.map((o, i) => (
+            <li key={i} className={o.recommended ? 'rec' : undefined}>
+              <div className="gu-brief-opt-h">
+                <b>{o.label}</b>
+                {o.recommended && <span className="gu-rec">{t('tools.genui.recommended')}</span>}
+              </div>
+              <span className="gu-brief-opt-d">{o.detail}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {showYesNo && (
+        <p className="gu-brief-fx">
+          {p.ifYes && <><b>{t('genui.decision.ifYes')}:</b> {p.ifYes}</>}
+          {p.ifYes && p.ifNo && <br />}
+          {p.ifNo && <><b>{t('genui.decision.ifNo')}:</b> {p.ifNo}</>}
+        </p>
+      )}
     </div>
   );
 }
@@ -270,7 +294,12 @@ export function AskArtifacts({ req, testBase, noBrief }: { req: PendingRequest; 
   const cwd = useApp(s => s.chats[req.chatId]?.cwd);
   const mine = useMemo(() => (arts ?? []).filter((i): i is Art => i.kind === 'artifact' && i.askId === req.id && !(noBrief && i.ui.component === 'brief')), [arts, req.id, noBrief]);
   if (!mine.length) return null;
-  return <div className="gu-ask" data-testid={`${testBase}-visuals`}>{mine.map(a => <ArtifactCard key={a.id} item={a} cwd={cwd} chatId={req.chatId} attached />)}</div>;
+  const allowYesNo = req.questions?.[0] ? isYesNo(req.questions[0]) : req.type !== 'question';
+  return (
+    <BriefYesNo.Provider value={allowYesNo}>
+      <div className="gu-ask" data-testid={`${testBase}-visuals`}>{mine.map(a => <ArtifactCard key={a.id} item={a} cwd={cwd} chatId={req.chatId} attached />)}</div>
+    </BriefYesNo.Provider>
+  );
 }
 
 /** An option's preview: its markdown, with each ```sb-ui fence drawn as a catalog view (a wrong one shows its error). */

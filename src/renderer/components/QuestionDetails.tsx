@@ -6,8 +6,7 @@
 // Used by OrchAskCard.tsx (QuestionCard) through QuestionsWindow.tsx.
 import { useEffect, useState } from 'react';
 import type { ChatItem, PendingRequest, UiBrief } from '@shared/contract';
-import { bareLabel } from '@shared/yes-no';
-import { yesNoOf } from '@shared/yes-no';
+import { bareLabel, isYesNo, yesNoOf } from '@shared/yes-no';
 import { loadItems, useApp } from '../store/store';
 import { t } from '../i18n';
 import { QuestionVisuals } from './QuestionVisuals';
@@ -25,13 +24,15 @@ export function briefOf(req: Pick<PendingRequest, 'id'>, items: readonly ChatIte
 export function detailsOf(req: Pick<PendingRequest, 'id' | 'at' | 'questions'>, items: readonly ChatItem[] | undefined): QuestionDetailParts {
   const found = briefOf(req, items);
   const b = found?.brief ?? null;
-  const opts = req.questions?.[0]?.options ?? [];
+  const q = req.questions?.[0];
+  const yesNo = !!q && isYesNo(q);
+  const opts = q?.options ?? [];
   const desc = (yes: boolean) => opts.find(o => yesNoOf(o.label) === (yes ? 'yes' : 'no') && o.description)?.description?.trim() || null;
   return {
     why: b?.why?.trim() || (found?.summary ? found.summary.trim() : null),
     done: b?.done?.filter(Boolean) ?? [],
-    ifYes: b?.ifYes?.trim() || desc(true),
-    ifNo: b?.ifNo?.trim() || desc(false),
+    ifYes: yesNo ? (b?.ifYes?.trim() || desc(true)) : null,
+    ifNo: yesNo ? (b?.ifNo?.trim() || desc(false)) : null,
   };
 }
 
@@ -42,7 +43,14 @@ export function QuestionDetails({ req }: { req: PendingRequest }) {
   const [tried, setTried] = useState(false);
   useEffect(() => { if (items === undefined && !closed && !tried) void loadItems(req.chatId).finally(() => setTried(true)); }, [items, closed, req.chatId, tried]);
   const d = detailsOf(req, items);
-  const optDescs = !d.ifYes && !d.ifNo ? (req.questions?.[0]?.options ?? []).filter(o => o.description?.trim()) : [];
+  const q = req.questions?.[0];
+  const yesNo = !!q && isYesNo(q);
+  const b = briefOf(req, items)?.brief;
+  const optDescs = !yesNo
+    ? (b?.options?.length
+        ? b.options.map(o => ({ label: o.label, detail: o.detail }))
+        : (q?.options ?? []).filter(o => o.description?.trim()).map(o => ({ label: bareLabel(o.label), detail: o.description!.trim() })))
+    : [];
   const none = !d.why && !d.done.length && !d.ifYes && !d.ifNo && !optDescs.length && !hasVisuals(questionVisuals(req, items));
   return (
     <div className="oc-qmore" data-testid="orchestrator-ask-details">
@@ -52,7 +60,7 @@ export function QuestionDetails({ req }: { req: PendingRequest }) {
       {(d.ifYes || d.ifNo || optDescs.length > 0) && <><div className="oc-qk">{t('chat.questions.details.then')}</div>
         {d.ifYes && <div className="oc-qopt"><b>{t('chat.questions.yes')}</b><span>{d.ifYes}</span></div>}
         {d.ifNo && <div className="oc-qopt"><b>{t('chat.questions.no')}</b><span>{d.ifNo}</span></div>}
-        {optDescs.map(o => <div key={o.label} className="oc-qopt oc-qopt-w"><b>{bareLabel(o.label)}</b><span>{o.description!.trim()}</span></div>)}</>}
+        {optDescs.map((o, i) => <div key={`${o.label}-${i}`} className="oc-qopt oc-qopt-w"><b>{o.label}</b><span>{o.detail}</span></div>)}</>}
       {none && <p className="oc-qnone">{items === undefined && !tried && !closed ? t('chat.questions.details.loading') : t('chat.questions.details.none')}</p>}
     </div>
   );

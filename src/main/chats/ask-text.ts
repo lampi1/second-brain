@@ -27,9 +27,13 @@ export function questionLines(question: string, b: UiBrief | undefined): string[
   if (b.change) out.push(`${b.change.what ? `${b.change.what}: ` : ''}${b.change.before} → ${b.change.after}`);
   if (b.todo?.length) out.push('Tocca a te:', ...numbered(b.todo));
   if (b.done.length) out.push('Fatto:', ...b.done.map(d => `• ${d}`));
-  const road = (head: string, steps: readonly string[] | undefined, fx: string) =>
-    steps?.length ? `${head}: ${steps.join(' → ')}` : fx ? `${head}: ${fx}` : '';
-  out.push(road(`Se Sì${b.yesLabel ? ` (${b.yesLabel})` : ''}`, b.yesSteps, b.ifYes), road(`Se No${b.noLabel ? ` (${b.noLabel})` : ''}`, b.noSteps, b.ifNo));
+  if (b.options?.length) {
+    out.push('Opzioni:', ...b.options.map(o => `• ${o.label}${o.recommended ? ' (consigliata)' : ''}: ${o.detail}`));
+  } else {
+    const road = (head: string, steps: readonly string[] | undefined, fx: string | undefined) =>
+      steps?.length ? `${head}: ${steps.join(' → ')}` : fx ? `${head}: ${fx}` : '';
+    out.push(road(`Se Sì${b.yesLabel ? ` (${b.yesLabel})` : ''}`, b.yesSteps, b.ifYes), road(`Se No${b.noLabel ? ` (${b.noLabel})` : ''}`, b.noSteps, b.ifNo));
+  }
   return out.filter(Boolean);
 }
 

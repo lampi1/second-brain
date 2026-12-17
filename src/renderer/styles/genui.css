@@ -228,3 +228,12 @@
 :is(.need-card, .decision, .ask, .ask-plain-opts) .gu-yn-rec { position: static; order: 3; }
 @container (max-width: 200px) { .gu-yn-key { display: none; } .gu-yn-rec { position: static; order: 3; } }
 @media (prefers-reduced-motion: reduce) { .gu-yn, .gu-yn-icon { transition: none; } }
+
+/* brief options (2-4 choice questions: clean list without Se Sì / Se No) */
+.gu-brief-opts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.gu-brief-opts li { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border: 1px solid var(--border-2); border-radius: var(--r-s); background: var(--surface); }
+.gu-brief-opts li.rec { border-color: var(--accent-line); box-shadow: inset 3px 0 var(--accent); }
+.gu-brief-opt-h { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; color: var(--text); }
+.gu-brief-opt-h b { font-weight: 600; }
+.gu-brief-opt-h .gu-rec { padding: 1px 7px; font-size: 11px; }
+.gu-brief-opt-d { font-size: 12.5px; color: var(--text-2); line-height: 1.45; overflow-wrap: anywhere; }

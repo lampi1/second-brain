@@ -302,11 +302,14 @@ export interface UiDiffList { groups: { area: string; files: { path: string; why
 export interface UiBarChart { unit?: string; bars: { label: string; value: number; note?: string }[] }
 /** a question's brief (ADR 0150): what was done, its evidence and what Sì / No do, shown inside the question card so the
  *  question never leans on the chat text before it (only with target next-ask) */
-/** A question's card (ADR 0150, «Bivio» ADR 0259): why = one sentence of context; yesLabel / noLabel = what the buttons
- *  say («Sì, faccio il commit»); yesSteps / noSteps = what happens next on each road, in order; change = a measurable
- *  before → after (a value, a count) shown large above the roads. */
+/** A question's card (ADR 0150, «Bivio» ADR 0259): why = one sentence of context; ifYes / ifNo (Sì/No questions only) =
+ *  what happens next; options (2-4 choice questions) = each option's label, detail and optional recommended flag;
+ *  yesLabel / noLabel = what the buttons say («Sì, faccio il commit»); yesSteps / noSteps = what happens next on each
+ *  road, in order; change = a measurable before → after (a value, a count) shown large above the roads. */
 export interface UiBrief {
-  done: string[]; ifYes: string; ifNo: string;
+  done: string[];
+  ifYes?: string; ifNo?: string;
+  options?: { label: string; detail: string; recommended?: boolean }[];
   why?: string;
   yesLabel?: string; noLabel?: string;
   /** the engine's own option labels for Sì / No when a tool accepts only those («Approve Plan», #378): the question asks

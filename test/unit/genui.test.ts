@@ -126,7 +126,59 @@ describe('brief: a question\'s context (ADR 0150)', () => {
     expect(bare.ok && bare.spec.component === 'brief' && bare.spec.props.done).toEqual([]);
     if (bare.ok) expect(describeUi(bare.spec)).toBe('Se Sì: Faccio il merge · Se No: Resta sul branch');
     expect(checkUi('brief', { done: ['x'], ifYes: 'a' })).toEqual({ ok: false, error: 'brief props.ifNo: missing' });
+    expect(checkUi('brief', { done: ['x'], ifNo: 'b' })).toEqual({ ok: false, error: 'brief props.ifYes: missing' });
     expect(checkUi('brief', { ...brief, files: [{ path: 'a', href: 'javascript:alert(1)' }] }).ok).toBe(false);
+  });
+
+  it('supports multi-option briefs and context-only briefs without ifYes/ifNo, and rejects invalid mixes or empty briefs', () => {
+    const multi = checkUi('brief', {
+      why: 'Scegli dove pubblicare.',
+      done: ['Build completata'],
+      options: [
+        { label: 'Staging', detail: 'Ambiente di test condiviso', recommended: true },
+        { label: 'Locale', detail: 'Solo sulla tua macchina' },
+      ],
+    });
+    expect(multi.ok).toBe(true);
+    if (multi.ok) {
+      expect(describeUi({ component: 'brief', props: { ...multi.spec.props, done: [] } } as never)).toBe('Opzioni: Staging · Locale');
+      const md = textOfUi(multi.spec, 'Scelta');
+      expect(md).toContain('**Opzioni**');
+      expect(md).toContain('- **Staging** (consigliata): Ambiente di test condiviso');
+      expect(md).not.toContain('Se Sì');
+      expect(md).not.toContain('Se No');
+      expect(md).not.toContain('undefined');
+    }
+
+    // context-only brief (why / done / evidence) without ifYes/ifNo
+    const ctxOnly = checkUi('brief', { why: 'Contesto per la scelta.', checks: [{ label: 'Test', status: 'ok' }] });
+    expect(ctxOnly.ok).toBe(true);
+    if (ctxOnly.ok) {
+      expect(describeUi(ctxOnly.spec)).toBe('Contesto per la scelta.');
+      const md = textOfUi(ctxOnly.spec);
+      expect(md).toContain('Contesto per la scelta.');
+      expect(md).not.toContain('Se Sì');
+      expect(md).not.toContain('undefined');
+    }
+
+    // validation errors
+    expect(checkUi('brief', {}).ok).toBe(false);
+    expect(checkUi('brief', { done: [] }).ok).toBe(false);
+    expect(checkUi('brief', { options: [{ label: 'Solo una', detail: 'dettaglio' }] }).ok).toBe(false);
+    expect(checkUi('brief', {
+      options: [
+        { label: 'A', detail: 'd1', recommended: true },
+        { label: 'B', detail: 'd2', recommended: true },
+      ],
+    })).toEqual({ ok: false, error: 'brief props.options: at most one option may be recommended' });
+    expect(checkUi('brief', {
+      options: [
+        { label: 'A', detail: 'd1' },
+        { label: 'B', detail: 'd2' },
+      ],
+      ifYes: 'y',
+      ifNo: 'n',
+    })).toEqual({ ok: false, error: 'brief props.options: cannot be combined with ifYes or ifNo' });
   });
 });
 

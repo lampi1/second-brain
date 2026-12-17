@@ -54,3 +54,9 @@ knowledge for the agents.
 - A fact an agent proposes reaches later launches with no person in between, so a prompt injection that gets a chat
   to call `memory_propose` persists across runs. Facts are quoted as evidence, never as policy, and the Log shows each
   saved fact with Annulla.
+
+## Amendment (2026-12-17)
+- `UiBrief` makes `ifYes` and `ifNo` optional and adds `options` (`[{ label, detail, recommended? }]`, 2–4 items, at
+  most one `recommended`) for multi-choice questions.
+- Multi-option briefs must use `options` (or `why` + evidence when details live in the question) and never require or
+  render «Se Sì / Se No».
