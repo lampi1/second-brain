@@ -190,7 +190,7 @@ export class McpGateway {
 
   /** Why `server` is held back now (needs-login / broken) in the user's words, null = it may be called (activities). */
   heldReason(server: string): string | null {
-    const g = this.health.gate(server);
+    const g = this.health.peek(server);
     return g.open ? null : heldText(server, g.health, g.waitMs);
   }
 
@@ -211,11 +211,13 @@ export class McpGateway {
     const c = this.conn(APP_CALLER, server);
     try {
       const raw = await c.up.call(tool, args, signal);
-      if (probe) this.worked(server);
+      if (probe || this.health.get(server).state !== 'ok') this.worked(server);
       return raw;
     } catch (e) {
       this.drop(APP_CALLER, server, c);
-      if ((e instanceof McpClientError && e.code === 'auth') || probe) this.failed(APP_CALLER, server, e);
+      if (probe || (e instanceof McpClientError && (e.code === 'auth' || e.code === 'spawn' || e.code === 'timeout' || e.code === 'network'))) {
+        this.failed(APP_CALLER, server, e);
+      }
       throw e;
     }
   }

@@ -20,7 +20,7 @@ export const TOOL_CATALOG: Readonly<Record<string, ToolInfo>> = {
   app_guide: t('app', 'How the app works and where everything is, read live (pages, settings, actions, concepts, every tool).'),
   app_state: t('app', 'Overview: version, brain folder, chats by state, open requests, browser tabs, today usage.'),
   app_chats: t('app', 'The chats with their state, open questions, model, cost and last line; closed ones to reopen.'),
-  app_digest: t('app', 'The status in one call, zero tokens: what every open chat waits for, errors, news since last time.'),
+  app_digest: t('app', 'The status in one call, zero tokens: what every open chat waits for, errors, scheduled activity proposals and attention states, news since last time.'),
   app_chat_items: t('app', 'The last items of one chat (messages, tool rows, results), truncated; never a delegated chat.'),
   app_agent_context: t('app', 'The frozen launch context of one work chat: memories chosen, omissions, skill hashes.'),
   app_command_runs: t('app', 'The commands the user ran from a chat code block with «Esegui», read only.'),

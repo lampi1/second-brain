@@ -55,16 +55,26 @@ export class ConnectorHealth {
     return structuredClone(this.map.get(server) ?? { state: 'ok', streak: 0, kind: null, cause: '', until: 0, probes: 0, probeAt: 0 });
   }
 
+  private check(server: string, t: number): { open: true; probe: boolean } | { open: false; health: ServerHealth; waitMs: number } {
+    const h = this.map.get(server);
+    if (!h || !marked(h.state)) return { open: true, probe: false };
+    if (t < h.until) return { open: false, health: structuredClone(h), waitMs: h.until - t };
+    if (h.probeAt && t - h.probeAt < PROBE_LEASE_MS) return { open: false, health: structuredClone(h), waitMs: PROBE_LEASE_MS - (t - h.probeAt) };
+    return { open: true, probe: true };
+  }
+
+  /** Non-mutating check: may a new connection to `server` be opened now? Does not claim the probe lease. */
+  peek(server: string): { open: true; probe: boolean } | { open: false; health: ServerHealth; waitMs: number } {
+    return this.check(server, this.now());
+  }
+
   /** May a new connection to `server` be opened now? A marked server: only once its wait ended, one probe at a time
    *  (the caller reports the probe's outcome with failed/worked). */
   gate(server: string): { open: true; probe: boolean } | { open: false; health: ServerHealth; waitMs: number } {
-    const h = this.map.get(server);
-    if (!h || !marked(h.state)) return { open: true, probe: false };
     const t = this.now();
-    if (t < h.until) return { open: false, health: structuredClone(h), waitMs: h.until - t };
-    if (h.probeAt && t - h.probeAt < PROBE_LEASE_MS) return { open: false, health: structuredClone(h), waitMs: PROBE_LEASE_MS - (t - h.probeAt) };
-    h.probeAt = t;
-    return { open: true, probe: true };
+    const r = this.check(server, t);
+    if (r.open && r.probe) this.map.get(server)!.probeAt = t;
+    return r;
   }
 
   failed(server: string, kind: FailKind, cause: string): Transition {

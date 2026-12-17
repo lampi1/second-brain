@@ -82,6 +82,21 @@ describe('ConnectorHealth', () => {
     expect([h.get('a').state, h.get('b').state]).toEqual(['ok', 'ok']);
   });
 
+  it('peek checks availability without consuming the probe lease', () => {
+    const c = clock(), h = new ConnectorHealth(c.now);
+    expect(h.peek('kb')).toEqual({ open: true, probe: false });
+    h.failed('kb', 'spawn', 'x');
+    expect(h.peek('kb')).toEqual({ open: true, probe: false });
+    h.failed('kb', 'spawn', 'x');
+    expect(h.peek('kb').open).toBe(false);
+    c.add(BACKOFF_MS.broken[0]!);
+    expect(h.peek('kb')).toEqual({ open: true, probe: true });
+    expect(h.peek('kb')).toEqual({ open: true, probe: true });
+    expect(h.gate('kb')).toEqual({ open: true, probe: true });
+    expect(h.peek('kb').open).toBe(false);
+    expect(h.gate('kb').open).toBe(false);
+  });
+
   it('kinds and wait texts', () => {
     expect([failKind('auth'), failKind('spawn'), failKind('timeout'), failKind('network'), failKind(undefined)]).toEqual(['auth', 'spawn', 'down', 'down', 'down']);
     expect([waitText(1), waitText(15 * 60_000), waitText(6 * 3_600_000)]).toEqual(['1 min', '15 min', '6 h']);

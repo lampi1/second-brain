@@ -86,6 +86,7 @@ import { answeredText, lastAnswered, lastTyped, ownItem, userAsked, userWords } 
 import { recordingTools, type RecordingsRead } from './recordings';
 import { newsTools, type NewsControl } from './news';
 import { activityTools, type ActivitiesControl } from './activities';
+import { ACTIVITY_SOURCE_NAME, type ActivityRun } from '../../shared/activities';
 import { childOutputTool } from './child-output';
 import { credentialsCardTool } from './credential-card-tool';
 import { agentsRecapTool } from './agents-recap';
@@ -359,9 +360,9 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
     },
     {
       name: 'app_digest',
-      description: `The status in ONE call, zero tokens: live Plans (waiting, running, stopped, unseen finished), every open chat with its state, what it waits for from the user (question text, permission, command), errors, last line, unread finished agents, git branch, long context; chats closed and commands the user ran; the user's PRs (build, votes, QA failures) and unread Task news from the app's last Task read (Azure DevOps). Use it for "stato" and when woken, instead of app_chats + app_chat_items per chat + app_pending; read a chat's items only when its line is not enough. since: "last" (what changed since your previous app_digest), an ISO time, or omit for everything; chats waiting or failed are always named, with their text when it is new since then (call without since for all of it).`,
+      description: `The status in ONE call, zero tokens: live Plans (waiting, running, stopped, unseen finished), every open chat with its state, what it waits for from the user (question text, permission, command), errors, last line, unread finished agents, git branch, long context; chats closed and commands the user ran; the user's PRs (build, votes, QA failures) and unread Task news from the app's last Task read (Azure DevOps); and scheduled activities (recent proposals with sender, title and action—never raw mail/chat bodies—plus enabled activities in error/capped state or global pause). Use it for "stato" and when woken, instead of app_chats + app_chat_items per chat + app_pending; read a chat's items only when its line is not enough. since: "last" (what changed since your previous app_digest), an ISO time, or omit for everything; chats waiting or failed are always named, with their text when it is new since then (call without since for all of it).`,
       inputSchema: obj({ since: str('"last", an ISO time, or omit') }),
-      run: a => {
+      run: async a => {
         const key = `app:${callerId ?? ''}`;
         const now = Date.now();
         const raw = typeof a.since === 'string' ? a.since.trim() : '';
@@ -369,13 +370,15 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
         const since = raw === 'last' ? (prev !== undefined && !(restarted !== undefined && restarted > prev) ? prev : null) : raw ? Date.parse(raw) : null;
         if (since !== null && Number.isNaN(since)) throw new Error('since: "last" oppure un orario ISO (es. 2026-10-13T18:00:00Z)');
         lastDigest.set(key, now);
-        return digest({
+        const text = digest({
           works: d.workflows?.projection(),
           plans: d.plans?.list() ?? [],
           chats: d.chats.list().map(muted), pending: [...d.chats.pending(), ...(d.commandAsks?.() ?? [])].map(muteAsk),
           runs: (d.runs?.() ?? []).filter(r => !delegated(r.chatId)), tasks: d.tasks?.() ?? null,
           now, since, selfId: caller()?.id, warnTokens: d.brain.settings().contextWarnTokens, branch: gitBranch,
         });
+        const activities = d.activities ? await activitiesDigest(d.activities, now, since) : null;
+        return activities ? { digest: text, activities } : text;
       },
     },
     {
@@ -997,6 +1000,66 @@ export function appControlTools(d: AppCtlDeps, callerId?: string): ToolDef[] {
     return d.chats.continueChat(target.id, { allowStart: false, ask: false, ...to, on: { harness: card.harness, model: card.model ?? null, effort: card.effort ?? null },
       promptPrefix: `${voice()}\n\n${APP_MOVED(target, card.harness)}\n\n${prompt}` });
   }
+}
+
+/** Compact scheduled-activity digest (zero tokens, never raw mail/chat bodies). */
+async function activitiesDigest(ctl: ActivitiesControl, now: number, since: number | null) {
+  const st = await ctl.state();
+  const list = Array.isArray(st?.activities) ? st.activities : [];
+  const paused = st?.paused === true;
+  const from = since ?? now - 24 * 3600_000;
+  const proposed: Array<{
+    activity: string;
+    source: string;
+    at: string;
+    proposals: Array<{ from?: string; title: string; action: string; url?: string }>;
+    count?: number;
+  }> = [];
+  const attention: Array<{ activity: string; source: string; status: 'error' | 'capped'; error?: string }> = [];
+
+  for (const a of list) {
+    const source = ACTIVITY_SOURCE_NAME[a.source] ?? a.source;
+    if (a.enabled && a.lastRun && (a.lastRun.status === 'error' || a.lastRun.status === 'capped')) {
+      attention.push({
+        activity: a.name,
+        source,
+        status: a.lastRun.status,
+        ...(a.lastRun.error ? { error: a.lastRun.error } : {}),
+      });
+    }
+    const hist = typeof ctl.history === 'function' ? await ctl.history({ id: a.id }) : [];
+    const seenIds = new Set<string>();
+    const runs: ActivityRun[] = [];
+    for (const r of [...(a.lastRun ? [a.lastRun] : []), ...(Array.isArray(hist) ? hist : [])]) {
+      if (!r || typeof r.id !== 'string' || seenIds.has(r.id)) continue;
+      seenIds.add(r.id);
+      runs.push(r);
+    }
+    for (const r of runs) {
+      if (r.at < from || r.status !== 'proposed') continue;
+      const items = Array.isArray(r.proposedItems) ? r.proposedItems : [];
+      if (!items.length && !(r.proposals > 0)) continue;
+      proposed.push({
+        activity: a.name,
+        source,
+        at: new Date(r.at).toISOString(),
+        proposals: items.map(p => ({
+          ...(p.from ? { from: p.from } : {}),
+          title: p.title,
+          action: p.action,
+          ...(p.url ? { url: p.url } : {}),
+        })),
+        ...(!items.length ? { count: r.proposals } : {}),
+      });
+    }
+  }
+  proposed.sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
+  if (!proposed.length && !attention.length && !paused) return null;
+  return {
+    ...(paused ? { paused: true } : {}),
+    ...(proposed.length ? { proposed } : {}),
+    ...(attention.length ? { attention } : {}),
+  };
 }
 
 /** A frame script for the screenshot's password mask, with a deadline (a page blocked by a dialog never answers). */

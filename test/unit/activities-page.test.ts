@@ -1,43 +1,34 @@
 // The pure side of the «Attività pianificate» page (src/renderer/lib/activities.ts) and the demo handlers that feed it
-// (src/main/ipc-handlers/activities-demo.ts): the form's strings become the same input the Orchestrator's tool validates,
-// wrong fields come back as errors, the run line reads «letti · tenuti · proposte · costo», and the demo catalog behaves
-// like the engine's contract (save, enable, run, pause, remove, history capped at 20).
+// (src/main/ipc-handlers/activities-demo.ts): Orchestrator prompt builders for create/edit, the run line «letti · tenuti
+// · proposte · costo», status tones, and the demo catalog (proposedItems, baseline run, ready connectors, zero-token
+// Gmail, and CRUD/history capped at 20).
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../src/renderer/sb', () => ({ sb: { invoke: vi.fn(), on: vi.fn() } }));
-import { activityTemplates, ACTIVITY_HISTORY_MAX, type ActivitiesState } from '../../src/shared/activities';
-import { blankDraft, draftFromInput, parseList, runLine, STATUS_TONE, validateDraft } from '../../src/renderer/lib/activities';
+import { ACTIVITY_HISTORY_MAX, type ActivitiesState } from '../../src/shared/activities';
+import { editActivityPrompt, newActivityPrompt, runLine, STATUS_TONE } from '../../src/renderer/lib/activities';
 import { activitiesDemoHandlers } from '../../src/main/ipc-handlers/activities-demo';
 
-describe('the form draft', () => {
-  it('splits lists on commas, semicolons and new lines, dropping empties', () => {
-    expect(parseList('a, b;\n c ,, ')).toEqual(['a', 'b', 'c']);
-    expect(parseList('')).toEqual([]);
+describe('Orchestrator prompt builders', () => {
+  it('builds a non-empty creation prompt for the Orchestrator', () => {
+    const p = newActivityPrompt();
+    expect(p).toContain('Nuova'.toLowerCase().slice(1)); // mentions "nuova attività"
+    expect(p).toMatch(/DevOps|Outlook|Teams|Gmail/);
   });
-  it('round-trips a template through the form', () => {
-    for (const tpl of activityTemplates()) {
-      const v = validateDraft(draftFromInput(tpl.input));
-      expect(v).toEqual({ ok: true, input: tpl.input });
-    }
-  });
-  it('shows the validator\'s errors for wrong fields, never fixing them silently', () => {
-    const d = { ...blankDraft('outlook'), name: 'Posta', propose: '', everyMin: '2', dailyCap: '500', useWindow: true, from: '19:00', to: '08:00' };
-    const v = validateDraft(d);
-    expect(v.ok).toBe(false);
-    if (!v.ok) {
-      expect(v.errors.join('|')).toMatch(/cosa proporre/);
-      expect(v.errors.join('|')).toMatch(/ogni quanti minuti/);
-      expect(v.errors.join('|')).toMatch(/tetto giornaliero/);
-      expect(v.errors.join('|')).toMatch(/fascia oraria/);
-    }
-  });
-  it('treats an empty number as an error, not as zero', () => {
-    const v = validateDraft({ ...blankDraft(), propose: 'x', everyMin: '' });
-    expect(v.ok).toBe(false);
+
+  it('builds an edit prompt naming the activity, its source, and its schedule', () => {
+    const p = editActivityPrompt({
+      name: 'DevOps: novità sui miei lavori',
+      source: 'devops',
+      scheduleText: 'ogni 30 min · lun-ven · 08:00-19:00',
+    });
+    expect(p).toContain('DevOps: novità sui miei lavori');
+    expect(p).toContain('DevOps');
+    expect(p).toContain('ogni 30 min · lun-ven · 08:00-19:00');
   });
 });
 
 describe('the run line and tones', () => {
-  it('writes read · kept · proposals · cost, «nessun costo» when nothing was measured', () => {
+  it('writes read · kept · proposals · cost, «costo 0» when nothing was measured', () => {
     expect(runLine({ read: 12, kept: 3, proposals: 1, costUsd: null })).toMatch(/^letti 12 · tenuti 3 · proposte 1 · /);
     expect(runLine({ read: 0, kept: 0, proposals: 0, costUsd: 0 })).toBe(runLine({ read: 0, kept: 0, proposals: 0, costUsd: null }));
   });
@@ -54,14 +45,29 @@ describe('the demo handlers', () => {
     const call = <K extends keyof typeof h>(k: K, arg: Parameters<(typeof h)[K]>[0]) => (h[k] as unknown as (a: unknown) => unknown)(arg);
     return { h, pushed, call };
   };
-  it('starts with four activities, one of them Gmail marked as costing tokens, and the three templates', async () => {
+
+  it('starts with four activities, ready connectors, zero-token Gmail, proposedItems, and a baseline run', async () => {
     const { call } = make();
     const s = await call('activities:state', undefined) as ActivitiesState;
     expect(s.activities).toHaveLength(4);
-    expect(s.templates).toHaveLength(3);
-    expect(s.activities.find(a => a.source === 'gmail')?.usesModelToRead).toBe(true);
+    expect(s.gmailConnector).toBe(true);
+    expect(s.connectors).toEqual({
+      devops: { ready: true },
+      outlook: { ready: true },
+      teams: { ready: true },
+      gmail: { ready: true },
+    });
+    expect(s.activities.find(a => a.source === 'gmail')?.usesModelToRead).toBe(false);
     expect(s.activities.every(a => a.scheduleText.startsWith('ogni'))).toBe(true);
+
+    const dev = s.activities.find(a => a.source === 'devops')!;
+    expect(dev.lastRun?.proposedItems?.length).toBeGreaterThanOrEqual(2);
+    expect(dev.lastRun?.proposedItems?.[0]?.from).toBeTruthy();
+
+    const devHistory = await call('activities:history', { id: dev.id }) as { baseline?: boolean }[];
+    expect(devHistory.some(r => r.baseline === true)).toBe(true);
   });
+
   it('switches an activity, pushes the new state, and the pause clears every next run', async () => {
     const { call, pushed } = make();
     const s0 = await call('activities:state', undefined) as ActivitiesState;
@@ -73,6 +79,7 @@ describe('the demo handlers', () => {
     expect(p.paused).toBe(true);
     expect(p.activities.every(a => a.nextAt === null)).toBe(true);
   });
+
   it('saves a new activity, refuses a wrong one, removes it', async () => {
     const { call } = make();
     const bad = await call('activities:save', { input: { name: 'x', source: 'teams', propose: '' } as never }) as { ok: boolean };
@@ -84,6 +91,7 @@ describe('the demo handlers', () => {
     expect(gone.state.activities).toHaveLength(4);
     expect((await call('activities:remove', { id: 'nope' }) as { ok: boolean }).ok).toBe(false);
   });
+
   it('a manual run lands first in the history, which never passes the cap', async () => {
     const { call } = make();
     const s0 = await call('activities:state', undefined) as ActivitiesState;

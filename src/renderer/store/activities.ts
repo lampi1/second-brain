@@ -1,9 +1,9 @@
 // The renderer's state of the «Attività pianificate» (ADR 0374): main pushes the whole ActivitiesState on 'activities:changed'
 // (after every change and every run's end); this store starts itself on the first use of the page, loads 'activities:state'
-// once and keeps the last value. Actions: save, switch, remove, global pause, «Esegui ora» and a activity's history; each
-// says its outcome with a toast and returns whether it worked (the form stays open on an error). Used by
+// once and keeps the last value. Actions: switch, remove, global pause, «Esegui ora» and an activity's history (creation
+// and edits go through the Orchestrator); each says its outcome with a toast and returns whether it worked. Used by
 // brain/pages/Activities.tsx.
-import type { ActivitiesState, ActivityInput, ActivityResult, ActivityRun } from '@shared/activities';
+import type { ActivitiesState, ActivityResult, ActivityRun } from '@shared/activities';
 import { createStore } from './createStore';
 import { toast } from './ui';
 import { t } from '../i18n';
@@ -39,8 +39,6 @@ async function call(f: () => Promise<ActivityResult>, okText?: string): Promise<
   try { return take(await f(), okText); } catch (e) { toast(t('activities.runFailed', { error: errText(e) }), 'err'); return false; }
 }
 
-export const saveActivity = (input: ActivityInput, id?: string): Promise<boolean> =>
-  call(() => window.sb.invoke('activities:save', id ? { id, input } : { input }), t('activities.saved'));
 export const setActivityOn = (id: string, on: boolean): Promise<boolean> => call(() => window.sb.invoke('activities:enable', { id, on }));
 export const removeActivity = (id: string): Promise<boolean> => call(() => window.sb.invoke('activities:remove', { id }), t('activities.removed'));
 export const runActivity = (id: string, name: string): Promise<boolean> => call(() => window.sb.invoke('activities:run', { id }), t('activities.runDone', { name }));

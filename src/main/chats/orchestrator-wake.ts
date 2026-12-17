@@ -145,10 +145,17 @@ export function wakeLine(e: WakeEvent): string {
 /** The label and the news only: what to do with it is in the Orchestrator's rules (orchestrator-role.ts WAKE_RULE),
  *  sent once per session instead of with every wake (the owner, 2026-10-20: no text twice). */
 export function wakeMessage(events: WakeEvent[]): string {
+  const chats = events.filter(e => !e.activity);
+  const activities = events.filter(e => e.activity === true);
   const asked = events.filter(e => e.asked).map(e => `«${e.title}»`);
   // what the user asked about (ADR 0371 point 4): one short line to him in this same turn, never a turn of its own
   const tell = asked.length ? [`L'utente ti aveva chiesto di ${asked.join(', ')}: diglielo ora in UNA riga breve (cosa è fatto; la chat da aprire solo se deve guardare), senza aspettare che lo richieda.`] : [];
-  return [APP_EVENT_LABEL, 'Novità dalle chat di lavoro:', ...events.map(wakeLine), ...tell].join('\n');
+  return [
+    APP_EVENT_LABEL,
+    ...(chats.length ? ['Novità dalle chat di lavoro:', ...chats.map(wakeLine)] : []),
+    ...(activities.length ? ['Novità dalle attività pianificate:', ...activities.map(wakeLine)] : []),
+    ...tell,
+  ].join('\n');
 }
 
 /** How the user answers a worker's request away from the PC (#370): a single Sì/No question of an engine's own tool goes

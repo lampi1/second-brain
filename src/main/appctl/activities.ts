@@ -10,10 +10,12 @@
 // docs/tasks/scheduled-activities.md). Tests: test/unit/appctl-activities.test.ts, with a fake ActivitiesControl.
 import {
   ACTIVITIES_MAX, ACTIVITY_ACTIONS, ACTIVITY_CAP_DEFAULT, ACTIVITY_CAP_MAX, ACTIVITY_EVERY_DEFAULT, ACTIVITY_EVERY_MAX, ACTIVITY_EVERY_MIN,
-  ACTIVITY_HISTORY_MAX, ACTIVITY_NAME_MAX, ACTIVITY_PROPOSE_MAX, ACTIVITY_SOURCES, ACTIVITY_SOURCE_NAME, readsAtZeroTokens, sumCost,
-  validateActivityInput, type ActivitiesState, type ActivityFilter, type ActivityInput, type ActivityResult, type ActivityRun,
+  ACTIVITY_HISTORY_MAX, ACTIVITY_NAME_MAX, ACTIVITY_PROPOSE_MAX, ACTIVITY_SOURCES, ACTIVITY_SOURCE_NAME, describeFilter, readsAtZeroTokens, sumCost,
+  validateActivityInput, type ActivitiesState, type ActivityInput, type ActivityResult, type ActivityRun,
   type ActivityRunStatus, type ActivityView,
 } from '../../shared/activities';
+
+export { describeFilter };
 
 type Maybe<T> = T | Promise<T>;
 
@@ -39,19 +41,14 @@ const STATUS_WORDS: Record<ActivityRunStatus, string> = {
   capped: 'ferma: raggiunto il tetto giornaliero', error: 'errore',
 };
 
-/** The filter in the user's words: «solo non lette · senza no-reply · mittenti: anna, bob». */
-export function describeFilter(f: ActivityFilter): string {
-  const parts = [
-    ...(f.unreadOnly ? ['solo non lette'] : []), ...(f.mentionsOnly ? ['solo dove ti nominano'] : []), ...(f.excludeNoReply ? ['senza no-reply'] : []),
-    ...(f.senders.length ? [`mittenti: ${f.senders.join(', ')}`] : []), ...(f.subjectWords.length ? [`titolo con: ${f.subjectWords.join(', ')}`] : []),
-  ];
-  return parts.length ? parts.join(' · ') : 'passa tutto';
-}
-
 function runRow(r: ActivityRun): object {
   return {
     at: iso(r.at), trigger: r.trigger === 'manual' ? 'a mano' : 'timer', result: STATUS_WORDS[r.status], status: r.status, read: r.read, kept: r.kept, proposals: r.proposals,
-    usedModel: r.usedModel, tokens: r.tokens, costUsd: usd(r.costUsd), model: r.model, seconds: Math.round(r.durationMs / 100) / 10, ...(r.error ? { error: r.error } : {}),
+    usedModel: r.usedModel, tokens: r.tokens, costUsd: usd(r.costUsd), model: r.model, seconds: Math.round(r.durationMs / 100) / 10,
+    ...(r.baseline ? { baseline: true } : {}),
+    ...(r.note ? { note: r.note } : {}),
+    ...(r.proposedItems?.length ? { proposedItems: r.proposedItems.map(p => ({ ...(p.from ? { from: p.from } : {}), title: p.title, action: p.action, ...(p.url ? { url: p.url } : {}) })) } : {}),
+    ...(r.error ? { error: r.error } : {}),
   };
 }
 
@@ -97,7 +94,7 @@ export function activityTools(svc: ActivitiesControl, now: () => number = Date.n
 
   return [{
     name: 'app_activity',
-    description: `The user's «Attività pianificate» (the page that replaced Task): things the app watches on a timer at ZERO tokens: DevOps, Outlook, Teams or Gmail. Each activity has a source (${ACTIVITY_SOURCES.join(', ')}), a schedule, a deterministic filter and the user's own sentence of what to propose. A run reads the source, keeps only what is new and passes the filter; only if something is left, ONE cheap AI pass (the only cost) decides if there is something to propose, and then you get one grouped news to bring to the user as Sì/No. Nothing is sent or changed by an activity: it only proposes. Do what the user asks at once, no confirmation: «attiva», «spegni», «crea un'attività che mi avvisa quando…», «cancella». One call = one action. action list: every activity with its rules in words, last run, today's passes and cost, the global pause, the ready-made templates; with \`id\` (id or name) one activity. action create: \`name\`, \`source\` and \`propose\` (the user's sentence, at most ${ACTIVITY_PROPOSE_MAX} characters) are required; \`schedule\` (everyMin ${ACTIVITY_EVERY_MIN}-${ACTIVITY_EVERY_MAX}, default ${ACTIVITY_EVERY_DEFAULT}; days: ISO 1 = Monday … 7 = Sunday, empty = every day; window {from, to} local HH:MM, from before to, null = all day), \`filter\` and \`dailyCap\` (triage passes per day, 1-${ACTIVITY_CAP_MAX}, default ${ACTIVITY_CAP_DEFAULT}; at the cap it stops and says so) are optional; it starts OFF unless you pass \`enabled: true\`: if the user wants it watching, pass it. The filter fields: \`senders\` (the sender contains one of these words), \`subjectWords\` (the title contains one), \`mentionsOnly\`, \`unreadOnly\`, \`excludeNoReply\`; empty = everything passes, so a narrow filter is what keeps it cheap. At most ${ACTIVITIES_MAX} activities, names unique. action update: \`id\` plus only the fields to change (schedule and filter merge over the current ones). action enable / disable: \`id\`. action delete: \`id\`; its history goes with it, do it only when the user asks. action run: \`id\`, one run now (counted against the daily cap): returns what it read, kept, proposed and cost. action history: \`id\`, the last ${ACTIVITY_HISTORY_MAX} runs, newest first. A wrong field is refused with the reason in Italian: fix it and call again. Answers never carry the text of a mail or message.`,
+    description: `The user's «Attività pianificate» (the page that replaced Task): things the app watches on a timer at ZERO tokens: DevOps, Outlook, Teams or Gmail. Each activity has a source (${ACTIVITY_SOURCES.join(', ')}), a schedule, a deterministic filter and the user's own sentence of what to propose. A run reads the source, keeps only what is new and passes the filter; only if something is left, ONE cheap AI pass (the only cost) decides if there is something to propose, and then you get one grouped news to bring to the user as Sì/No. Nothing is sent or changed by an activity: it only proposes. Do what the user asks at once, no confirmation: «attiva», «spegni», «crea un'attività che mi avvisa quando…», «cancella». One call = one action. action list: every activity with its rules in words, last run, today's passes and cost, the global pause, connector readiness, the ready-made templates; with \`id\` (id or name) one activity. action create: \`name\`, \`source\` and \`propose\` (the user's sentence, at most ${ACTIVITY_PROPOSE_MAX} characters) are required; \`schedule\` (everyMin ${ACTIVITY_EVERY_MIN}-${ACTIVITY_EVERY_MAX}, default ${ACTIVITY_EVERY_DEFAULT}; days: ISO 1 = Monday … 7 = Sunday, empty = every day; window {from, to} local HH:MM, from before to, null = all day), \`filter\` and \`dailyCap\` (triage passes per day, 1-${ACTIVITY_CAP_MAX}, default ${ACTIVITY_CAP_DEFAULT}; at the cap it stops and says so) are optional; it starts OFF unless you pass \`enabled: true\`: if the user wants it watching, pass it. The filter fields: \`senders\` (the sender contains one of these words), \`subjectWords\` (the title contains one), \`mentionsOnly\`, \`unreadOnly\`, \`excludeNoReply\`; empty = everything passes, so a narrow filter is what keeps it cheap. At most ${ACTIVITIES_MAX} activities, names unique. action update: \`id\` plus only the fields to change (schedule and filter merge over the current ones). action enable / disable: \`id\`. action delete: \`id\`; its history goes with it, do it only when the user asks. action run: \`id\`, one run now (counted against the daily cap): returns what it read, kept, proposed and cost. action history: \`id\`, the last ${ACTIVITY_HISTORY_MAX} runs, newest first. action pause: \`paused\` true turns on the global pause (no automatic runs; manual runs still work), false resumes. A wrong field is refused with the reason in Italian: fix it and call again. Answers never carry the text of a mail or message.`,
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     inputSchema: { type: 'object', properties: {
       action: { type: 'string', enum: [...ACTIVITY_ACTIONS] },
@@ -125,6 +122,7 @@ export function activityTools(svc: ActivitiesControl, now: () => number = Date.n
         if (ref(a.id)) { const { a: one } = await find(a.id); return { activity: row(one, st.gmailConnector) }; }
         return {
           paused: st.paused, ...(st.paused ? { note: 'Pausa generale: nessuna attività parte da sola (a mano sì).' } : {}),
+          ...(st.connectors ? { connectors: st.connectors } : {}),
           activities: st.activities.map(x => row(x, st.gmailConnector)),
           todayCostUsd: usd(sumCost(st.activities.map(x => ({ costUsd: x.todayCostUsd })))),
           readyMade: st.templates.map(t => ({ template: t.id, name: t.label, source: ACTIVITY_SOURCE_NAME[t.input.source], propose: t.input.propose })),
@@ -170,7 +168,12 @@ export function activityTools(svc: ActivitiesControl, now: () => number = Date.n
         const r = await svc.run({ id: cur.id });
         if (!r.ok) throw new Error(r.error);
         const last = r.run ?? r.state.activities.find(x => x.id === cur.id)?.lastRun ?? null;
-        return { ran: cur.name, run: last ? runRow(last) : null, ...(last?.proposals ? { next: 'Le proposte sono arrivate come notizia: portale all\'utente una alla volta.' } : {}), at: iso(now()) };
+        const next = last?.baseline
+          ? 'Prima lettura di base completata: da ora i prossimi giri segnaleranno solo le novità.'
+          : last?.proposals
+            ? 'Le proposte sono arrivate come notizia: portale all\'utente una alla volta.'
+            : undefined;
+        return { ran: cur.name, run: last ? runRow(last) : null, ...(next ? { next } : {}), at: iso(now()) };
       }
       if (action === 'history') {
         const { a: cur } = await find(a.id);

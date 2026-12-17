@@ -339,6 +339,7 @@ export const brainBridge: DiscussBridge = {
     const r = orchestratorId();
     if (!r) return false;
     setDraft(r, text, () => onSent({ id: r, title: app.get().chats[r]?.title ?? 'Orchestrator' }));
+    setOrchestratorOpen(true);
     focusChat(r);
     return true;
   },

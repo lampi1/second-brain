@@ -19,11 +19,11 @@ import { withApiModels } from './engines/sessions';
 import { engineOn } from './engines/policy';
 import { ActivitiesService } from './activities/service';
 import { devopsReader } from './activities/sources/devops';
-import { mcpReader, outlookConfig, teamsConfig } from './activities/sources/mcp';
+import { createTeamsReader, mcpReader, outlookConfig } from './activities/sources/mcp';
 import { createGmailReader } from './activities/sources/gmail';
 import { defaultLocate } from './tasks/service';
-import type { ActivitySource, ActivitySourceReader } from '../shared/activities';
-import type { McpServerDef } from '../shared/mcp-servers';
+import type { ActivityConnectorStatus, ActivitySource, ActivitySourceReader } from '../shared/activities';
+import type { McpServerDef, McpTestResult } from '../shared/mcp-servers';
 import type { McpServersService } from './mcp-servers/service';
 import type { OrchestratorWake } from './chats/orchestrator-wake';
 import type { BrainService } from './services';
@@ -127,6 +127,54 @@ export function gmailServerId(servers: readonly Pick<McpServerDef, 'id' | 'url' 
   return servers.find(s => s.enabled && !s.awaiting && hostOf(s.url) === GMAIL_MCP_HOST)?.id ?? null;
 }
 
+type McpServerCandidate = Pick<McpServerDef, 'id' | 'enabled' | 'awaiting'> & { lastTest?: Pick<McpTestResult, 'tools'> | null };
+type McpTestsMap = Readonly<Record<string, Pick<McpTestResult, 'tools'> | null | undefined>>;
+
+function findMcpServer(
+  servers: readonly McpServerCandidate[],
+  preferredId: string,
+  tools: readonly string[],
+  tests?: McpTestsMap,
+): string | null {
+  const ready = servers.filter(s => s.enabled && !s.awaiting);
+  if (ready.some(s => s.id === preferredId)) return preferredId;
+  return ready.find(s => {
+    const list = s.lastTest?.tools ?? tests?.[s.id]?.tools;
+    return list?.some(t => tools.includes(t.name));
+  })?.id ?? null;
+}
+
+/** The Outlook connector: `'outlook-msoutlook-mcp'` when enabled and not awaiting «Attiva», else the first enabled
+ *  non-awaiting server whose tested tools include `'outlook_list_emails'`. */
+export function outlookServerId(servers: readonly McpServerCandidate[], tests?: McpTestsMap): string | null {
+  return findMcpServer(servers, 'outlook-msoutlook-mcp', ['outlook_list_emails'], tests);
+}
+
+/** The Teams connector: `'teams-msteams-mcp'` when enabled and not awaiting «Attiva», else the first enabled
+ *  non-awaiting server whose tested tools include `'teams_get_activity'` or `'teams_get_unread'`. */
+export function teamsServerId(servers: readonly McpServerCandidate[], tests?: McpTestsMap): string | null {
+  return findMcpServer(servers, 'teams-msteams-mcp', ['teams_get_activity', 'teams_get_unread'], tests);
+}
+
+/** Per-source connector readiness shown by the Activities page and `app_activity`. */
+export function activityConnectorStatuses(
+  hasDevops: boolean,
+  ids: { outlook: string | null; teams: string | null; gmail: string | null },
+  held: (serverId: string) => string | null,
+): Record<ActivitySource, ActivityConnectorStatus> {
+  const mcpStatus = (label: string, id: string | null): ActivityConnectorStatus => {
+    if (!id) return { ready: false, reason: `${label} non è collegato (Impostazioni → Connettori)` };
+    const reason = held(id);
+    return reason ? { ready: false, reason } : { ready: true };
+  };
+  return {
+    devops: hasDevops ? { ready: true } : { ready: false, reason: 'manca lo script di lettura di DevOps (devops-me.mjs)' },
+    outlook: mcpStatus('Outlook', ids.outlook),
+    teams: mcpStatus('Teams', ids.teams),
+    gmail: mcpStatus('Gmail', ids.gmail),
+  };
+}
+
 /** «Attività pianificate» (ADR 0374): the engine with its readers. DevOps = the app's devops-me.mjs (zero tokens; a good
  *  read also refreshes the Task data the brief and the chips use); Outlook and Teams = tools/call on the user's connectors
  *  through the MCP gateway (zero tokens, held back while a connector needs its login); Gmail = Google's Gmail connector
@@ -136,6 +184,8 @@ export function buildActivities(ctx: Ctx, brain: BrainService, headless: Headles
   const claude = () => engineInfos().find(e => e.kind === 'claude' && engineOn(brain.settings(), e.id)) ?? null;
   const call = (server: string, tool: string, args: Record<string, unknown>) => mcpServers.gateway.callServer(server, tool, args);
   const held = (server: string) => mcpServers.gateway.heldReason(server);
+  const outlookId = (): string | null => outlookServerId(mcpServers.state().servers);
+  const teamsId = (): string | null => teamsServerId(mcpServers.state().servers);
   const gmailId = (): string | null => gmailServerId(mcpServers.state().servers);
   const readers: Record<ActivitySource, ActivitySourceReader> = {
     // ONE DevOps read per run: the Task service reads (news, PRs, QA) and the activity takes the news answer of that same read
@@ -143,9 +193,9 @@ export function buildActivities(ctx: Ctx, brain: BrainService, headless: Headles
       const root = brain.info().brainRoot;
       return root && defaultLocate(root) ? tasks.newsRun(days) : null;
     }),
-    outlook: mcpReader(outlookConfig(), { call, held }),
-    teams: mcpReader(teamsConfig(), { call, held }),
-    gmail: createGmailReader({ serverId: () => gmailId(), call }),
+    outlook: mcpReader(outlookConfig(outlookId), { call, held }),
+    teams: createTeamsReader({ server: teamsId, call, held }),
+    gmail: createGmailReader({ serverId: gmailId, call }),
   };
   const dir = path.join(ctx.userData, 'activities');
   return new ActivitiesService({
@@ -163,5 +213,14 @@ export function buildActivities(ctx: Ctx, brain: BrainService, headless: Headles
     notify: n => wake.activityNews({ id: n.runId, activityId: n.activityId, title: n.activityName, text: n.text }),
     emit: st => ctx.emitter.emit('activities:changed', st),
     gmailConnector: () => gmailId() !== null,
+    connectors: () => {
+      const root = brain.info().brainRoot;
+      const { servers } = mcpServers.state();
+      return activityConnectorStatuses(
+        Boolean(root && defaultLocate(root)),
+        { outlook: outlookServerId(servers), teams: teamsServerId(servers), gmail: gmailServerId(servers) },
+        held,
+      );
+    },
   });
 }

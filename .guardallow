@@ -733,3 +733,5 @@ docs/screenshots/plans.webp binary-media sha256:18b0594011f69f950b84015ac789b470
 # Remove run-outcome rating row (2026-12-15): refreshed affected README screenshots, visually inspected.
 docs/screenshots/grindhouse.webp binary-media sha256:921ca1f9f80e48cea98d47189d011a7417c2a207055bd0154707d8caaa3dc5c9
 docs/screenshots/browser.webp binary-media sha256:5c9322b287b5d1c4803e0275c1c22c7f89cfde137146691d690313cfaa641f42
+# Scheduled activities redesign (2026-12-17): refreshed README screenshot, visually inspected.
+docs/screenshots/activities.webp binary-media sha256:d8886671d67f054e64beb4ac53826635eb53ca47ff72588c9e60aeac4c8c1feb

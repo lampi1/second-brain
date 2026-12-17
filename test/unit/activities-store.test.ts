@@ -9,13 +9,13 @@ import path from 'node:path';
 import { ActivitiesStore, OUTBOX_MAX, emptySaved, savedOf } from '../../src/main/activities/store';
 import { mcpReader, MCP_READ_ONLY_TOOLS, type McpSourceConfig } from '../../src/main/activities/sources/mcp';
 import { gmailServerId } from '../../src/main/wiring-builders';
-import { defaultActivity, type Activity } from '../../src/shared/activities';
+import { defaultActivity, TRIAGE_PROPOSALS_MAX, type Activity } from '../../src/shared/activities';
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
 const tmpFile = (): string => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'activities-store-')); dirs.push(d); return path.join(d, 'activities.json'); };
 const act = (id: string): Activity => ({ ...defaultActivity('outlook'), name: 'Posta', propose: 'x', id, createdAt: 1, updatedAt: 2 });
-const news = (activityId: string, n: number) => ({ runId: `r${n}`, activityId, activityName: 'Posta', source: 'outlook' as const, proposals: [{ key: 'a', title: 'A', action: 'Rispondi' }], text: `t${n}` });
+const news = (activityId: string, n: number) => ({ runId: `r${n}`, activityId, activityName: 'Posta', source: 'outlook' as const, proposals: [{ key: 'a', from: 'Pippo', title: 'A', action: 'Rispondi' }], text: `t${n}` });
 
 describe('activities store', () => {
   it('round trip: cursor (ready), triage counter and outbox come back as saved', () => {
@@ -29,7 +29,42 @@ describe('activities store', () => {
     const back = new ActivitiesStore(file).load();
     expect(back.cursors.a1).toEqual({ at: 5, keys: ['k'], ready: true });
     expect(back.triage.a1).toEqual({ day: '2026-11-28', n: 7 });
-    expect(back.outbox).toEqual([expect.objectContaining({ runId: 'r1', activityId: 'a1', text: 't1' })]);
+    expect(back.outbox).toEqual([expect.objectContaining({ runId: 'r1', activityId: 'a1', text: 't1', proposals: [{ key: 'a', from: 'Pippo', title: 'A', action: 'Rispondi' }] })]);
+  });
+
+  it('validates and restores proposedItems on history runs (stripping control chars, capping length and count)', () => {
+    const tooMany = Array.from({ length: TRIAGE_PROPOSALS_MAX + 3 }, (_, i) => ({
+      key: `k${i}`,
+      from: `Sender\n\u0007 ${i}`,
+      title: `Title\t${i}`,
+      action: `Action ${i}`,
+      url: `https://example.test/${i}`,
+    }));
+    const back = savedOf({
+      activities: [act('a1')],
+      history: {
+        a1: [{
+          id: 'run1',
+          at: 100,
+          status: 'proposed',
+          proposals: 2,
+          proposedItems: [
+            { key: '', title: 'Missing key', action: 'skip' },
+            { key: 'ok', title: 'Valid', action: '' },
+            ...tooMany,
+          ],
+        }],
+      },
+    });
+    const run = back.history.a1![0]!;
+    expect(run.proposedItems).toHaveLength(TRIAGE_PROPOSALS_MAX);
+    expect(run.proposedItems![0]).toEqual({
+      key: 'k0',
+      from: 'Sender 0',
+      title: 'Title 0',
+      action: 'Action 0',
+      url: 'https://example.test/0',
+    });
   });
 
   it('a cursor without «ready» (an older file): one that already looked at something stays ready, an empty one starts from a baseline', () => {

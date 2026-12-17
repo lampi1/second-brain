@@ -52,7 +52,7 @@ describe('app_activity', () => {
     const { tool } = make();
     expect(tool.name).toBe('app_activity');
     expect(tool.annotations?.readOnlyHint).toBe(false);
-    for (const w of ['senders', 'subjectWords', 'mentionsOnly', 'unreadOnly', 'excludeNoReply', 'dailyCap', '100', 'ZERO tokens']) expect(tool.description, w).toContain(w);
+    for (const w of ['senders', 'subjectWords', 'mentionsOnly', 'unreadOnly', 'excludeNoReply', 'dailyCap', '100', 'ZERO tokens', 'action pause']) expect(tool.description, w).toContain(w);
   });
 
   it('list: empty catalog says how to start and offers the ready-made ones', async () => {
@@ -78,12 +78,15 @@ describe('app_activity', () => {
     expect(r.todayCostUsd).toBe(0.0246);
   });
 
-  it('list with an id (or a name) gives that activity only; a pause is said', async () => {
+  it('list with an id (or a name) gives that activity only; a pause and connectors are said', async () => {
     const t = make([make().input('Teams menzioni', { source: 'teams' }), make().input('Outlook')]);
     t.st.paused = true;
+    t.st.connectors = { outlook: { ready: true }, gmail: { ready: false, reason: 'non collegato' } };
     const one = await t.call({ action: 'list', id: 'teams MENZIONI' });
     expect(one.activity.name).toBe('Teams menzioni');
-    expect((await t.call({ action: 'list' })).note).toMatch(/Pausa/);
+    const all = await t.call({ action: 'list' });
+    expect(all.note).toMatch(/Pausa/);
+    expect(all.connectors).toEqual(t.st.connectors);
   });
 
   it('create: fills the defaults, starts off, and refuses a second one with the same name', async () => {
@@ -184,13 +187,34 @@ describe('app_activity', () => {
     await expect(t.call({ action: 'delete', id: 'Teams' })).rejects.toThrow('sta girando: riprova tra un momento');
   });
 
-  it('run: one run now, with what it read, kept, proposed and cost; capped and failed runs are told', async () => {
+  it('run: one run now, with what it read, kept, proposed and cost; baseline, note, proposedItems and capped/failed runs are told', async () => {
     const t = make();
     t.svc.save({ input: t.input('Mail') });
     const r = await t.call({ action: 'run', id: 'Mail' });
     expect(r.ran).toBe('Mail');
     expect(r.run).toMatchObject({ trigger: 'a mano', read: 12, kept: 3, proposals: 2, costUsd: 0.0123, tokens: 1800, seconds: 2.3 });
     expect(r.next).toMatch(/una alla volta/);
+    t.svc.run = () => ({ ok: true, id: 'a1', state: t.st, run: run({ status: 'idle', baseline: true, proposals: 0, kept: 0, usedModel: false, tokens: null, costUsd: null }) });
+    const base = await t.call({ action: 'run', id: 'a1' });
+    expect(base.run).toMatchObject({ baseline: true });
+    expect(base.next).toBe('Prima lettura di base completata: da ora i prossimi giri segnaleranno solo le novità.');
+    t.svc.run = () => ({
+      ok: true,
+      id: 'a1',
+      state: t.st,
+      run: run({
+        status: 'proposed',
+        proposals: 1,
+        note: 'Coda piena',
+        proposedItems: [{ key: 'k1', from: 'Pippo', title: 'Deploy', action: 'Rispondi', url: 'https://example.test/1' }],
+      }),
+    });
+    const prop = await t.call({ action: 'run', id: 'a1' });
+    expect(prop.run).toMatchObject({
+      note: 'Coda piena',
+      proposedItems: [{ from: 'Pippo', title: 'Deploy', action: 'Rispondi', url: 'https://example.test/1' }],
+    });
+    expect(prop.run.proposedItems[0]).not.toHaveProperty('key');
     t.svc.run = () => ({ ok: true, id: 'a1', state: t.st, run: run({ status: 'capped', proposals: 0, kept: 0, usedModel: false, tokens: null, costUsd: null }) });
     expect((await t.call({ action: 'run', id: 'a1' })).run).toMatchObject({ result: 'ferma: raggiunto il tetto giornaliero', costUsd: null });
     t.svc.run = () => ({ ok: false, error: 'le attività pianificate non sono ancora pronte' });

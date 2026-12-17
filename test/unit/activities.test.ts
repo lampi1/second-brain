@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACTIVITY_HISTORY_MAX, TRIAGE_ITEM_CHARS, TRIAGE_MAX_ITEMS, activityTemplates, clipForTriage, dayKey, defaultActivity, defaultFilter,
-  describeSchedule, inSchedule, isNoReply, nextRunAt, passesFilter, readsAtZeroTokens, selectNew, sumCost, triageToday, trimHistory,
-  validateActivityInput, validateSchedule, type ActivityItem, type ActivityRun,
+  describeFilter, describeSchedule, inSchedule, isNoReply, nextRunAt, passesFilter, readsAtZeroTokens, selectNew, sumCost, triageToday, trimHistory,
+  validateActivityInput, validateSchedule, type ActivitiesState, type ActivityConnectorStatus, type ActivityItem, type ActivityProposal, type ActivityRun,
 } from '../../src/shared/activities';
 import { EVENT_CHANNELS, INVOKE_CHANNELS } from '../../src/shared/contract';
 
@@ -183,9 +183,42 @@ describe('history and cost', () => {
   });
 });
 
+describe('describeFilter', () => {
+  it('returns "passa tutto" when no filter rule is active', () => {
+    expect(describeFilter(defaultFilter())).toBe('passa tutto');
+  });
+  it('joins active rules in order with " · "', () => {
+    expect(describeFilter({
+      unreadOnly: true,
+      mentionsOnly: true,
+      excludeNoReply: true,
+      senders: ['anna', 'bob'],
+      subjectWords: ['bug', 'urgente'],
+    })).toBe('solo non lette · solo dove ti nominano · senza no-reply · mittenti: anna, bob · titolo con: bug, urgente');
+  });
+  it('includes only the active subset in order', () => {
+    expect(describeFilter({ ...defaultFilter(), unreadOnly: true, senders: ['anna'] })).toBe('solo non lette · mittenti: anna');
+    expect(describeFilter({ ...defaultFilter(), excludeNoReply: true, subjectWords: ['fattura'] })).toBe('senza no-reply · titolo con: fattura');
+  });
+});
+
 describe('the contract', () => {
   it('carries the activities channels and no removed schedule/flow channel', () => {
     for (const c of ['activities:state', 'activities:save', 'activities:enable', 'activities:remove', 'activities:pause', 'activities:run', 'activities:history']) expect(INVOKE_CHANNELS as readonly string[]).toContain(c);
     expect(EVENT_CHANNELS as readonly string[]).toContain('activities:changed');
+  });
+  it('supports optional proposal sender, run proposedItems, and connector readiness on ActivitiesState', () => {
+    const proposal: ActivityProposal = { key: 'k1', from: 'Anna Rossi', title: 'Bug', action: 'Controlla' };
+    const r = run('r1', 100, { proposals: 1, proposedItems: [proposal] });
+    const connector: ActivityConnectorStatus = { ready: false, reason: 'accesso scaduto' };
+    const state: ActivitiesState = {
+      activities: [],
+      paused: false,
+      gmailConnector: false,
+      connectors: { outlook: { ready: true }, gmail: connector },
+      templates: [],
+    };
+    expect(r.proposedItems?.[0]?.from).toBe('Anna Rossi');
+    expect(state.connectors?.gmail?.reason).toBe('accesso scaduto');
   });
 });

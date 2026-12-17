@@ -85,3 +85,16 @@ no scheduled requests, no routines in the app)
   default prompt, and `--setting-sources=local` leaves out the user and project memory, output style and plugin hooks. A
   triage drops from about 9.9k tokens to about 2.4k plus its data. `--bare` is not usable (it never reads the OAuth login).
   Used by the activities triage and the news summary; other engines ignore it.
+
+## Addendum: real readers, proactive Orchestrator alerts, and Orchestrator-first UI
+
+- **Real source readers & connector health (`src/main/activities/sources/`, `src/main/mcp-servers/health.ts`).**
+  - Outlook (`outlookConfig` + `mapOutlook` in `mcp.ts`): parses both `outlook-msoutlook-mcp` plain-text `--- Message N ---` blocks and JSON payloads, with `mark_read: false`.
+  - Teams (`createTeamsReader` in `teams.ts`): zero-token reader calling `teams_get_activity` (skipping `reaction` noise) and, unless `mentionsOnly`, `teams_get_unread` + bounded `teams_get_thread` (`markRead: false`, skipping `isFromMe`), merging and deduplicating by key.
+  - DevOps (`devops.ts`): includes `newsLine` context and unseen vote/review cursor handling (`review:`).
+  - `ConnectorHealth.peek` (`health.ts`) returns the current hold reason without mutating the cooldown/retry state; `outlookServerId` and `teamsServerId` (`wiring-builders.ts`) dynamically resolve enabled, non-awaiting connectors (or tool-tested fallbacks) and expose per-source `connectors` readiness.
+- **Proactive Orchestrator integration (`src/main/activities/`, `src/main/chats/orchestrator-wake.ts`, `src/main/agents/orchestrator-role.ts`, `src/main/appctl/`).**
+  - `ActivityProposal` carries `from`, and `ActivityRun` persists `proposedItems` so `app_activity` and `app_digest` expose proposal details without mail/chat bodies.
+  - `OrchestratorWake` delivers scheduled activity proposals in a dedicated `Novità dalle attività pianificate:` wake section, matched by `ORCHESTRATOR_RULES` proactive alert guidance.
+- **Orchestrator-first UI redesign (`src/renderer/brain/pages/Activities.tsx`, `src/shared/concept-guide.ts`).**
+  - Manual creation/edit forms and template buttons were removed from the Activities page: «Nuova attività» and row «Modifica» draft ready prompts directly into the Orchestrator (`draftToOrchestrator` opens the Orchestrator column).

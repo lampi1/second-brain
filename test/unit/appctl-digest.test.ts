@@ -6,6 +6,8 @@ import type { ChatSummary, TasksState, PendingRequest, RunInfo } from '../../src
 import { ago, askLine, digest, prLines } from '../../src/main/appctl/digest';
 import { appControlTools } from '../../src/main/appctl/tools';
 import type { BrainService, BrowserService, ChatService } from '../../src/main/services';
+import type { ActivitiesControl } from '../../src/main/appctl/activities';
+import { activityTemplates, defaultFilter, type ActivitiesState, type ActivityRun, type ActivityView } from '../../src/shared/activities';
 
 const NOW = Date.parse('2026-10-13T18:00:00Z');
 const MIN = 60_000;
@@ -148,5 +150,83 @@ describe('app_digest', () => {
     expect(t).toContain('«Web · unread» (Claude, unread): turno finito 10 min fa · ultima riga «Finito tutto.» · non letto');
     expect(t).not.toContain('Visto.» · non letto');
     expect(t).toContain('«Web · closedUnread» chiusa 3 min fa (automaticamente; chiusura ≠ lavoro completato) · ultima riga «Chiusa.» · non letto');
+  });
+
+  it('the tool surfaces scheduled activity proposals, error/capped attention and pause without raw bodies', async () => {
+    const now = Date.now();
+    const mkView = (id: string, name: string, source: ActivityView['source'], enabled: boolean, lastRun: ActivityRun | null): ActivityView => ({
+      id, name, source, enabled, dailyCap: 20, propose: 'proponi',
+      schedule: { everyMin: 30, days: [], window: null }, scheduleText: 'ogni 30 min',
+      filter: defaultFilter(), createdAt: now - 10_000, updatedAt: now - 10_000,
+      lastRun, nextAt: enabled ? now + 60_000 : null, running: false, todayTriage: 1, todayCostUsd: 0.001, usesModelToRead: false,
+    });
+    const proposedRun: ActivityRun = {
+      id: 'r-prop', activityId: 'a1', at: now - 5 * MIN, durationMs: 500, trigger: 'timer', status: 'proposed',
+      read: 2, kept: 1, proposals: 1,
+      proposedItems: [{ key: 'm1', from: 'Pippo', title: 'Deploy', action: 'Pippo chiede conferma sul deploy: rispondi con l\'orario', url: 'https://example.test/m1' }],
+      usedModel: true, tokens: 100, costUsd: 0.001, model: 'cheap',
+    };
+    const oldProposedRun: ActivityRun = {
+      ...proposedRun, id: 'r-old', at: now - 2 * 3600_000,
+    };
+    const errorRun: ActivityRun = {
+      id: 'r-err', activityId: 'a2', at: now - 10 * MIN, durationMs: 100, trigger: 'timer', status: 'error',
+      read: 0, kept: 0, proposals: 0, usedModel: false, tokens: null, costUsd: null, model: null, error: 'accesso scaduto',
+    };
+    const cappedRun: ActivityRun = {
+      id: 'r-cap', activityId: 'a3', at: now - 15 * MIN, durationMs: 100, trigger: 'timer', status: 'capped',
+      read: 1, kept: 1, proposals: 0, usedModel: false, tokens: null, costUsd: null, model: null, error: 'Tetto giornaliero raggiunto',
+    };
+    const disabledErrorRun: ActivityRun = {
+      ...errorRun, id: 'r-dis', activityId: 'a4',
+    };
+    const st: ActivitiesState = {
+      paused: true, gmailConnector: false, templates: activityTemplates(),
+      activities: [
+        mkView('a1', 'Posta', 'outlook', true, { ...proposedRun, id: 'r-idle', at: now - MIN, status: 'idle', proposals: 0, proposedItems: undefined }),
+        mkView('a2', 'Teams', 'teams', true, errorRun),
+        mkView('a3', 'DevOps', 'devops', true, cappedRun),
+        mkView('a4', 'Spenta', 'outlook', false, disabledErrorRun),
+      ],
+    };
+    const activities: ActivitiesControl = {
+      state: () => st,
+      history: ({ id }) => (id === 'a1' ? [proposedRun, oldProposedRun] : []),
+      save: () => { throw new Error('unused'); },
+      enable: () => { throw new Error('unused'); },
+      remove: () => { throw new Error('unused'); },
+      run: () => { throw new Error('unused'); },
+      pause: () => st,
+    };
+    const chats = { list: () => [], pending: () => [], items: () => [] } as unknown as ChatService;
+    const brain = { settings: () => ({ contextWarnTokens: 200_000 }) } as unknown as BrainService;
+    const tool = appControlTools({ chats, browser: {} as BrowserService, brain, window: () => null, emitUi: () => {}, version: '0', tasks: () => null, activities }).find(t => t.name === 'app_digest')!;
+
+    const first = await tool.run({}) as { digest: string; activities: { paused?: boolean; proposed?: unknown[]; attention?: unknown[] } };
+    expect(typeof first.digest).toBe('string');
+    expect(first.activities.paused).toBe(true);
+    expect(first.activities.proposed).toHaveLength(2);
+    expect(first.activities.proposed![0]).toEqual({
+      activity: 'Posta',
+      source: 'Outlook',
+      at: new Date(proposedRun.at).toISOString(),
+      proposals: [{ from: 'Pippo', title: 'Deploy', action: 'Pippo chiede conferma sul deploy: rispondi con l\'orario', url: 'https://example.test/m1' }],
+    });
+    expect(first.activities.attention).toEqual([
+      { activity: 'Teams', source: 'Teams', status: 'error', error: 'accesso scaduto' },
+      { activity: 'DevOps', source: 'DevOps', status: 'capped', error: 'Tetto giornaliero raggiunto' },
+    ]);
+    expect(JSON.stringify(first)).not.toMatch(/Spenta|body|snippet/);
+
+    // since "last": old proposed runs are filtered out, sticky paused & attention remain; when clean & unpaused, returns string
+    const second = await tool.run({ since: 'last' }) as { digest: string; activities: { paused?: boolean; proposed?: unknown[]; attention?: unknown[] } };
+    expect(second.activities.proposed).toBeUndefined();
+    expect(second.activities.paused).toBe(true);
+    expect(second.activities.attention).toHaveLength(2);
+
+    st.paused = false;
+    st.activities = [mkView('a1', 'Posta', 'outlook', true, { ...proposedRun, id: 'r-idle', at: now - MIN, status: 'idle', proposals: 0, proposedItems: undefined })];
+    const clean = await tool.run({ since: 'last' });
+    expect(typeof clean).toBe('string');
   });
 });

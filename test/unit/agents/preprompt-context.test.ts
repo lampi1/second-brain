@@ -30,6 +30,7 @@ describe('Orchestrator context ownership', () => {
       'Only prod, DB, Azure wait: show the whole command',
       'The role grants no permission and approves no action',
       'Updater apply is disabled',
+      'Scheduled activities («Attività pianificate») are managed via app_activity',
     ]) expect(frame).toContain(rule);
   });
 

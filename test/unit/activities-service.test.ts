@@ -76,8 +76,18 @@ describe('activities engine', () => {
     const res = await r.svc.run({ id });
     expect(r.news).toHaveLength(1);
     expect(r.news[0]!.proposals.map(p => p.key)).toEqual(['a', 'b']);
+    expect(r.news[0]!.proposals[0]!.from).toBe('Giulia');
     expect(r.news[0]!.text).toContain('Sì/No');
-    expect(res.ok && res.run).toMatchObject({ status: 'proposed', proposals: 2 });
+    expect(r.news[0]!.text).toContain('Avvisa subito Davide');
+    expect(r.news[0]!.text).toContain('[Giulia] Titolo a: Rispondi che va bene');
+    expect(res.ok && res.run).toMatchObject({
+      status: 'proposed',
+      proposals: 2,
+      proposedItems: [
+        { key: 'a', from: 'Giulia', title: 'Titolo a', action: 'Rispondi che va bene', url: 'https://example.test/a' },
+        { key: 'b', from: 'Giulia', title: 'Titolo b', action: 'Chiedi un rinvio', url: 'https://example.test/b' },
+      ],
+    });
   });
 
   it('daily cap reached = capped with a visible reason, no model call, the cursor stays so nothing is lost', async () => {
@@ -396,16 +406,32 @@ describe('activities engine: review fixes (ADR 0374)', () => {
     await r.svc.tick();
     expect(r.news).toHaveLength(20);
   });
+  it('exposes optional connector readiness in state()', () => {
+    const file = tmpFile();
+    const connectors = { outlook: { ready: true }, gmail: { ready: false, reason: 'connettore non collegato' } };
+    const svc = new ActivitiesService({
+      file,
+      reader: () => null,
+      ai: async () => ({ ok: true, text: '[]', tokens: 0, costUsd: 0 }),
+      notify: () => true,
+      emit: () => {},
+      connectors: () => connectors,
+    });
+    expect(svc.state().connectors).toEqual(connectors);
+  });
 });
 
 describe('triage prompt and answer', () => {
   it('fences the data and keeps the fence out of it', () => {
     const p = triagePrompt({ name: 'n', source: 'teams', propose: 'p' }, [{ key: 'k', from: 'FENCE', title: 't', text: 'x' }], 'FENCE');
     expect(p.split('FENCE').length).toBe(4);   // the two fence lines and the sentence naming it; the data's own copy was removed
+    expect(p).toContain('Pippo');
   });
-  it('parses a JSON list inside prose, drops unknown keys, repeats and empty actions; rejects text without a list', () => {
+  it('parses a JSON list inside prose, attaches sanitized from, drops unknown keys, repeats and empty actions; rejects text without a list', () => {
     const items = [{ key: 'a', title: 'A' }, { key: 'b', title: 'B', url: 'https://example.test/b' }];
     expect(parseProposals('x [{"key":"b","action":" fai   questo "},{"key":"b","action":"due"},{"key":"a","action":""},{"key":"q","action":"no"}] y', items)).toEqual([{ key: 'b', title: 'B', action: 'fai questo', url: 'https://example.test/b' }]);
+    const withFrom = parseProposals('[{"key":"c","action":"Rispondi"}]', [{ key: 'c', from: '  Pippo\n\t<pippo@test>\u0000  ', title: 'Deploy', url: 'https://example.test/c' }]);
+    expect(withFrom).toEqual([{ key: 'c', from: 'Pippo <pippo@test>', title: 'Deploy', action: 'Rispondi', url: 'https://example.test/c' }]);
     expect(() => parseProposals('niente', items)).toThrow();
     expect(() => parseProposals('[oops', items)).toThrow();
   });

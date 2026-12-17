@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatSummary, PendingRequest } from '../../src/shared/contract';
-import { APP_EVENT_LABEL, awayNote, OrchestratorWake, wakeLine, type WakeSubmissionReceipt } from '../../src/main/chats/orchestrator-wake';
+import { APP_EVENT_LABEL, awayNote, OrchestratorWake, wakeLine, wakeMessage, type WakeSubmissionReceipt } from '../../src/main/chats/orchestrator-wake';
 
 const chat = (p: Partial<ChatSummary> & { id: string }): ChatSummary => ({
   harness: 'claude', origin: 'app', title: p.id, cwd: 'C:/x', sessionId: null, model: null, effort: null, permissionMode: null,
@@ -426,10 +426,28 @@ describe('OrchestratorWake', () => {
     expect(w.activityNews({ id: 'r2', activityId: 'a1', title: 'Posta di Rossi', text: 'Seconda: 2 mail nuove.' })).toBe(true);
     await vi.advanceTimersByTimeAsync(1000);
     expect(sent).toHaveLength(1);
+    expect(sent[0]!.text).toContain('Novità dalle attività pianificate:');
+    expect(sent[0]!.text).not.toContain('Novità dalle chat di lavoro:');
     expect(sent[0]!.text).toContain('Prima.');
     expect(sent[0]!.text).toContain('- Attività «Posta di Rossi»: Seconda: 2 mail nuove.');
     expect(sent[0]!.text).not.toContain('lavoro approvato fermo');
     expect(make({ enabled: false }).w.activityNews({ id: 'r1', activityId: 'a1', title: 't', text: 'x' })).toBe(false);
+  });
+
+  it('wakeMessage splits chat events and scheduled activity events into separate headings', () => {
+    const activityOnly = wakeMessage([
+      { chatId: 'activity:a1:r1', title: 'Posta', harness: 'claude', kind: 'stalled', detail: '1 proposta', at: 1, activity: true },
+    ]);
+    expect(activityOnly).toContain('Novità dalle attività pianificate:');
+    expect(activityOnly).not.toContain('Novità dalle chat di lavoro:');
+    expect(activityOnly).toContain('- Attività «Posta»: 1 proposta');
+
+    const mixed = wakeMessage([
+      { chatId: 'c1', title: 'Fix', harness: 'claude', kind: 'error', detail: 'boom', at: 1 },
+      { chatId: 'activity:a1:r1', title: 'Posta', harness: 'claude', kind: 'stalled', detail: '1 proposta', at: 2, activity: true },
+    ]);
+    expect(mixed).toContain('Novità dalle chat di lavoro:\n- «Fix» (Claude): si è fermata su un errore: boom');
+    expect(mixed).toContain('Novità dalle attività pianificate:\n- Attività «Posta»: 1 proposta');
   });
 
   it('stalled news the thread outgrew is withdrawn before it goes (ADR 0238)', async () => {

@@ -6,7 +6,7 @@
 // Used by service.ts; tests: test/unit/activities-store.test.ts.
 import fs from 'node:fs';
 import path from 'node:path';
-import { ACTIVITY_SOURCES, validateActivityInput, trimHistory, type Activity, type ActivityCursor, type ActivityNews, type ActivityRun, type TriageCount } from '../../shared/activities';
+import { ACTIVITY_SOURCES, TRIAGE_PROPOSALS_MAX, validateActivityInput, trimHistory, type Activity, type ActivityCursor, type ActivityNews, type ActivityProposal, type ActivityRun, type TriageCount } from '../../shared/activities';
 import { log, errText } from '../log';
 
 export interface ActivitiesSaved {
@@ -34,10 +34,24 @@ function cursorOf(v: unknown): ActivityCursor {
   return { at, keys: Array.isArray(o.keys) ? o.keys.filter((k): k is string => typeof k === 'string') : [], ready: o.ready === true || (o.ready === undefined && at > 0) };
 }
 
+const cleanText = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/[\p{Cc}\s]+/gu, ' ').trim().slice(0, max) : '');
+const cleanId = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/\p{Cc}+/gu, '').trim().slice(0, max) : '');
+
+function proposalOf(v: unknown): ActivityProposal | null {
+  if (!isObj(v) || typeof v.key !== 'string' || typeof v.title !== 'string' || typeof v.action !== 'string') return null;
+  const key = cleanId(v.key, 240);
+  const title = cleanText(v.title, 160);
+  const action = cleanText(v.action, 300);
+  if (!key || !action) return null;
+  const from = cleanText(v.from, 80);
+  const url = cleanId(v.url, 240);
+  return { key, ...(from ? { from } : {}), title, action, ...(url ? { url } : {}) };
+}
+
 function newsOf(v: unknown, known: ReadonlySet<string>): ActivityNews | null {
   if (!isObj(v) || typeof v.runId !== 'string' || typeof v.activityId !== 'string' || !known.has(v.activityId) || typeof v.text !== 'string' || typeof v.activityName !== 'string') return null;
   if (!(ACTIVITY_SOURCES as readonly string[]).includes(v.source as string)) return null;
-  const proposals = (Array.isArray(v.proposals) ? v.proposals : []).flatMap((p): ActivityNews['proposals'] => (isObj(p) && typeof p.key === 'string' && typeof p.title === 'string' && typeof p.action === 'string' ? [{ key: p.key, title: p.title, action: p.action, ...(typeof p.url === 'string' ? { url: p.url } : {}) }] : []));
+  const proposals = (Array.isArray(v.proposals) ? v.proposals : []).map(proposalOf).filter((p): p is ActivityProposal => p !== null).slice(0, TRIAGE_PROPOSALS_MAX);
   return { runId: v.runId, activityId: v.activityId, activityName: v.activityName, source: v.source as ActivityNews['source'], proposals, text: v.text };
 }
 
@@ -47,9 +61,13 @@ function runOf(v: unknown, activityId: string): ActivityRun | null {
   if (status !== 'idle' && status !== 'quiet' && status !== 'proposed' && status !== 'capped' && status !== 'error') return null;
   const n = (x: unknown): number => (finite(x) ? x : 0);
   const nn = (x: unknown): number | null => (finite(x) ? x : null);
+  const proposedItems = Array.isArray(v.proposedItems)
+    ? v.proposedItems.map(proposalOf).filter((p): p is ActivityProposal => p !== null).slice(0, TRIAGE_PROPOSALS_MAX)
+    : undefined;
   return {
     id: v.id, activityId, at: v.at, durationMs: n(v.durationMs), trigger: v.trigger === 'manual' ? 'manual' : 'timer', status,
-    read: n(v.read), kept: n(v.kept), proposals: n(v.proposals), usedModel: v.usedModel === true, tokens: nn(v.tokens), costUsd: nn(v.costUsd),
+    read: n(v.read), kept: n(v.kept), proposals: n(v.proposals), ...(proposedItems?.length ? { proposedItems } : {}),
+    usedModel: v.usedModel === true, tokens: nn(v.tokens), costUsd: nn(v.costUsd),
     model: typeof v.model === 'string' ? v.model : null, ...(typeof v.error === 'string' ? { error: v.error } : {}), ...(typeof v.note === 'string' ? { note: v.note } : {}), ...(v.baseline === true ? { baseline: true as const } : {}),
   };
 }

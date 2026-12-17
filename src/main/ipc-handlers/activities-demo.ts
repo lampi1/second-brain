@@ -1,8 +1,8 @@
 // Demo handlers of the «Attività pianificate» (SB_DEMO=1, ADR 0374): the seven 'activities:*' channels answered from a small
-// in-memory catalog (four made-up activities with their last runs, one of them Gmail) so that the page, its e2e and the
-// README screenshot can be seen with no engine, no source and no token. Nothing is written to disk and no model runs:
-// «Esegui ora» adds a quiet run. Pure of Electron: it takes a `push` callback for 'activities:changed'. Used by main/index.ts
-// instead of ipc-handlers/activities.ts when the app runs as the demo.
+// in-memory catalog (four made-up activities with their last runs, realistic proposedItems, one baseline scan, and ready
+// connectors including zero-token Gmail) so that the page, its e2e and screenshots can be seen with no engine, no source
+// and no token. Nothing is written to disk and no model runs: «Esegui ora» adds a quiet run. Pure of Electron: it takes a
+// `push` callback for 'activities:changed'. Used by main/index.ts instead of ipc-handlers/activities.ts when running as demo.
 import {
   ACTIVITIES_MAX, ACTIVITY_HISTORY_MAX, activityTemplates, describeSchedule, trimHistory, validateActivityInput,
   type ActivitiesState, type Activity, type ActivityInput, type ActivityResult, type ActivityRun, type ActivityView,
@@ -40,18 +40,29 @@ export function activitiesDemoHandlers(push: (state: ActivitiesState) => void, n
   const [dev, out, teams, gmail] = catalog as [Activity, Activity, Activity, Activity];
   const history = new Map<string, ActivityRun[]>([
     [dev.id, [
-      run(dev.id, 12, { read: 14, kept: 3, proposals: 2, status: 'proposed', usedModel: true, tokens: 2100, costUsd: 0.0042, model: 'haiku', durationMs: 5200 }),
+      run(dev.id, 12, {
+        read: 14, kept: 3, proposals: 2, status: 'proposed', usedModel: true, tokens: 2100, costUsd: 0.0042, model: 'haiku', durationMs: 5200,
+        proposedItems: [
+          { key: 'wi-4821', from: 'Giulia Conti', title: 'Bug #4821: crash esportazione PDF su Windows', action: 'Analizza lo stack trace e prepara un fix su un branch dedicato' },
+          { key: 'pr-914', from: 'Marco Bellini', title: 'PR #914: refactor filtro listino clienti', action: 'Controlla i commenti sulla query e rispondi a Marco' },
+        ],
+      }),
       run(dev.id, 42, { read: 14, kept: 0, status: 'idle' }),
       run(dev.id, 72, { read: 15, kept: 1, status: 'quiet', usedModel: true, tokens: 900, costUsd: 0.0018, model: 'haiku', durationMs: 3900 }),
-      run(dev.id, 102, { read: 15, kept: 0, status: 'idle', trigger: 'manual' }),
+      run(dev.id, 102, { read: 15, kept: 0, status: 'idle', trigger: 'manual', baseline: true }),
     ]],
     [out.id, [
       run(out.id, 6, { read: 9, kept: 0, status: 'idle' }),
-      run(out.id, 21, { read: 9, kept: 2, proposals: 1, status: 'proposed', usedModel: true, tokens: 1500, costUsd: 0.0031, model: 'haiku', durationMs: 4400 }),
+      run(out.id, 21, {
+        read: 9, kept: 2, proposals: 1, status: 'proposed', usedModel: true, tokens: 1500, costUsd: 0.0031, model: 'haiku', durationMs: 4400,
+        proposedItems: [
+          { key: 'msg-301', from: 'Elena Ferri', title: 'Re: Finestra rilascio cliente Studio Verdi', action: 'Prepara una bozza di risposta con conferma per giovedì alle 15:00' },
+        ],
+      }),
       run(out.id, 36, { read: 7, kept: 0, status: 'error', error: 'accesso scaduto: ricollega Outlook nei connettori', durationMs: 600 }),
     ]],
     [teams.id, []],
-    [gmail.id, [run(gmail.id, 95, { read: 4, kept: 1, status: 'quiet', usedModel: true, tokens: 3800, costUsd: 0.0125, model: 'haiku', durationMs: 7800 })]],
+    [gmail.id, [run(gmail.id, 95, { read: 4, kept: 1, status: 'quiet', usedModel: true, tokens: 650, costUsd: 0.0014, model: 'haiku', durationMs: 2800 })]],
   ]);
 
   const view = (a: Activity): ActivityView => {
@@ -62,10 +73,21 @@ export function activitiesDemoHandlers(push: (state: ActivitiesState) => void, n
       ...a, scheduleText: describeSchedule(a.schedule), lastRun: runs[0] ?? null,
       nextAt: a.enabled && !paused ? now() + a.schedule.everyMin * MIN : null, running: false,
       todayTriage: today.filter(r => r.usedModel).length, todayCostUsd: costs.length ? costs.reduce((s, r) => s + (r.costUsd ?? 0), 0) : null,
-      usesModelToRead: a.source === 'gmail',
+      usesModelToRead: false,
     };
   };
-  const state = (): ActivitiesState => ({ activities: catalog.map(view), paused, gmailConnector: false, templates: activityTemplates() });
+  const state = (): ActivitiesState => ({
+    activities: catalog.map(view),
+    paused,
+    gmailConnector: true,
+    connectors: {
+      devops: { ready: true },
+      outlook: { ready: true },
+      teams: { ready: true },
+      gmail: { ready: true },
+    },
+    templates: activityTemplates(),
+  });
   const changed = (): ActivitiesState => { const s = state(); push(s); return s; };
   const find = (id: string) => catalog.find(a => a.id === id);
   const fail = (error: string): ActivityResult => ({ ok: false, error });

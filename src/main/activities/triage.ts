@@ -16,7 +16,7 @@ export function triagePrompt(activity: Pick<Activity, 'name' | 'source' | 'propo
   const data = { activity: clean(activity.name), source: ACTIVITY_SOURCE_NAME[activity.source], items: items.map(i => ({ key: i.key, from: clean(i.from), title: clean(i.title), text: clean(i.text) })) };
   return [
     `You triage new items of one source (${ACTIVITY_SOURCE_NAME[activity.source]}) for one person. The person wrote what they want proposed, in the "want" line below (written by them, in Italian).`,
-    `For each item that clearly matches what they want, write ONE short action to propose, in Italian, in plain words (what to do or answer, never a draft of a long text).`,
+    `For each item that clearly matches what they want, write ONE crisp action to propose in Italian, naming who wrote and what needs doing (e.g. «Pippo chiede conferma sul deploy: rispondi con l'orario»; never a draft of a long text).`,
     `Skip the items that do not match: most items should be skipped. You only propose; nothing is sent or done.`,
     `Answer with ONLY a JSON array, at most ${TRIAGE_PROPOSALS_MAX} objects: [{"key":"…","action":"…"}], using the item's key. An empty array [] means nothing to propose.`,
     `want: ${clean(activity.propose)}`,
@@ -27,11 +27,11 @@ export function triagePrompt(activity: Pick<Activity, 'name' | 'source' | 'propo
   ].join('\n');
 }
 
-const cap = (s: unknown, n: number): string => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+const cap = (s: unknown, n: number): string => (typeof s === 'string' ? s.replace(/[\p{Cc}\s]+/gu, ' ').trim().slice(0, n) : '');
 
 /** The model's answer, checked: only the keys that were asked, once each, an action, at most TRIAGE_PROPOSALS_MAX. Throws
  *  (in the user's words) when the answer is not a JSON list. */
-export function parseProposals(text: string, items: readonly Pick<ActivityItem, 'key' | 'title' | 'url'>[]): ActivityProposal[] {
+export function parseProposals(text: string, items: readonly (Pick<ActivityItem, 'key' | 'title' | 'url'> & Partial<Pick<ActivityItem, 'from'>>)[]): ActivityProposal[] {
   const start = text.indexOf('['), end = text.lastIndexOf(']');
   if (start < 0 || end <= start) throw new Error('la risposta non contiene un elenco JSON');
   let raw: unknown;
@@ -46,7 +46,8 @@ export function parseProposals(text: string, items: readonly Pick<ActivityItem, 
     const action = cap(o.action, 240);
     if (!item || !action) continue;
     byKey.delete(key);
-    out.push({ key, title: item.title.slice(0, 120), action, ...(item.url ? { url: item.url } : {}) });
+    const from = cap(item.from, 80);
+    out.push({ key, ...(from ? { from } : {}), title: item.title.slice(0, 120), action, ...(item.url ? { url: item.url } : {}) });
     if (out.length >= TRIAGE_PROPOSALS_MAX) break;
   }
   return out;

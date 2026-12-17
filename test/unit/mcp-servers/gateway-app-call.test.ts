@@ -4,6 +4,7 @@
 // heldReason tells why a server is held. Fakes for the upstream and the clock; no process, no network.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { McpGateway } from '../../../src/main/mcp-servers/gateway';
+import { BACKOFF_MS } from '../../../src/main/mcp-servers/health';
 import { McpClientError } from '../../../src/main/mcp-servers/client';
 import { log } from '../../../src/main/log';
 import type { McpServer } from '../../../src/main/mcp/server';
@@ -17,11 +18,11 @@ function setup(callResult: () => Error | null, defOver: Partial<McpServerDef> = 
   vi.spyOn(log, 'info').mockImplementation(() => {});
   const mcp = { mount: () => {} } as unknown as McpServer;
   const def = { id: 'mail', label: 'Mail', transport: 'stdio', command: 'mail', args: [], secrets: [], enabled: true, ...defOver } as unknown as McpServerDef;
-  let started = 0;
+  let started = 0, t = 1000;
   const calls: string[] = [];
   const g = new McpGateway({
     mcp, servers: () => [def], roleAccess: () => undefined, endpoint: () => ({ transport: 'stdio', command: 'mail', args: [], env: {} }),
-    context: () => ({ roles: [null], policy: null }), now: () => 1000,
+    context: () => ({ roles: [null], policy: null }), now: () => t,
     connect: () => {
       started++;
       return {
@@ -33,7 +34,7 @@ function setup(callResult: () => Error | null, defOver: Partial<McpServerDef> = 
     },
   } as never);
   gateways.push(g);
-  return { g, started: () => started, calls };
+  return { g, started: () => started, calls, add: (ms: number) => { t += ms; } };
 }
 
 describe('McpGateway.callServer', () => {
@@ -65,5 +66,38 @@ describe('McpGateway.callServer', () => {
     const opened = s.started();
     await expect(s.g.callServer('mail', 't', {})).rejects.toThrow();
     expect(s.started()).toBe(opened);
+  });
+
+  it('heldReason does not consume the probe lease before callServer; probe recovery resets health', async () => {
+    let err: Error | null = new McpClientError('spawn', 'ENOENT', 'check');
+    const s = setup(() => err);
+    await expect(s.g.callServer('mail', 't', {})).rejects.toThrow();
+    await expect(s.g.callServer('mail', 't', {})).rejects.toThrow();
+    expect(s.g.health.get('mail').state).toBe('broken');
+    expect(s.g.heldReason('mail')).toEqual(expect.any(String));
+
+    s.add(BACKOFF_MS.broken[0]!);
+    expect(s.g.heldReason('mail')).toBeNull();
+    expect(s.g.heldReason('mail')).toBeNull();
+    err = null;
+    await expect(s.g.callServer('mail', 't', {})).resolves.toEqual({ content: [{ type: 'text', text: 'ok' }] });
+    expect(s.g.health.get('mail')).toMatchObject({ state: 'ok', streak: 0 });
+  });
+
+  it('counts spawn/timeout/network failures on callServer and clears failing streak on success', async () => {
+    let err: Error | null = new McpClientError('timeout', 'timed out', 'retry');
+    const s = setup(() => err);
+    await expect(s.g.callServer('mail', 't', {})).rejects.toThrow(/timed out/);
+    expect(s.g.health.get('mail')).toMatchObject({ state: 'failing', streak: 1, kind: 'down' });
+
+    err = null;
+    await expect(s.g.callServer('mail', 't', {})).resolves.toEqual({ content: [{ type: 'text', text: 'ok' }] });
+    expect(s.g.health.get('mail')).toMatchObject({ state: 'ok', streak: 0 });
+
+    err = new McpClientError('network', 'ECONNREFUSED', 'retry');
+    await expect(s.g.callServer('mail', 't', {})).rejects.toThrow();
+    await expect(s.g.callServer('mail', 't', {})).rejects.toThrow();
+    await expect(s.g.callServer('mail', 't', {})).rejects.toThrow();
+    expect(s.g.health.get('mail').state).toBe('broken');
   });
 });

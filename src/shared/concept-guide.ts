@@ -1593,38 +1593,39 @@ export const CONCEPTS: readonly ConceptCard[] = [
   {
     id: 'activities',
     title: b('Attività pianificate', 'Scheduled activities'),
-    summary: b('L’app guarda DevOps, Outlook, Teams e Gmail a intervalli e ti avvisa solo quando qualcosa conta, senza spendere token finché non serve.',
-      'The app watches DevOps, Outlook, Teams and Gmail at intervals and tells you only when something matters, spending no tokens until it must.'),
+    summary: b('L’app guarda DevOps, Outlook, Teams e Gmail a intervalli e ti avvisa in modo proattivo tramite l’Orchestrator quando qualcosa conta, senza spendere token finché non serve.',
+      'The app watches DevOps, Outlook, Teams and Gmail at intervals and notifies you proactively through the Orchestrator only when something matters, spending no tokens until it must.'),
     points: [
       // src/shared/activities.ts ActivityInput
       b('Un’attività è una cosa da tenere d’occhio: una fonte (DevOps, Outlook, Teams o Gmail), ogni quanto guardare (da 5 minuti a 12 ore, se vuoi solo certi giorni e una fascia oraria), un filtro e una frase tua su cosa proporti.',
         'An activity is one thing to keep an eye on: a source (DevOps, Outlook, Teams or Gmail), how often to look (5 minutes to 12 hours, optionally only some days and a time window), a filter and a sentence of yours on what to propose.'),
       // src/shared/activities.ts selectNew, passesFilter
-      b('A ogni giro l’app legge la fonte a zero token, tiene solo ciò che è nuovo dall’ultima volta e passa il filtro (mittenti, parole nel titolo, solo non lette, solo dove ti nominano, niente no-reply). Se non resta niente, il giro finisce lì.',
-        'On every run the app reads the source at zero tokens, keeps only what is new since last time and passes the filter (senders, title words, unread only, only where you are named, no no-reply). If nothing is left, the run ends there.'),
-      // src/shared/activities.ts clipForTriage
-      b('Solo se qualcosa è rimasto parte un solo passaggio del modello più economico, senza strumenti, su al massimo 15 elementi corti. Se propone qualcosa, l’Orchestrator riceve una notizia raggruppata e te lo chiede con Sì/No, uno alla volta.',
-        'Only if something is left does one pass of the cheapest model run, with no tools, on at most 15 short items. If it proposes something, the Orchestrator gets one grouped news and asks you Yes/No, one at a time.'),
-      // src/shared/activities.ts ACTIVITY_CAP_DEFAULT
-      b('Ogni attività ha un tetto di passaggi al giorno (20 di base, al massimo 100): raggiunto, si ferma e lo dice. Ogni giro resta nella cronologia (gli ultimi 20) con cosa ha letto, tenuto, proposto e quanto è costato.',
-        'Every activity has a cap of passes per day (20 by default, at most 100): reached, it stops and says so. Every run stays in the history (the last 20) with what it read, kept, proposed and what it cost.'),
+      b('A ogni giro l’app legge la fonte a zero token, tiene solo ciò che è nuovo dall’ultima volta e passa il filtro (mittenti, parole nel titolo, solo non lette, solo dove ti nominano, niente no-reply). La prima lettura fissa la base senza chiamare modelli né proporre nulla.',
+        'On every run the app reads the source at zero tokens, keeps only what is new since last time and passes the filter (senders, title words, unread only, only where you are named, no no-reply). The first read sets the baseline without calling a model or proposing anything.'),
+      // src/main/activities/triage.ts, service.ts, src/main/chats/orchestrator-wake.ts
+      b('Solo se qualcosa è rimasto parte un solo passaggio del modello più economico, senza strumenti, su al massimo 15 elementi corti. Se propone qualcosa, sveglia l’Orchestrator sotto una sezione dedicata: ti avvisa subito con parole semplici su chi ti ha scritto e cosa c’è da fare (es. «Pippo ti ha scritto…») e ti propone ogni azione concreta con Sì/No, una alla volta.',
+        'Only if something is left does one pass of the cheapest model run, with no tools, on at most 15 short items. If it proposes something, it wakes the Orchestrator under a dedicated section: it alerts you right away in plain words about who wrote and what needs doing (e.g. "Pippo wrote to you…") and brings each concrete action as a Yes/No proposal, one at a time.'),
+      // src/shared/activities.ts ACTIVITY_CAP_DEFAULT, src/main/appctl/tools.ts
+      b('Ogni attività ha un tetto di passaggi al giorno (20 di base, al massimo 100): raggiunto, si ferma e lo dice. Ogni giro resta nella cronologia (gli ultimi 20) con stato, proposte sintetiche (mai i testi completi di mail o chat) e costo; proposte recenti, errori e pausa compaiono anche nel resoconto di stato dell’Orchestrator.',
+        'Every activity has a cap of passes per day (20 by default, at most 100): reached, it stops and says so. Every run stays in the history (the last 20) with status, compact proposals (never raw mail or chat bodies) and cost; recent proposals, errors and pause state also surface in the Orchestrator’s status digest.'),
       // src/main/appctl/activities.ts activityTools
-      b('L’Orchestrator le gestisce per te: le elenca, ne crea di nuove da una frase, le cambia, le accende e le spegne, le cancella, le fa girare subito e legge la cronologia. Non serve la tua conferma: un’attività non invia né cambia nulla, propone soltanto.',
-        'The Orchestrator manages them for you: it lists them, creates new ones from a sentence, changes them, turns them on and off, deletes them, runs them at once and reads the history. No confirmation of yours is needed: an activity sends and changes nothing, it only proposes.'),
+      b('Si gestiscono attraverso l’Orchestrator (nessun modulo manuale nella pagina: un solo pulsante prepara la richiesta nell’Orchestrator): le elenca, ne crea di nuove da una frase, le cambia, le accende e le spegne, mette in pausa generale, le fa girare subito e legge la cronologia. Un’attività non invia mail o messaggi e non tocca produzione, database o Azure senza la tua conferma.',
+        'They are managed through the Orchestrator (no manual form in the page: a single button drafts the prompt in the Orchestrator): it lists them, creates new ones from a sentence, changes them, turns them on and off, toggles the global pause, runs them at once and reads the history. An activity never sends mails or messages and never touches production, databases or Azure without your confirmation.'),
       // src/shared/activities.ts nextRunAt
-      b('I giri partono solo con l’app aperta; una pausa generale ferma tutto il timer (l’esecuzione a mano resta possibile). Gmail si legge dal connettore Gmail collegato all’app; senza, il giro mostra «connettore Gmail non collegato».',
-        'Runs happen only while the app is open; a global pause stops the whole timer (a manual run still works). Gmail is read through the Gmail connector linked to the app; without it the run shows "Gmail connector not linked".'),
+      b('I giri partono solo con l’app aperta; una pausa generale ferma tutto il timer (l’esecuzione a mano resta possibile). Gmail si legge dal connettore Gmail collegato all’app; senza, il giro segnala che il connettore non è collegato.',
+        'Runs happen only while the app is open; a global pause stops the whole timer (a manual run still works). Gmail is read through the Gmail connector linked to the app; without it the run reports that the connector is not linked.'),
     ],
-    analogy: b('Come un portiere che controlla la posta a orari fissi e ti bussa alla porta solo se arriva qualcosa che ti riguarda.',
-      'Like a doorman who checks the post at fixed times and knocks on your door only if something that concerns you arrives.'),
+    analogy: b('Come una segreteria che controlla posta e messaggi a orari fissi e bussa subito con «Pippo ti ha scritto…» solo quando serve una tua decisione.',
+      'Like an assistant who checks post and messages at fixed times and knocks right away with "Pippo wrote to you…" only when your decision is needed.'),
     tech: [
-      tech(DATA, 'Attività, filtro, cursore e giri: forme e regole pure in shared/activities.ts; IPC activities:state, activities:save, activities:enable, activities:remove, activities:pause, activities:run, activities:history e l’evento activities:changed.',
-        'Activities, filter, cursor and runs: shapes and pure rules in shared/activities.ts; IPC activities:state, activities:save, activities:enable, activities:remove, activities:pause, activities:run, activities:history and the event activities:changed.'),
-      tech(LIMITS, 'Al massimo 30 attività, ogni 5-720 minuti, tetto 1-100 al giorno, 15 elementi da 300 caratteri per passaggio, 20 giri di cronologia.',
-        'At most 30 activities, every 5-720 minutes, cap 1-100 per day, 15 items of 300 characters per pass, 20 runs of history.'),
-      tech(TOOLS, 'app_activity sull’endpoint dell’Orchestrator (list, create, update, enable, disable, delete, run, history, pause).', 'app_activity on the Orchestrator’s endpoint (list, create, update, enable, disable, delete, run, history, pause).'),
+      tech(DATA, 'Attività, filtro, cursore e giri (inclusi proposedItems e connectors): forme e regole pure in shared/activities.ts; IPC activities:state, activities:save, activities:enable, activities:remove, activities:pause, activities:run, activities:history e l’evento activities:changed.',
+        'Activities, filter, cursor and runs (including proposedItems and connectors): shapes and pure rules in shared/activities.ts; IPC activities:state, activities:save, activities:enable, activities:remove, activities:pause, activities:run, activities:history and the event activities:changed.'),
+      tech(LIMITS, 'Al massimo 30 attività, ogni 5-720 minuti, tetto 1-100 al giorno, 15 elementi da 300 caratteri per passaggio, 20 giri di cronologia, al massimo 8 proposte per passaggio.',
+        'At most 30 activities, every 5-720 minutes, cap 1-100 per day, 15 items of 300 characters per pass, 20 runs of history, at most 8 proposals per pass.'),
+      tech(TOOLS, 'app_activity sull’endpoint dell’Orchestrator (list, create, update, enable, disable, delete, run, history, pause) e sezione attività in app_digest (proposte recenti, errori/tetto, pausa).',
+        'app_activity on the Orchestrator’s endpoint (list, create, update, enable, disable, delete, run, history, pause) and activities summary in app_digest (recent proposals, error/capped attention, pause).'),
     ],
-    sources: ['src/shared/activities.ts', 'src/main/appctl/activities.ts', 'docs/adr/0374-scheduled-activities.md'],
+    sources: ['src/shared/activities.ts', 'src/main/activities/triage.ts', 'src/main/activities/service.ts', 'src/main/chats/orchestrator-wake.ts', 'src/main/appctl/activities.ts', 'src/main/appctl/tools.ts', 'docs/adr/0374-scheduled-activities.md'],
   },
   {
     id: 'brain-map',

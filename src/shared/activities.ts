@@ -127,6 +127,8 @@ export interface ActivityUsage { tokens: number | null; costUsd: number | null; 
 export interface ActivityProposal {
   /** the item's key */
   key: string;
+  /** the sender, e.g. 'Pippo' or 'Anna Rossi <...>', clipped safely by callers */
+  from?: string;
   title: string;
   /** one sentence: what to do, in the user's words */
   action: string;
@@ -158,6 +160,8 @@ export interface ActivityRun {
   kept: number;
   /** actions proposed to the Orchestrator */
   proposals: number;
+  /** bounded safe metadata of what the run proposed (max TRIAGE_PROPOSALS_MAX, never mail/chat bodies) */
+  proposedItems?: ActivityProposal[];
   /** a model was used (the triage, or a Gmail read without a connector) */
   usedModel: boolean;
   tokens: number | null;
@@ -186,12 +190,16 @@ export interface ActivityView extends Activity {
   usesModelToRead: boolean;
 }
 
+export interface ActivityConnectorStatus { ready: boolean; reason?: string }
+
 export interface ActivitiesState {
   activities: ActivityView[];
   /** the global pause: nothing runs on the timer (a manual run still works) */
   paused: boolean;
   /** the app has its own Gmail connector (so Gmail reads at zero tokens) */
   gmailConnector: boolean;
+  /** per-source connector readiness */
+  connectors?: Partial<Record<ActivitySource, ActivityConnectorStatus>>;
   /** the ready-made examples the page offers (DevOps, Outlook, Teams) */
   templates: ActivityTemplate[];
 }
@@ -424,6 +432,18 @@ export function triageToday(runs: readonly ActivityRun[], now: number): number {
 }
 
 // ---- filter -----------------------------------------------------------------------------------------------------------
+
+/** The filter in the user's words: «solo non lette · senza no-reply · mittenti: anna, bob», or «passa tutto». */
+export function describeFilter(f: ActivityFilter): string {
+  const parts = [
+    ...(f.unreadOnly ? ['solo non lette'] : []),
+    ...(f.mentionsOnly ? ['solo dove ti nominano'] : []),
+    ...(f.excludeNoReply ? ['senza no-reply'] : []),
+    ...(f.senders.length ? [`mittenti: ${f.senders.join(', ')}`] : []),
+    ...(f.subjectWords.length ? [`titolo con: ${f.subjectWords.join(', ')}`] : []),
+  ];
+  return parts.length ? parts.join(' · ') : 'passa tutto';
+}
 
 /** no-reply, noreply, do-not-reply, donotreply as a whole word of the sender (not «noreplyfan»... any such is rare, accepted). */
 export function isNoReply(from: string): boolean {
